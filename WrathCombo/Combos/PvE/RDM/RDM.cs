@@ -308,6 +308,9 @@ internal partial class RDM : Caster
 
             if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo) )
             {
+                if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_MidComboGapCloser) && ShouldGapCloseMidCombo())
+                    return Corpsacorps;
+
                 if ((InMeleeRange() || IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_MeleeCheck)) && (HasEnoughManaForCombo || CanMagickedSwordplay))
                 {
                     if (ComboAction is Zwerchhau or EnchantedZwerchhau && LevelChecked(Redoublement)) 

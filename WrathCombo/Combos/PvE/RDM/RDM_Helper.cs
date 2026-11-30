@@ -155,6 +155,12 @@ internal partial class RDM
     internal static bool CanEngagement => InMeleeRange() && HasCharges(Engagement) && LevelChecked(Engagement);
     internal static bool PoolEngagement => !LevelChecked(Embolden) || HasEmbolden || GetRemainingCharges(Engagement) >= 1 && GetCooldownChargeRemainingTime(Engagement) < 3;
     internal static bool CanCorps => LevelChecked(Corpsacorps) && GetRemainingCharges(Corpsacorps) >= 1 && GetCooldownChargeRemainingTime(Corpsacorps) < 1;
+    // 連擊中途被擠出近戰時衝回去接下一段。只認 BossMod 明確回「安全」：DashAllowed 在端點不在或不知道時放行。
+    internal static bool ShouldGapCloseMidCombo() =>
+        (ComboAction is Riposte or EnchantedRiposte && LevelChecked(Zwerchhau) ||
+         ComboAction is Zwerchhau or EnchantedZwerchhau && LevelChecked(Redoublement)) &&
+        HasBattleTarget() && !InMeleeRange() && (HasEnoughManaForCombo || CanMagickedSwordplay) &&
+        ActionReady(Corpsacorps) && InActionRange(Corpsacorps) && DashSafety.ConfirmedSafe(Corpsacorps);
     internal static bool CanInstantCast => HasDualcast || HasAccelerate || HasSwiftcast;
     // 與 RDM_EmboldenProtection 換成佔位技的條件相同：隊上別的赤魔已開鼓勵時按鼓勵放不出去。
     internal static bool EmboldenBlockedByProtection => IsEnabled(CustomComboPreset.RDM_EmboldenProtection) &&

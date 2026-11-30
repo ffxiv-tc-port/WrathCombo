@@ -5296,6 +5296,12 @@ public enum CustomComboPreset
     [CustomComboInfo("Enforced Melee Check", "Once the melee combo has started, don't switch away even if target is out of range.",
         RDM.JobID)]
     RDM_ST_MeleeCombo_MeleeCheck = 13009,
+
+    [ParentCombo(RDM_ST_MeleeCombo)]
+    [CustomComboInfo("Mid-Combo Gap Close Option",
+        "Uses Corps-a-corps to get back into melee range when you end up out of range in the middle of the melee combo (after Riposte or Zwerchhau).\nOnly dashes when BossMod (Reborn) confirms the landing spot is safe; never dashes without BossMod (Reborn).",
+        RDM.JobID)]
+    RDM_ST_MeleeCombo_MidComboGapCloser = 13027,
     
     [ParentCombo(RDM_ST_DPS)]
     [CustomComboInfo("Embolden Option", "在可用時新增鼓勵。", RDM.JobID)]
@@ -5373,7 +5379,7 @@ public enum CustomComboPreset
     [Retargeted(RDM.Vercure)]
     RDM_ST_VerCure = 13026,
 
-    //Last Used 13026
+    //Last Used 13027
     #endregion
 
     #region AoE DPS

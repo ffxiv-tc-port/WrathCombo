@@ -118,6 +118,20 @@ internal static class DashSafety
         return answer;
     }
 
+    /// <summary>
+    ///     BossMod(Reborn) 明確回「安全」才為 <see langword="true" />；端點不在、不知道、危險、不在框架執行緒一律 <see langword="false" />。
+    ///     目標解析同 <see cref="Allowed" />；不看自動循環情境（手動按也要問到「安全」）。
+    /// </summary>
+    internal static unsafe bool ConfirmedSafe(uint actionId)
+    {
+        if (!Svc.Framework.IsInFrameworkUpdateThread)
+            return false;
+
+        var hard = InvokingTargetId is null ? TargetSystem.Instance()->GetHardTarget() : null;
+        var targetId = InvokingTargetId ?? (hard == null ? 0UL : (ulong)hard->GetGameObjectId());
+        return Landing(actionId, targetId) == Safe;
+    }
+
     /// <summary>自動循環開著、而且正在跑的連段預設在自動循環清單裡。只在框架執行緒讀。</summary>
     internal static bool InAutoContext =>
         IsAutoContext(AutoRotationController.cfg?.Enabled == true, InvokingPreset, AutoPresets);
