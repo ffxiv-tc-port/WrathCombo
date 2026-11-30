@@ -151,6 +151,12 @@ namespace WrathCombo.CustomComboNS
 
         public abstract bool HasCooldowns();
 
+        /// <summary>
+        ///     起手進行中（第 2 步起）每次判逾時前問一次；非 <see langword="null" />＝這一步已確定走不下去，
+        ///     立刻判起手失敗，回傳值是寫進 log 的原因。預設 <see langword="null" />＝照舊只靠逾時判失敗。
+        /// </summary>
+        protected virtual string? AbortReason() => null;
+
         public unsafe bool FullOpener(ref uint actionID)
         {
             bool inContent = ContentCheckConfig is UserBoolArray ? ContentCheck.IsInConfiguredContent((UserBoolArray)ContentCheckConfig, ContentCheck.ListSet.BossOnly) : ContentCheckConfig is UserInt ? ContentCheck.IsInConfiguredContent((UserInt)ContentCheckConfig, ContentCheck.ListSet.BossOnly) : false;
@@ -206,6 +212,13 @@ namespace WrathCombo.CustomComboNS
                             CurrentState = OpenerState.FailedOpener;
                             return false;
                         }
+                    }
+
+                    if (AbortReason() is { } abortReason)
+                    {
+                        Svc.Log.Information($"[Opener] 第 {OpenerStep} 步（{OpenerActions[Math.Min(OpenerStep, OpenerActions.Count) - 1].ActionName()}）：{abortReason}，不等逾時，起手直接判失敗");
+                        CurrentState = OpenerState.FailedOpener;
+                        return false;
                     }
 
                     if ((!delay && !prevStepSkipping && ActionWatching.TimeSinceLastAction.TotalSeconds >= Service.Configuration.OpenerTimeout) || (delay && (DateTime.Now - DelayedAt).TotalSeconds > hold.HoldDelay() + Service.Configuration.OpenerTimeout))

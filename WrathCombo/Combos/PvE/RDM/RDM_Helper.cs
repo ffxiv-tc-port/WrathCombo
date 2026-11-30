@@ -492,6 +492,23 @@ internal partial class RDM
 
         internal override UserData? ContentCheckConfig => Config.RDM_BalanceOpener_Content;
 
+        // 近戰射程（Action 表 Range＝-1）才放得出的步驟。
+        private static readonly HashSet<uint> MeleeSteps = [EnchantedRiposte, EnchantedZwerchhau, EnchantedRedoublement, Engagement];
+
+        // 短兵相接被跳過（落點危險）或沒有次數時，人在近戰外的近戰步驟只能空等到逾時。
+        protected override string? AbortReason()
+        {
+            if (OpenerStep < 1 || OpenerStep > OpenerActions.Count || !MeleeSteps.Contains(OpenerActions[OpenerStep - 1]) ||
+                !HasBattleTarget() || InMeleeRange())
+                return null;
+
+            if (!ActionReady(Corpsacorps))
+                return $"不在近戰距離（{GetTargetDistance():0.0} 米），{Corpsacorps.ActionName()}沒有可用次數";
+            if (!DashAllowed(Corpsacorps))
+                return $"不在近戰距離（{GetTargetDistance():0.0} 米），BossMod 判{Corpsacorps.ActionName()}落點危險";
+            return null;
+        }
+
         public override bool HasCooldowns()
         {
             if (!ActionsReady([Role.Swiftcast, Fleche, Embolden, ContreSixte]) || GetRemainingCharges(Acceleration) < 2 ||
