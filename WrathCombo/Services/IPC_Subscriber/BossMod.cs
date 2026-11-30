@@ -241,6 +241,10 @@ internal sealed class BossModIPC(
     /// <remarks> 不包 try：呼叫端 <c>DeepDungeonPullSafety</c> 攔所有例外並退避，失敗一律當 true。 </remarks>
     internal Func<ulong, bool> IsPullSafe => _isPullSafe;
 
+    /// <summary> <c>BossMod.Hints.AoeAvoidTargets</c>：模組宣告範圍技不可波及的敵人 InstanceID（＝EntityId）。原始委派，不吞例外。 </summary>
+    /// <remarks> 呼叫端 <c>BossModAoeAvoid</c> 攔所有例外並退避，失敗一律當沒有標記。 </remarks>
+    internal Func<ulong[]> AoeAvoidTargets => _aoeAvoidTargets;
+
     /// <summary> <c>BossMod.Hints.ShouldInterruptTargets</c> 的原始委派（不吞例外，失敗與「沒有標記」才分得開）。 </summary>
     /// <remarks> 呼叫端 <c>DeepDungeonInterruptFilter</c> 攔所有例外並退避，失敗一律照舊全打。 </remarks>
     internal Func<ulong[]> ShouldInterruptTargetsQuery => _shouldInterruptTargets;
@@ -452,6 +456,10 @@ internal sealed class BossModIPC(
 
     [EzIPC("BossMod.DeepDungeon.IsPullSafe", false)]
     private readonly Func<ulong, bool> _isPullSafe = null!;
+
+    // 明寫 None：端點不存在（舊版 BMR）要擲 IpcNotReadyError，呼叫端才分得出來並退避。
+    [EzIPC("BossMod.Hints.AoeAvoidTargets", false, wrapper: SafeWrapper.None)]
+    private readonly Func<ulong[]> _aoeAvoidTargets = null!;
 
     [EzIPC("BossMod.Hints.NextRaidwideDamageIn", false)]
     private readonly Func<float> _nextRaidwideDamageIn = null!;

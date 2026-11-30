@@ -1459,6 +1459,13 @@ namespace WrathCombo.AutoRotation
                         return false;
                     }
 
+                    // 會波及 BMR 標成不可波及的敵人（寶物庫還沒輪到的曼德拉）⇒ 同上，交給單體預設。
+                    if (mode is DPSRotationMode && !BossModAoeAvoid.AllowsAction(outAct, actTarget, mustTarget, exemptTarget: false))
+                    {
+                        LockedAoE = false;
+                        return false;
+                    }
+
                     if (mustTarget || cfg.DPSSettings.AlwaysSelectTarget)
                         Svc.Targets.Target = target;
 
@@ -1550,6 +1557,11 @@ namespace WrathCombo.AutoRotation
                 var hitsTarget = canUseTarget || areaTargeted;
                 if (mode is DPSRotationMode && (pullBlocked && hitsTarget ||
                     canUse && (inRange || areaTargeted) && !DeepDungeonPullSafety.AllowsAction(outAct, actTarget, hitsTarget)))
+                    return DiagSt(diag, NoActStOutcome.Transient);
+
+                // 單體預設裡的範圍技（跳彈射擊之類）會連帶波及 BMR 標成不可波及的敵人 ⇒ 這一招先不放；目標本身照舊可打。
+                if (mode is DPSRotationMode && canUse && (inRange || areaTargeted) &&
+                    !BossModAoeAvoid.AllowsAction(outAct, actTarget, hitsTarget, exemptTarget: true))
                     return DiagSt(diag, NoActStOutcome.Transient);
 
                 if ((canUse || cfg.DPSSettings.AlwaysSelectTarget) && !pullBlocked)

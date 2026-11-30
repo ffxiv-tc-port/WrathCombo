@@ -89,7 +89,7 @@ internal static class DeepDungeonPullSafety
 
     private static unsafe bool IsEngaged(IGameObject o) => o is IBattleChara c && c.Struct()->InCombat;
 
-    private static bool InEffectArea(in Lumina.Excel.Sheets.Action row, IGameObject o, IGameObject? target, IGameObject player)
+    internal static bool InEffectArea(in Lumina.Excel.Sheets.Action row, IGameObject o, IGameObject? target, IGameObject player)
     {
         switch (row.CastType)
         {

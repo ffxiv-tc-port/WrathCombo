@@ -161,6 +161,9 @@ public static class ConflictingPluginsChecks
         /// <inheritdoc cref="BossModIPC.IsPullSafe" />
         internal Func<ulong, bool> PullSafeQuery => IPC.IsPullSafe;
 
+        /// <inheritdoc cref="BossModIPC.AoeAvoidTargets" />
+        internal Func<ulong[]> AoeAvoidQuery => IPC.AoeAvoidTargets;
+
         /// <inheritdoc cref="BossModIPC.ShouldInterruptTargetsQuery" />
         internal Func<ulong[]> InterruptQuery => IPC.ShouldInterruptTargetsQuery;
 

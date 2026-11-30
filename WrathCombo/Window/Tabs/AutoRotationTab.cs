@@ -378,6 +378,10 @@ namespace WrathCombo.Window.Tabs
 
                 ImGuiComponents.HelpMarker("In deep dungeons, before Auto-Rotation attacks an enemy that is not in combat yet (including enemies caught in an AoE), it asks BossMod (Reborn) whether that would pull too many enemies at once. If it says so, Auto-Rotation attacks an enemy already in combat instead, or holds that attack (with Manual targeting your target is never changed).\nActions you press yourself are never blocked. If BossMod (Reborn) is not loaded or cannot answer, Auto-Rotation attacks as usual.\n\nDefault: On".Loc());
 
+                changed |= ImGui.Checkbox("Treasure Dungeons: Keep AoE Off Mandragoras Not Yet Due".Loc(), ref cfg.BossModAoeAvoid);
+
+                ImGuiComponents.HelpMarker("When BossMod (Reborn) marks enemies that must not be caught in an AoE (currently: the treasure dungeon mandragora party members whose turn has not come yet, so they die in the right order), Auto-Rotation does not use an AoE that would hit them. The AoE feature hands over to the single-target feature, and AoE actions inside the single-target rotation are held. Your current target itself is never blocked by this.\nActions you press yourself are never blocked. If BossMod (Reborn) is not loaded, is an older version, or cannot answer, Auto-Rotation acts as usual.\n\nDefault: On".Loc());
+
                 var npcs = Service.Configuration.IgnoredNPCs.ToList();
                 var selected = npcs.FirstOrNull(x => x.Key == _selectedNpc);
                 var prev = selected is null ? "" : $"{GetIgnoredNpcName(selected.Value.Value)} (ID: {selected.Value.Key})";
