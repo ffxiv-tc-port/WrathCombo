@@ -173,8 +173,9 @@ internal partial class RDM : Caster
             
             if (IsEnabled(CustomComboPreset.RDM_AoE_MeleeCombo))
             {
-                if (ActionReady(Moulinet) && HasBattleTarget() && GetTargetDistance() < 8 && 
-                    (CanMagickedSwordplay ||HasEnoughManaToStart || ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
+                if (ActionReady(Moulinet) && HasBattleTarget() && GetTargetDistance() < 8 &&
+                    ((CanMagickedSwordplay || HasEnoughManaToStart) && !HoldMoulinetForInstant ||
+                     ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
                     return OriginalHook(Moulinet);
                 
                 if (!ActionReady(Moulinet) && InMeleeRange() && HasEnoughManaForCombo)
@@ -438,8 +439,9 @@ internal partial class RDM : Caster
             if (IsEnabled(CustomComboPreset.RDM_AoE_MeleeCombo))
             {
                 if (ActionReady(Moulinet) && 
-                    (IsNotEnabled(CustomComboPreset.RDM_AoE_MeleeCombo_Target) && !HasBattleTarget() || HasBattleTarget() && GetTargetDistance() < 8) && 
-                    (CanMagickedSwordplay ||HasEnoughManaToStart || ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
+                    (IsNotEnabled(CustomComboPreset.RDM_AoE_MeleeCombo_Target) && !HasBattleTarget() || HasBattleTarget() && GetTargetDistance() < 8) &&
+                    ((CanMagickedSwordplay || HasEnoughManaToStart) && !HoldMoulinetForInstant ||
+                     ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
                     return OriginalHook(Moulinet);
                 
                 if (!ActionReady(Moulinet) && InMeleeRange() && HasEnoughManaForCombo)

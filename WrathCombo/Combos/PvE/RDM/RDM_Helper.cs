@@ -162,6 +162,9 @@ internal partial class RDM
         HasBattleTarget() && !InMeleeRange() && (HasEnoughManaForCombo || CanMagickedSwordplay) &&
         ActionReady(Corpsacorps) && InActionRange(Corpsacorps) && DashSafety.ConfirmedSafe(Corpsacorps);
     internal static bool CanInstantCast => HasDualcast || HasAccelerate || HasSwiftcast;
+    // 魔劃圓斬會清掉連續魔法、即刻詠唱撐不過整段近戰＋終結技 ⇒ 戰鬥中先把瞬發用在衝擊上再起手。
+    // 鼓勵或魔法劍術中照常起手：延後一個 GCD 會把終結技擠出爆發窗口。脫戰不限。
+    internal static bool HoldMoulinetForInstant => InCombat() && CanInstantCast && !HasEmbolden && !CanMagickedSwordplay;
     // 與 RDM_EmboldenProtection 換成佔位技的條件相同：隊上別的赤魔已開鼓勵時按鼓勵放不出去。
     internal static bool EmboldenBlockedByProtection => IsEnabled(CustomComboPreset.RDM_EmboldenProtection) &&
         ActionReady(Embolden) && HasStatusEffect(Buffs.EmboldenOthers, anyOwner: true);
