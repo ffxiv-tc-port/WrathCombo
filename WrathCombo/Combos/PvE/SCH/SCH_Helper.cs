@@ -10,6 +10,9 @@ using WrathCombo.Core;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
+using WrathCombo.Data;
+using WrathCombo.Extensions;
+using ECommons.Logging;
 using MitPolicy = WrathCombo.Data.RaidwideMitigationPolicy;
 
 #endregion
@@ -56,7 +59,63 @@ internal partial class SCH
     internal static bool RaidwideSacredSoil()
     {
         return IsEnabled(CustomComboPreset.SCH_Raidwide_SacredSoil) && ActionReady(SacredSoil) && CanWeave() &&
-               MitPolicy.Due(SacredSoil, 15f);
+               MitPolicy.Due(SacredSoil, 15f) && PickRaidwideSacredSoilSpot();
+    }
+
+    /// <summary> 自動團減的野戰治療陣落點：<see cref="RaidwideSacredSoil" /> 選定的隊員，找不到就自己腳下。 </summary>
+    [ActionRetargeting.TargetResolver]
+    internal static IGameObject? RaidwideSacredSoilResolver() =>
+        (_soilCenterId != 0 ? GameObjectExtensions.FindObjectById(_soilCenterId) : null) ?? SimpleTarget.Self;
+
+    // 只存 ID、每次重查：判斷與真正送出可能隔好幾幀。
+    private static ulong _soilCenterId;
+    private static long _soilSkipLoggedAt = long.MinValue / 2;
+
+    /// <summary> 挑罩到最多存活隊員的落點；人數不到 <see cref="SchPolicy.RequiredSoilCoverage" /> 就不放。 </summary>
+    private static bool PickRaidwideSacredSoilSpot()
+    {
+        _soilCenterId = 0;
+        if (LocalPlayer is not { } player)
+            return true;
+
+        var party = GetPartyMembers();
+        Span<SchPolicy.SoilMember> members = stackalloc SchPolicy.SoilMember[Math.Min(party.Count, 16)];
+        Span<ulong> ids = stackalloc ulong[members.Length];
+        var n = 0;
+        var range = GetActionRange(SacredSoil);
+        foreach (var pm in party)
+        {
+            if (n == members.Length)
+                break;
+            if (pm.BattleChara is not { IsDead: false } chara)
+                continue;
+            var self = chara.GameObjectId == player.GameObjectId;
+            var dx = chara.Position.X - player.Position.X;
+            var dz = chara.Position.Z - player.Position.Z;
+            var placeable = self || dx * dx + dz * dz <= range * range && IsInLineOfSight(chara);
+            ids[n] = chara.GameObjectId;
+            members[n++] = new(chara.Position.X, chara.Position.Z, chara.HitboxRadius, self, placeable);
+        }
+
+        // 讀不到隊伍（剛換區之類）＝照舊放自己腳下。
+        if (n == 0)
+            return true;
+
+        var effectRange = ActionWatching.ActionSheet.TryGetValue(SacredSoil, out var row) && row.EffectRange > 0 ? row.EffectRange : 15f;
+        var pick = SchPolicy.PickSacredSoil(members[..n], effectRange);
+        if (pick.Use)
+        {
+            _soilCenterId = ids[pick.Index];
+            return true;
+        }
+
+        var now = Environment.TickCount64;
+        if (now - _soilSkipLoggedAt >= 15_000)
+        {
+            _soilSkipLoggedAt = now;
+            PluginLog.Information($"[SCH] 野戰治療陣自動團減：最多只罩得到 {pick.Covered}/{n} 名隊員（至少要 {pick.Required}），這次不放，乙太超流留給吸取能量");
+        }
+        return false;
     }
     internal static bool RaidwideExpedient()
     {

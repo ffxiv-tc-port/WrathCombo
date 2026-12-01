@@ -105,7 +105,7 @@ internal partial class SCH : Healer
             if (EndAetherpact)
                 return DissolveUnion;
             if (RaidwideSacredSoil())
-                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), SimpleTarget.Self);
+                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), RaidwideSacredSoilResolver);
             if (RaidwideExpedient())
                 return Expedient;
             if (RaidwideSuccor())
@@ -238,7 +238,7 @@ internal partial class SCH : Healer
             if (EndAetherpact)
                 return DissolveUnion;
             if (RaidwideSacredSoil())
-                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), SimpleTarget.Self);
+                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), RaidwideSacredSoilResolver);
             if (RaidwideExpedient())
                 return Expedient;
             if (RaidwideSuccor())
@@ -312,7 +312,7 @@ internal partial class SCH : Healer
             if (EndAetherpact)
                 return DissolveUnion;
             if (RaidwideSacredSoil())
-                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), SimpleTarget.Self);
+                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), RaidwideSacredSoilResolver);
             if (RaidwideExpedient())
                 return Expedient;
             if (RaidwideSuccor())
@@ -376,7 +376,7 @@ internal partial class SCH : Healer
             if (EndAetherpact)
                 return DissolveUnion;
             if (RaidwideSacredSoil())
-                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), SimpleTarget.Self);
+                return SacredSoil.Retarget(ReplacedActionsList.ToArray(), RaidwideSacredSoilResolver);
             if (RaidwideExpedient())
                 return Expedient;
             if (RaidwideSuccor())

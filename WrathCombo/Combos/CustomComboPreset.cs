@@ -6675,7 +6675,7 @@ public enum CustomComboPreset
     SCH_Raidwide_Succor = 16062,
     
     [ParentCombo(SCH_Hidden)]
-    [CustomComboInfo("Sacred Soil Option", "檢測到團隊範圍技能施放時，將嘗試對自己使用野戰治療陣。\n將在所有4個高階連擊中使用", SCH.JobID)]
+    [CustomComboInfo("Sacred Soil Option", "檢測到團隊範圍技能施放時，將野戰治療陣放在範圍內隊友最多的隊員腳下（含自己）。\n4 人以上的隊伍罩不到 3 人就不放（2～3 人的隊伍至少要罩到 2 人），乙太超流留給吸取能量。\n將在所有4個高階連擊中使用", SCH.JobID)]
     [Retargeted(SCH.SacredSoil)]
     SCH_Raidwide_SacredSoil = 16059,
     
