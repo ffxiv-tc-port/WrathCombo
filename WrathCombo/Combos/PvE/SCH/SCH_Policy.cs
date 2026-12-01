@@ -85,5 +85,12 @@ internal static class SchPolicy
     internal static float EnergyDrainThreshold(float configured, int stacks, float gcdSeconds) =>
         gcdSeconds > 0 ? MathF.Max(configured, stacks * gcdSeconds) : configured;
 
+    /// <summary>
+    ///     爆發保留：連環計 10 秒內轉好、而且現在的目標接得到時，吸取能量先留著。
+    ///     接不到（別的學者的連環計還在、目標血量低於門檻…）就不留，否則乙太超流會跟著卡住。
+    /// </summary>
+    internal static bool HoldEnergyDrainForChain(bool burstOption, bool chainLearned, float chainCooldown, bool chainCanLand) =>
+        burstOption && chainLearned && chainCooldown <= 10f && chainCanLand;
+
     #endregion
 }

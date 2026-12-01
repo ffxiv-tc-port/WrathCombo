@@ -47,9 +47,11 @@ internal partial class SCH
                                             && GetTargetHPPercent(AetherPactTarget) >= Config.SCH_ST_Heal_AetherpactDissolveOption;
     internal static bool ShieldCheck => GetPartyBuffPercent(Buffs.Galvanize) <= Config.SCH_AoE_Heal_SuccorShieldOption &&
                                         GetPartyBuffPercent(SGE.Buffs.EukrasianPrognosis) <= Config.SCH_AoE_Heal_SuccorShieldOption;
-    internal static bool CanChainStrategem => ActionReady(ChainStratagem) &&
-                                              CanApplyStatus(CurrentTarget, Debuffs.ChainStratagem) &&
-                                              !HasStatusEffect(Debuffs.ChainStratagem, CurrentTarget, true);
+    internal static bool CanChainStrategem => ActionReady(ChainStratagem) && ChainTargetOk;
+
+    /// <summary> 現在的目標接得到連環計（不看冷卻）：還能上狀態，而且身上沒有任何人的連環計。 </summary>
+    internal static bool ChainTargetOk => CanApplyStatus(CurrentTarget, Debuffs.ChainStratagem) &&
+                                          !HasStatusEffect(Debuffs.ChainStratagem, CurrentTarget, true);
 
     internal static float AetherflowCD => GetCooldownRemainingTime(Aetherflow);
 

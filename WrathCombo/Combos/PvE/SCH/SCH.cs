@@ -45,7 +45,7 @@ internal partial class SCH : Healer
                     return ChainStratagem;
                     
                 if (ActionReady(EnergyDrain) && AetherflowCD <= 10 &&
-                    (ChainStrategemCD > 10 || !LevelChecked(ChainStratagem)))
+                    !SchPolicy.HoldEnergyDrainForChain(true, LevelChecked(ChainStratagem), ChainStrategemCD, ChainTargetOk))
                     return EnergyDrain;
                 
                 if (Role.CanLucidDream(6500))
@@ -126,9 +126,8 @@ internal partial class SCH : Healer
                     
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
                     AetherflowCD <= EnergyDrainWindow(Config.SCH_ST_DPS_EnergyDrain) &&
-                    (!Config.SCH_ST_DPS_EnergyDrain_Burst ||
-                     ChainStrategemCD > 10 ||
-                     !LevelChecked(ChainStratagem)))
+                    !SchPolicy.HoldEnergyDrainForChain(Config.SCH_ST_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
+                        ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold))
                     return EnergyDrain;
                 
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Lucid) && Role.CanLucidDream(Config.SCH_ST_DPS_LucidOption))
@@ -258,9 +257,9 @@ internal partial class SCH : Healer
                     
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
                 AetherflowCD <= EnergyDrainWindow(Config.SCH_AoE_DPS_EnergyDrain) && CanWeave() &&
-                (!Config.SCH_AoE_DPS_EnergyDrain_Burst ||
-                 ChainStrategemCD > 10 ||
-                 !LevelChecked(ChainStratagem)))
+                !SchPolicy.HoldEnergyDrainForChain(Config.SCH_AoE_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
+                    ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold &&
+                                      (LevelChecked(BanefulImpaction) || !Config.SCH_AoE_DPS_ChainStratagemBanefulOption)))
                 return EnergyDrain;
             
             var dotAction = OriginalHook(Bio);
