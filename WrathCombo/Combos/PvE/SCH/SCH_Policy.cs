@@ -75,4 +75,15 @@ internal static class SchPolicy
     }
 
     #endregion
+
+    #region Energy Drain
+
+    /// <summary>
+    ///     乙太超流剩餘冷卻低於此值就開始用吸取能量清層：設定值與「剩餘層數 × GCD」取大，
+    ///     因為讀條 GCD 之間只插得下一個能力技。GCD 讀不到（≤0、NaN）時只看設定值。
+    /// </summary>
+    internal static float EnergyDrainThreshold(float configured, int stacks, float gcdSeconds) =>
+        gcdSeconds > 0 ? MathF.Max(configured, stacks * gcdSeconds) : configured;
+
+    #endregion
 }

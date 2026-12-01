@@ -2,6 +2,7 @@
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
@@ -51,6 +52,14 @@ internal partial class SCH
                                               !HasStatusEffect(Debuffs.ChainStratagem, CurrentTarget, true);
 
     internal static float AetherflowCD => GetCooldownRemainingTime(Aetherflow);
+
+    /// <summary> 現在的 GCD 秒數：GCD 群組的總長，沒在轉時改讀毀滅的調整後複唱。 </summary>
+    internal static float GcdSeconds =>
+        GCDTotal > 0 ? GCDTotal : ActionManager.GetAdjustedRecastTime(ActionType.Action, Ruin) / 1000f;
+
+    /// <summary> 吸取能量開始清層的乙太超流剩餘冷卻，見 <see cref="SchPolicy.EnergyDrainThreshold" />。 </summary>
+    internal static float EnergyDrainWindow(int configured) =>
+        SchPolicy.EnergyDrainThreshold(configured, Gauge.Aetherflow, GcdSeconds);
     
     internal static float ChainStrategemCD => GetCooldownRemainingTime(ChainStratagem);
     

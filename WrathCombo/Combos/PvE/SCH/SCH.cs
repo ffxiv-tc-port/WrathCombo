@@ -125,7 +125,7 @@ internal partial class SCH : Healer
                     return ChainStratagem;
                     
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                    AetherflowCD <= Config.SCH_ST_DPS_EnergyDrain &&
+                    AetherflowCD <= EnergyDrainWindow(Config.SCH_ST_DPS_EnergyDrain) &&
                     (!Config.SCH_ST_DPS_EnergyDrain_Burst ||
                      ChainStrategemCD > 10 ||
                      !LevelChecked(ChainStratagem)))
@@ -257,7 +257,7 @@ internal partial class SCH : Healer
                 return ChainStratagem;
                     
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                AetherflowCD <= Config.SCH_AoE_DPS_EnergyDrain && CanWeave() &&
+                AetherflowCD <= EnergyDrainWindow(Config.SCH_AoE_DPS_EnergyDrain) && CanWeave() &&
                 (!Config.SCH_AoE_DPS_EnergyDrain_Burst ||
                  ChainStrategemCD > 10 ||
                  !LevelChecked(ChainStratagem)))
