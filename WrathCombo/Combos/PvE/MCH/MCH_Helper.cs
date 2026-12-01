@@ -433,6 +433,17 @@ internal partial class MCH
 
     internal static bool MaxBattery => Battery >= 100;
 
+    internal static bool OverheatGcdDue
+    {
+        get
+        {
+            bool gauge = IsOverheated;
+            bool status = HasStatusEffect(Buffs.Overheated);
+            return (gauge || status) &&
+                   MchPolicy.OverheatGcdDue(gauge, gauge && ActionReady(Heatblast), LevelChecked(Heatblast), status);
+        }
+    }
+
     #endregion
 
     #region 濺射誤拉防護（跳彈射擊／將死／雙將）

@@ -143,7 +143,7 @@ internal partial class MCH : PhysicalRanged
                 return FullMetalField;
 
             // Heatblast
-            if (IsOverheated && ActionReady(Heatblast))
+            if (OverheatGcdDue)
                 return OriginalHook(Heatblast);
 
             //Tools
@@ -322,8 +322,7 @@ internal partial class MCH : PhysicalRanged
                 return FullMetalField;
 
             // Heatblast
-            if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Heatblast) &&
-                IsOverheated && ActionReady(Heatblast))
+            if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Heatblast) && OverheatGcdDue)
                 return OriginalHook(Heatblast);
 
             //Tools

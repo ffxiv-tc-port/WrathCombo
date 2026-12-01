@@ -23,4 +23,12 @@ internal static class MchPolicy
         float wf = wildfireRemaining - lookahead;
         return wf > 10f - slack && wf < 20f + slack;
     }
+
+    /// <summary>
+    ///     下一個 GCD 該是熱衝擊（高熱衝擊波／烈焰彈）：量表在過熱且熱衝擊可用；或身上的過熱狀態還在（還有層數）且已學會。
+    ///     後者是為了遊戲在過熱中途偶爾回報熱衝擊「目前狀態無法使用」的那一瞬間：寧可等它恢復，
+    ///     也不要掉到工具技或連擊上把一層過熱吃掉。過熱狀態消失（層數用完或時間到）就不再等。
+    /// </summary>
+    internal static bool OverheatGcdDue(bool gaugeOverheated, bool heatBlastReady, bool heatBlastLearned, bool overheatedStatus) =>
+        gaugeOverheated && heatBlastReady || heatBlastLearned && overheatedStatus;
 }
