@@ -156,8 +156,8 @@ internal partial class MCH : PhysicalRanged
                 if (ComboAction is SplitShot && LevelChecked(SlugShot))
                     return OriginalHook(SlugShot);
 
-                if (ComboAction is SlugShot &&
-                    !LevelChecked(Drill) && !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble))
+                if (MchPolicy.ReassembleForCleanShot(ComboAction is SlugShot, LevelChecked(Drill), LevelChecked(CleanShot)) &&
+                    !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble))
                     return Reassemble;
 
                 if (ComboAction is SlugShot && LevelChecked(CleanShot))
@@ -338,8 +338,8 @@ internal partial class MCH : PhysicalRanged
                     return OriginalHook(SlugShot);
 
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[4] &&
-                    ComboAction is SlugShot &&
-                    !LevelChecked(Drill) && !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble) &&
+                    MchPolicy.ReassembleForCleanShot(ComboAction is SlugShot, LevelChecked(Drill), LevelChecked(CleanShot)) &&
+                    !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble) &&
                     StHpAllows(MCH_ST_ReassembleHPOption, MCH_ST_ReassembleHPBossOption, TargetIsBossCheck))
                     return Reassemble;
 
