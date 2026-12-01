@@ -160,7 +160,9 @@ internal partial class MCH
                  IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[3]) &&
                 LevelChecked(Drill) &&
                 (!LevelChecked(AirAnchor) && MCH_ST_Reassembled[2] || !MCH_ST_Reassembled[2]) &&
-                ActionReady(Drill))
+                ActionReady(Drill) &&
+                // 與 Tools 的鑽頭同一道野火保留；不然整備放了、鑽頭卻被扣住，整備落到連擊上。
+                !MchPolicy.DrillHeldForWildfire(GetCooldownRemainingTime(Wildfire), RemainingGCD, 0.5f))
                 return true;
         }
 
@@ -236,7 +238,7 @@ internal partial class MCH
         if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
              IsEnabled(CustomComboPreset.MCH_ST_Adv_Drill) && ReassembledDrillST) &&
             !JustUsed(Drill) &&
-            ActionReady(Drill) && GetCooldownRemainingTime(Wildfire) is >= 20 or <= 10)
+            ActionReady(Drill) && !MchPolicy.DrillHeldForWildfire(GetCooldownRemainingTime(Wildfire)))
         {
             actionID = Drill;
 
