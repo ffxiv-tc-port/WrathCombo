@@ -48,6 +48,16 @@ internal abstract partial class CustomComboFunctions
 
         public static string JobIDToShorthand(uint jobId) => jobId != 0 && ClassJobs.TryGetValue(jobId, out var classJob) ? classJob.Abbreviation.ToString() : string.Empty;
 
+        /// <summary>只給畫面用的職業全名（台服 <c>ClassJob.Name</c>，例「賢者」）；表上沒有名字時退回英文簡稱。</summary>
+        /// <remarks>指令、設定鍵、快取鍵一律用 <see cref="JobIDToShorthand"/>：<c>/wrath</c> 是用英文簡稱找職業。</remarks>
+        public static string JobIDToDisplayName(uint jobId)
+        {
+            if (jobId == 0 || !ClassJobs.TryGetValue(jobId, out var classJob))
+                return string.Empty;
+            var name = classJob.Name.ExtractText();
+            return string.IsNullOrEmpty(name) ? classJob.Abbreviation.ToString() : name;
+        }
+
         public static string JobIDToName(uint jobId)
         {
             // Special Cases

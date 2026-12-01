@@ -70,6 +70,7 @@ namespace WrathCombo.Window.Tabs
                                 {
                                     OpenJob = jobName;
                                 }
+                                DrawJobListRowTooltip(row);
                                 ImGui.SameLine(indentwidth);
                                 if (icon != null)
                                 {

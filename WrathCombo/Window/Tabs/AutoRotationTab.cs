@@ -467,7 +467,7 @@ namespace WrathCombo.Window.Tabs
                 P.UIHelper.ShowIPCControlledIndicatorIfNeeded("AutoRez");
                 changed |= P.UIHelper.ShowIPCControlledCheckboxIfNeeded(
                     "Auto-Resurrect".Loc(), ref cfg.HealerSettings.AutoRez, "AutoRez");
-                ImGuiComponents.HelpMarker("Will attempt to resurrect dead party members. Applies to ??, ??, ??, ??, ?? and ?? ?? ??".Loc(WHM.ClassID.JobAbbreviation(), WHM.JobID.JobAbbreviation(), SCH.JobID.JobAbbreviation(), AST.JobID.JobAbbreviation(), SGE.JobID.JobAbbreviation(), OccultCrescent.ContentName, Svc.Data.GetExcelSheet<MKDSupportJob>().GetRow(10).Unknown0, OccultCrescent.Revive.ActionName()));
+                ImGuiComponents.HelpMarker("Will attempt to resurrect dead party members. Applies to ??, ??, ??, ??, ?? and ?? ?? ??".Loc(WHM.ClassID.JobDisplayName(), WHM.JobID.JobDisplayName(), SCH.JobID.JobDisplayName(), AST.JobID.JobDisplayName(), SGE.JobID.JobDisplayName(), OccultCrescent.ContentName, Svc.Data.GetExcelSheet<MKDSupportJob>().GetRow(10).Unknown0, OccultCrescent.Revive.ActionName()));
                 var autoRez = (bool)P.IPC.GetAutoRotationConfigState(AutoRotationConfigOption.AutoRez)!;
                 if (autoRez)
                 {
@@ -482,13 +482,13 @@ namespace WrathCombo.Window.Tabs
                         "(or ??'s Dualcast) " +
                         "to be available to resurrect a party member, to avoid hard-casting.").Loc(
                             RoleActions.Magic.Swiftcast.ActionName(),
-                            RDM.JobID.JobAbbreviation()));
+                            RDM.JobID.JobDisplayName()));
 
                     ImGuiExtensions.Prefix(true);
                     P.UIHelper.ShowIPCControlledIndicatorIfNeeded("AutoRezDPSJobs");
                     changed |= P.UIHelper.ShowIPCControlledCheckboxIfNeeded(
-                        "Apply to ?? & ??".Loc(SMN.JobID.JobAbbreviation(), RDM.JobID.JobAbbreviation()), ref cfg.HealerSettings.AutoRezDPSJobs, "AutoRezDPSJobs");
-                    ImGuiComponents.HelpMarker("When playing as ?? or ??, also attempt to raise a dead party member. ?? will only resurrect with ?? or ?? active.".Loc(SMN.JobID.JobAbbreviation(), RDM.JobID.JobAbbreviation(), RDM.JobID.JobAbbreviation(), RoleActions.Magic.Buffs.Swiftcast.StatusName(), RDM.Buffs.Dualcast.StatusName()));
+                        "Apply to ?? & ??".Loc(SMN.JobID.JobDisplayName(), RDM.JobID.JobDisplayName()), ref cfg.HealerSettings.AutoRezDPSJobs, "AutoRezDPSJobs");
+                    ImGuiComponents.HelpMarker("When playing as ?? or ??, also attempt to raise a dead party member. ?? will only resurrect with ?? or ?? active.".Loc(SMN.JobID.JobDisplayName(), RDM.JobID.JobDisplayName(), RDM.JobID.JobDisplayName(), RoleActions.Magic.Buffs.Swiftcast.StatusName(), RDM.Buffs.Dualcast.StatusName()));
                 }
 
                 // 也管復活重定向的自動挑人（不需要開自動復活），所以不放在上面那組子選項裡。
@@ -500,7 +500,7 @@ namespace WrathCombo.Window.Tabs
                      "If you target them yourself (hard target, soft target, focus or mouseover) and press Raise, it still goes to them. " +
                      "Turn this off to raise them automatically as before.").Loc(limitedRaise));
 
-                var rdm = RDM.JobID.JobAbbreviation();
+                var rdm = RDM.JobID.JobDisplayName();
                 var verraise = RDM.Verraise.ActionName();
                 changed |= ImGui.Checkbox("[??] Save the last Raise's worth of MP for tanks and healers".Loc(rdm),
                     ref cfg.HealerSettings.AutoRezRDMReserveLastForTankHealer);
@@ -528,7 +528,7 @@ namespace WrathCombo.Window.Tabs
 
                 P.UIHelper.ShowIPCControlledIndicatorIfNeeded("ManageKardia");
                 changed |= P.UIHelper.ShowIPCControlledCheckboxIfNeeded(
-                    "[??] Automatically Manage Kardia".Loc(SGE.JobID.JobAbbreviation()), ref cfg.HealerSettings.ManageKardia, "ManageKardia");
+                    "[??] Automatically Manage Kardia".Loc(SGE.JobID.JobDisplayName()), ref cfg.HealerSettings.ManageKardia, "ManageKardia");
                 ImGuiComponents.HelpMarker("Switches ?? to party members currently being targeted by enemies, prioritising tanks if multiple people are being targeted.".Loc(SGE.Kardia.ActionName()));
                 if (cfg.HealerSettings.ManageKardia)
                 {
@@ -536,7 +536,7 @@ namespace WrathCombo.Window.Tabs
                     changed |= ImGui.Checkbox("Limit ?? swapping to tanks only".Loc(SGE.Kardia.ActionName()), ref cfg.HealerSettings.KardiaTanksOnly);
                 }
 
-                changed |= ImGui.Checkbox("[??/??] Pre-emptively apply heal over time on focus target".Loc(WHM.JobID.JobAbbreviation(), AST.JobID.JobAbbreviation()), ref cfg.HealerSettings.PreEmptiveHoT);
+                changed |= ImGui.Checkbox("[??/??] Pre-emptively apply heal over time on focus target".Loc(WHM.JobID.JobDisplayName(), AST.JobID.JobDisplayName()), ref cfg.HealerSettings.PreEmptiveHoT);
                 ImGuiComponents.HelpMarker("Applies ??/?? to your focus target when out of combat and they are 30y or less away from an enemy. (Bypasses \"Only in Combat\" setting)".Loc(WHM.Regen.ActionName(), AST.AspectedBenefic.ActionName()));
 
                 P.UIHelper.ShowIPCControlledIndicatorIfNeeded("IncludeNPCs");

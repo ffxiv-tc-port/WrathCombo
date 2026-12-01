@@ -337,12 +337,10 @@ namespace WrathCombo.Window.Functions
 
                     }
 
-                    if (!string.IsNullOrEmpty(comboInfo.JobShorthand))
-                    {
-                        // 替换冲突职业缩写
-                        var jobShorthand = comboInfo.JobShorthand.ReplaceWithChinese();
-                        conflictBuilder.Insert(0, $"[{jobShorthand}] ");
-                    }
+                    // 職業名取遊戲表：替換字典只收了部分英文簡稱，賢者、奪魂者等會漏成英文。
+                    var conflictJobName = JobIDs.JobIDToDisplayName(comboInfo.JobID);
+                    if (!string.IsNullOrEmpty(conflictJobName))
+                        conflictBuilder.Insert(0, $"[{conflictJobName}] ");
 
                     ImGuiEx.Text(GradientColor.Get(ImGuiColors.DalamudRed, CustomComboFunctions.IsEnabled(conflict) ? ImGuiColors.HealerGreen : ImGuiColors.DalamudRed, 1500), $"- {conflictBuilder}");
                     conflictBuilder.Clear();

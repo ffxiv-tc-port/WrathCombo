@@ -35,7 +35,8 @@ namespace WrathCombo.Window
         internal static float lastLeftColumnWidth;
 
         /// <summary>職業清單一列的固定字串。職業名與縮寫都來自啟動後不變的表，按職業名記住；只在框架執行緒讀寫。</summary>
-        internal sealed record JobListRow(string Abbreviation, string Header, string SelectableLabel, string EnabledText);
+        /// <remarks>列上只顯示中文職業名；英文簡稱（<c>/wrath</c> 指令用）放 <see cref="JobListRow.Tooltip"/>。<see cref="JobListRow.SelectableLabel"/> 沿用原本「名稱 - 簡稱」當 ImGui ID。</remarks>
+        internal sealed record JobListRow(string Abbreviation, string Header, string SelectableLabel, string EnabledText, string? Tooltip);
         private static readonly Dictionary<string, JobListRow> jobListRows = new();
 
         internal static JobListRow GetJobListRow(string jobName)
@@ -43,10 +44,19 @@ namespace WrathCombo.Window
             if (jobListRows.TryGetValue(jobName, out var row))
                 return row;
             var abbreviation = groupedPresets[jobName].First().Info.JobShorthand;
-            var header = string.IsNullOrEmpty(abbreviation) ? jobName : $"{jobName} - {abbreviation}";
-            row = new JobListRow(abbreviation, header, $"###{header}", $"{header} ");
+            var hasAbbreviation = !string.IsNullOrEmpty(abbreviation);
+            var id = hasAbbreviation ? $"{jobName} - {abbreviation}" : jobName;
+            row = new JobListRow(abbreviation, jobName, $"###{id}", $"{jobName} ",
+                hasAbbreviation ? $"{jobName}（{abbreviation}）" : null);
             jobListRows[jobName] = row;
             return row;
+        }
+
+        /// <summary>緊接在職業列的 <c>Selectable</c> 之後呼叫；停用中的職業也要看得到。</summary>
+        internal static void DrawJobListRowTooltip(JobListRow row)
+        {
+            if (row.Tooltip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(row.Tooltip);
         }
 
         internal static Dictionary<string, List<(CustomComboPreset Preset, CustomComboInfoAttribute Info)>> GetGroupedPresets()
