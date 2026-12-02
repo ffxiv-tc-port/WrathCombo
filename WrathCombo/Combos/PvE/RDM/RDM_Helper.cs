@@ -223,8 +223,9 @@ internal partial class RDM
     }
     internal static uint UseInstantCastST(uint actionID)
     {
-        if (!LevelChecked(Verthunder) && LevelChecked(Veraero)) // Low level Check
-            return OriginalHook(Veraero);
+        // 赤勁風（10 級）比赤雷電（4 級）晚學：沒學赤勁風前不能讓下面的魔元平衡挑到它。
+        if (!LevelChecked(Veraero))
+            return LevelChecked(Verthunder) ? OriginalHook(Verthunder) : actionID;
         
         if (BlackHigher)
             return CanVerStone ?
