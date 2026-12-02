@@ -478,7 +478,7 @@ internal partial class PCT : Caster
                     return SubtractivePalette;
 
                 //LucidDreaming
-                if (Role.CanLucidDream(Config.PCT_ST_AdvancedMode_LucidOption))
+                if (Role.CanLucidDream(Config.PCT_AoE_AdvancedMode_LucidOption))
                     return Role.LucidDreaming;
             }
             #endregion
