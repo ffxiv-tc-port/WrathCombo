@@ -41,7 +41,8 @@ internal partial class MCH
         {
             if ((MCH_ST_Adv_Turret_SubOption == 0 || InBossEncounter() ||
                  IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) && InBossEncounter()) &&
-                (GetCooldownRemainingTime(Wildfire) > GCD || !LevelChecked(Wildfire)))
+                !MchPolicy.QueenHeldForWildfire(LevelChecked(Wildfire), GetCooldownRemainingTime(Wildfire), GCD,
+                    WildfireGateAllowsCheck))
             {
                 if (LevelChecked(BarrelStabilizer))
                 {
@@ -83,6 +84,13 @@ internal partial class MCH
     private static readonly Func<bool> TargetIsBossCheck = static () => TargetIsBoss();
     private static readonly Func<bool> InBossEncounterCheck = static () => InBossEncounter();
     private static readonly Func<float> TargetHpCheck = static () => GetTargetHPPercent();
+
+    // UseQueen 簡易／進階共用：任一邊的野火閘門會放行就讓路（寧可多等，不漏掉真的會放的野火）。
+    private static readonly Func<bool> WildfireGateAllowsCheck = static () =>
+        IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) && TargetIsBoss() ||
+        IsEnabled(CustomComboPreset.MCH_ST_Adv_WildFire) &&
+        (MCH_ST_Adv_Wildfire_SubOption == 0 || TargetIsBoss()) &&
+        StHpAllows(MCH_ST_WildfireHPOption, MCH_ST_WildfireHPBossOption, TargetIsBossCheck);
 
     // 門檻 0 時只讀一次設定就放行，不讀範圍選項、不碰目標。
     internal static bool StHpAllows(int hpCutoff, UserInt bossScope, Func<bool> isBoss) =>

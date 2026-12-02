@@ -31,4 +31,13 @@ internal static class MchPolicy
     /// </summary>
     internal static bool OverheatGcdDue(bool gaugeOverheated, bool heatBlastReady, bool heatBlastLearned, bool overheatedStatus) =>
         gaugeOverheated && heatBlastReady || heatBlastLearned && overheatedStatus;
+
+    /// <summary>
+    ///     浮游砲塔為野火讓路：野火已學會、冷卻剩不到一個 GCD，而且野火自己的設定閘門（啟用、首領限定、目標血量）會放行。
+    ///     閘門不放行時野火根本不會放，讓路＝砲塔無限期卡住、電能溢出。
+    ///     <paramref name="wildfireAllowed" /> 只在前兩項成立時才呼叫。
+    /// </summary>
+    internal static bool QueenHeldForWildfire(bool wildfireLearned, float wildfireRemaining, float gcd,
+        System.Func<bool> wildfireAllowed) =>
+        wildfireLearned && wildfireRemaining <= gcd && wildfireAllowed();
 }
