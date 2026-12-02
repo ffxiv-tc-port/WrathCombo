@@ -384,7 +384,7 @@ internal partial class MCH : PhysicalRanged
                         !HasStatusEffect(Buffs.FullMetalMachinist))
                         return BarrelStabilizer;
 
-                    if (Battery is 100)
+                    if (Battery is 100 && ActionReady(RookAutoturret) && !Gauge.IsRobotActive)
                         return OriginalHook(RookAutoturret);
 
                     // Hypercharge
@@ -523,7 +523,8 @@ internal partial class MCH : PhysicalRanged
                         return BarrelStabilizer;
 
                     if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_Queen) &&
-                        Battery >= MCH_AoE_TurretUsage)
+                        Battery >= MCH_AoE_TurretUsage &&
+                        ActionReady(RookAutoturret) && !Gauge.IsRobotActive)
                         return OriginalHook(RookAutoturret);
 
                     // Hypercharge
@@ -541,8 +542,8 @@ internal partial class MCH : PhysicalRanged
                         ActionReady(Reassemble) && !HasStatusEffect(Buffs.Wildfire) &&
                         !HasStatusEffect(Buffs.Reassembled) && !JustUsed(Flamethrower, 10f) &&
                         GetRemainingCharges(Reassemble) > MCH_AoE_ReassemblePool &&
-                        (MCH_AoE_Reassembled[0] && LevelChecked(Scattergun) ||
-                         IsOverheated && MCH_AoE_Reassembled[1] && LevelChecked(AutoCrossbow) ||
+                        (MCH_AoE_Reassembled[0] && LevelChecked(SpreadShot) ||
+                         GetCooldownRemainingTime(AirAnchor) < 1 && MCH_AoE_Reassembled[1] && LevelChecked(AirAnchor) ||
                          GetCooldownRemainingTime(Chainsaw) < 1 && MCH_AoE_Reassembled[2] && LevelChecked(Chainsaw) ||
                          GetCooldownRemainingTime(OriginalHook(Chainsaw)) < 1 && MCH_AoE_Reassembled[3] &&
                          LevelChecked(Excavator)) &&
@@ -615,8 +616,9 @@ internal partial class MCH : PhysicalRanged
                     LevelChecked(AirAnchor) && IsOffCooldown(AirAnchor))
                     return AirAnchor;
 
+                // 82 級前霰彈槍還沒學會；回傳它＝範圍鎖住、單體也不跑，整備時間內整個循環停住。
                 if (reassembledScattergunAoE)
-                    return OriginalHook(Scattergun);
+                    return OriginalHook(SpreadShot);
             }
 
             if (ActionReady(BlazingShot) && IsOverheated)
