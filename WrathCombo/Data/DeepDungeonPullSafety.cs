@@ -99,7 +99,8 @@ internal static class DeepDungeonPullSafety
                 return target is not null && PointInCircle(o.Position - target.Position, row.EffectRange + o.HitboxRadius);
             case 3:
                 return target is not null && GetTargetDistance(o) <= row.Range &&
-                       PointInCone(o.Position - player.Position, PositionalMath.GetDirection(player.Position, target.Position), 45f);
+                       HitboxInCone(player.Position, PositionalMath.GetDirection(player.Position, target.Position),
+                           o.Position, o.HitboxRadius, ConeShapes.HalfAngleDeg(row.RowId));
             case 4:
                 return target is not null && GetTargetDistance(o) <= row.Range &&
                        HitboxInRect(o, PositionalMath.GetRotation(player.Position, target.Position), row.Range * 0.5f, row.XAxisModifier * 0.5f);
