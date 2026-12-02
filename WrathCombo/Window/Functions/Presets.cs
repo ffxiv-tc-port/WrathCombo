@@ -289,12 +289,13 @@ namespace WrathCombo.Window.Functions
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8f.Scale());
 
             Vector2 length = new();
+            var shownNumber = PresetSearch.ShownNumber(preset, currentPreset);
             using (var styleCol = ImRaii.PushColor(ImGuiCol.Text, ImGuiColors.DalamudGrey))
             {
-                if (currentPreset != -1)
+                if (shownNumber != -1)
                 {
-                    ImGui.Text($"#{currentPreset}: ");
-                    length = ImGui.CalcTextSize($"#{currentPreset}: ");
+                    ImGui.Text($"#{shownNumber}: ");
+                    length = ImGui.CalcTextSize($"#{shownNumber}: ");
                     ImGui.SameLine();
                     ImGui.PushItemWidth(length.Length());
                 }

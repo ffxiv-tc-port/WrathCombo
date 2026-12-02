@@ -22,6 +22,7 @@ internal class CustomComboInfoAttribute : Attribute
         InternalName = name;
         Name = Translate(TranslatedNames, name, arrowTo: true);
         Description = Translate(TranslatedDescriptions, description, arrowTo: false);
+        OriginalDescription = description;
         JobID = jobID;
         Order = order;
     }
@@ -42,6 +43,9 @@ internal class CustomComboInfoAttribute : Attribute
 
     /// <summary> Gets the description. </summary>
     public string Description { get; }
+
+    /// <summary> Gets the untranslated original description. Only for search matching, not for display. </summary>
+    public string OriginalDescription { get; }
 
     /// <summary> Gets the job ID. </summary>
     public uint JobID { get; }

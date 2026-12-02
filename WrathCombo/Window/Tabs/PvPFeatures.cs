@@ -116,6 +116,8 @@ namespace WrathCombo.Window.Tabs
                     if (id != Combos.PvE.ADV.JobID)
                         DrawGlobalTogglesNotice(OpenJob);
 
+                    PresetSearch.DrawSearchBar();
+
                     using (var contents = ImRaii.Child("Contents", new Vector2(0)))
                     {
                         currentPreset = 1;
@@ -172,6 +174,10 @@ namespace WrathCombo.Window.Tabs
 
         private static void DrawHeadingContents(string jobName)
         {
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvPNormal, jobName, groupedPresets[jobName],
+                    static p => PresetStorage.IsPvP(p), 1f.Scale(), 1f, 8f.Scale()))
+                return;
+
             foreach (var (preset, info) in groupedPresets[jobName].Where(x => PresetStorage.IsPvP(x.Preset)))
             {
                 var presetBox = Presets.GetPresetBox(preset, info, Colors.Grey, 1f.Scale(), 1f, 8f.Scale(), false);

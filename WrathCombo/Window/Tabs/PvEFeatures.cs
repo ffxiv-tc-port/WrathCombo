@@ -9,6 +9,7 @@ using Dalamud.Bindings.ImGui;
 using System.Linq;
 using System.Numerics;
 using ECommons.Logging;
+using WrathCombo.Combos;
 using WrathCombo.Combos.PvE;
 using WrathCombo.Core;
 using WrathCombo.Services;
@@ -145,6 +146,8 @@ namespace WrathCombo.Window.Tabs
 
                     }
 
+                    PresetSearch.DrawSearchBar();
+
                     using (var contents = ImRaii.Child("Contents", new Vector2(0)))
                     {
                         currentPreset = 1;
@@ -200,6 +203,10 @@ namespace WrathCombo.Window.Tabs
 
         private static void DrawVariantContents(string jobName)
         {
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvEVariant, jobName, groupedPresets[jobName],
+                    static p => PresetStorage.IsVariant(p) && !PresetStorage.ShouldBeHidden(p), 1f, 8f, 0f))
+                return;
+
             foreach (var (preset, info) in groupedPresets[jobName].Where(x =>
                          PresetStorage.IsVariant(x.Preset) &&
                          !PresetStorage.ShouldBeHidden(x.Preset)))
@@ -211,6 +218,10 @@ namespace WrathCombo.Window.Tabs
         }
         private static void DrawBozjaContents(string jobName)
         {
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvEBozja, jobName, groupedPresets[jobName],
+                    static p => PresetStorage.IsBozja(p) && !PresetStorage.ShouldBeHidden(p), 1f, 8f, 0f))
+                return;
+
             foreach (var (preset, info) in groupedPresets[jobName].Where(x =>
                          PresetStorage.IsBozja(x.Preset) &&
                          !PresetStorage.ShouldBeHidden(x.Preset)))
@@ -225,12 +236,11 @@ namespace WrathCombo.Window.Tabs
         {
             if (!Messages.PrintBLUMessage(jobName)) return;
 
-            foreach (var (preset, info) in groupedPresets[jobName].Where(x =>
-                         !PresetStorage.IsPvP(x.Preset) &&
-                         !PresetStorage.IsVariant(x.Preset) &&
-                         !PresetStorage.IsBozja(x.Preset) &&
-                         !PresetStorage.IsEureka(x.Preset) &&
-                         !PresetStorage.ShouldBeHidden(x.Preset)))
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvENormal, jobName, groupedPresets[jobName],
+                    static p => IsNormalTabPreset(p), 2f.Scale(), 1f, 5f.Scale()))
+                return;
+
+            foreach (var (preset, info) in groupedPresets[jobName].Where(x => IsNormalTabPreset(x.Preset)))
             {
                 var presetBox = Presets.GetPresetBox(preset, info, Colors.Grey, 2f.Scale(), 1f, 5f.Scale(), false);
 
@@ -276,6 +286,13 @@ namespace WrathCombo.Window.Tabs
                 }
             }
         }
+
+        private static bool IsNormalTabPreset(CustomComboPreset preset) =>
+            !PresetStorage.IsPvP(preset) &&
+            !PresetStorage.IsVariant(preset) &&
+            !PresetStorage.IsBozja(preset) &&
+            !PresetStorage.IsEureka(preset) &&
+            !PresetStorage.ShouldBeHidden(preset);
 
         internal static void OpenToCurrentJob(bool onJobChange)
         {
