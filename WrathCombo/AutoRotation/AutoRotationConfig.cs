@@ -23,6 +23,8 @@ namespace WrathCombo.AutoRotation
         public float QueueWindow = QueueTiming.DefaultWindow;
         // 深層迷宮裡開打還沒戰鬥的敵人前先問 BossMod(Reborn)；見 Data/DeepDungeonPullSafety.cs。
         public bool DeepDungeonPullSafety = true;
+        // 深層迷宮裡範圍門檻只算已在戰鬥中的敵人、範圍技不打還沒開打的敵人；見 Data/DeepDungeonAoeSpare.cs。
+        public bool DeepDungeonAoeSpareUnengaged = true;
         // 範圍技不波及 BossMod(Reborn) 標成不可波及的敵人（寶物庫還沒輪到的曼德拉）；見 Data/BossModAoeAvoid.cs。
         public bool BossModAoeAvoid = true;
         // BossMod(Reborn) 回報熱病類機制時整輪不出招；見 Data/BossModHold.cs。

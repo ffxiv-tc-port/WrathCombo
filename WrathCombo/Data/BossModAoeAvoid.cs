@@ -80,7 +80,7 @@ internal static class BossModAoeAvoid
     }
 
     // CastType 7＝落在自己腳下的地面範圍（土遁之術之類）；深宮那份判定不收它，這裡補上。
-    private static bool InArea(in Lumina.Excel.Sheets.Action row, IGameObject o, IGameObject? target, IGameObject player) =>
+    internal static bool InArea(in Lumina.Excel.Sheets.Action row, IGameObject o, IGameObject? target, IGameObject player) =>
         row.CastType == 7
             ? row.CanTargetSelf && PointInCircle(o.Position - player.Position, row.EffectRange + o.HitboxRadius)
             : DeepDungeonPullSafety.InEffectArea(row, o, target, player);

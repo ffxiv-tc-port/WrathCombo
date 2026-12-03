@@ -233,11 +233,15 @@ internal abstract partial class CustomComboFunctions
     ///     <see cref="PluginConfiguration.IgnoredNPCs"/> list. <br />
     ///     (Optional, defaults to false)
     /// </param>
+    /// <param name="engagedOnly">
+    ///     只算已在戰鬥中的敵人，以及 <paramref name="target" /> 本身（見 <see cref="DeepDungeonAoeSpare" />）。
+    ///     (Optional, defaults to false)
+    /// </param>
     /// <returns>
     ///     Number of enemies within the specified action's range.
     /// </returns>
     public static int NumberOfEnemiesInRange
-        (uint aoeSpell, IGameObject? target = null, bool checkIgnoredList = false)
+        (uint aoeSpell, IGameObject? target = null, bool checkIgnoredList = false, bool engagedOnly = false)
     {
         if (!ActionWatching.ActionSheet.TryGetValue(aoeSpell, out var sheetSpell))
             return 0;
@@ -251,15 +255,15 @@ internal abstract partial class CustomComboFunctions
         {
             1 => 1,
             2 => sheetSpell.CanTargetSelf
-                ? NumberOfObjectsInRange<SelfCircle>(sheetSpell.EffectRange,
-                    checkIgnoredList: checkIgnoredList)
+                ? NumberOfObjectsInRange<SelfCircle>(sheetSpell.EffectRange, target,
+                    checkIgnoredList: checkIgnoredList, engagedOnly: engagedOnly)
                 : NumberOfObjectsInRange<Circle>(sheetSpell.EffectRange, target,
-                    checkIgnoredList: checkIgnoredList),
+                    checkIgnoredList: checkIgnoredList, engagedOnly: engagedOnly),
             3 => NumberOfObjectsInRange<Cone>(sheetSpell.Range, target,
                 checkIgnoredList: checkIgnoredList,
-                coneHalfAngleDeg: ConeShapes.HalfAngleDeg(sheetSpell.RowId)),
+                coneHalfAngleDeg: ConeShapes.HalfAngleDeg(sheetSpell.RowId), engagedOnly: engagedOnly),
             4 => NumberOfObjectsInRange<Line>(sheetSpell.Range, target,
-                sheetSpell.XAxisModifier, checkIgnoredList: checkIgnoredList),
+                sheetSpell.XAxisModifier, checkIgnoredList: checkIgnoredList, engagedOnly: engagedOnly),
             _ => 0,
         };
 
@@ -446,6 +450,9 @@ internal abstract partial class CustomComboFunctions
     ///     Half-angle of the cone in degrees - Only for Cone AoEs.
     ///     (Optional, defaults to <see cref="ConeShapes.DefaultHalfAngleDeg"/>)
     /// </param>
+    /// <param name="engagedOnly">
+    ///     只算已在戰鬥中的敵人與 <paramref name="target" /> 本身；<see cref="SelfCircle"/> 也看這個 target。
+    /// </param>
     /// <returns>
     ///     Number of enemies within the specified AoE shape.
     /// </returns>
@@ -459,7 +466,8 @@ internal abstract partial class CustomComboFunctions
         float width = 0f,
         bool checkIgnoredList = false,
         bool enemies = true,
-        float coneHalfAngleDeg = ConeShapes.DefaultHalfAngleDeg)
+        float coneHalfAngleDeg = ConeShapes.DefaultHalfAngleDeg,
+        bool engagedOnly = false)
         where T : IAoeShape
     {
         // Bail if the player is not available
@@ -517,7 +525,10 @@ internal abstract partial class CustomComboFunctions
                    o.IsHostile() &&
                    !TargetIsInvincible(o) &&
                    (!checkIgnoredList ||
-                    !Service.Configuration.IgnoredNPCs.ContainsKey(o.BaseId));
+                    !Service.Configuration.IgnoredNPCs.ContainsKey(o.BaseId)) &&
+                   (!engagedOnly ||
+                    DeepDungeonAoeSpare.CountsTowardThreshold(true, DeepDungeonAoeSpare.InCombat(o),
+                        o.GameObjectId, target?.GameObjectId ?? 0));
         }
     }
 

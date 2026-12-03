@@ -581,7 +581,7 @@ namespace WrathCombo.AutoRotation
                 if (auto.IsAoE)
                 {
                     var aoeTargets = cfg.DPSSettings.DPSAoETargets;
-                    if (aoeTargets == null || NumberOfEnemiesInRange(OriginalHook(gameAct), target, true) < aoeTargets)
+                    if (aoeTargets == null || DeepDungeonAoeSpare.ThresholdCount(OriginalHook(gameAct), target) < aoeTargets)
                         continue;
                 }
 
@@ -1404,13 +1404,13 @@ namespace WrathCombo.AutoRotation
                 else
                 {
 
-                    var target = !cfg.DPSSettings.AoEIgnoreManual && cfg.DPSRotationMode == DPSRotationMode.Manual ? Svc.Targets.Target : DPSTargeting.BaseSelection.MaxBy(x => NumberOfEnemiesInRange(OriginalHook(gameAct), x, true));
+                    var target = !cfg.DPSSettings.AoEIgnoreManual && cfg.DPSRotationMode == DPSRotationMode.Manual ? Svc.Targets.Target : DPSTargeting.BaseSelection.MaxBy(x => DeepDungeonAoeSpare.ThresholdCount(OriginalHook(gameAct), x));
 
                     // 總閘門的 CombatBypass 不看目標；FATE 繞過要這一招的目標本身是 FATE 怪。
                     if (cfg.InCombatOnly && NotInCombat && !CombatBypassFor(target))
                         return DiagCombatGate(true, target);
 
-                    var numEnemies = NumberOfEnemiesInRange(OriginalHook(gameAct), target, true);
+                    var numEnemies = DeepDungeonAoeSpare.ThresholdCount(OriginalHook(gameAct), target);
                     if (!_ninjaLockedAoE)
                     {
                         // 生效值可能來自 IPC 租約／目前職業的覆寫／全域設定
@@ -1454,6 +1454,13 @@ namespace WrathCombo.AutoRotation
 
                     // 深層迷宮會開打不安全的敵人 ⇒ 這一招不放、解除 AoE 鎖，讓單體預設（會改挑已在戰鬥中的目標）接手。
                     if (mode is DPSRotationMode && !DeepDungeonPullSafety.AllowsAction(outAct, actTarget, mustTarget))
+                    {
+                        LockedAoE = false;
+                        return false;
+                    }
+
+                    // 深層迷宮裡會順手打到目標以外還沒開打的敵人 ⇒ 同上。忍術印到一半不擋：擋了會斷在半途。
+                    if (mode is DPSRotationMode && !_ninjaLockedAoE && !DeepDungeonAoeSpare.AllowsAction(outAct, actTarget))
                     {
                         LockedAoE = false;
                         return false;
