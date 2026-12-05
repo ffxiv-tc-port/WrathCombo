@@ -114,12 +114,15 @@ public sealed partial class WrathCombo : IDalamudPlugin
         ActionRequestIPCProvider.ResetAllBlacklist();
         ActionRequestIPCProvider.ResetAllRequests();
 
+        // 不設逾時：等玩家可用可能超過 TM 預設的 10 秒（重載後緊接登出），逾時＝這次的旗標整筆丟掉、不重試。
         TM.DelayNext(1000);
+        Interlocked.Increment(ref _pendingUpdateCaches);
         TM.Enqueue(() =>
         {
             if (!Player.Available)
                 return false;
 
+            Interlocked.Decrement(ref _pendingUpdateCaches);
             WrathOpener.SelectOpener();
             P.ActionRetargeting.ClearCachedRetargets();
             if (onJobChange)
@@ -149,8 +152,11 @@ public sealed partial class WrathCombo : IDalamudPlugin
             }
 
             return true;
-        }, "UpdateCaches");
+        }, int.MaxValue, "UpdateCaches");
     }
+
+    /// <summary> 已排進 TM、還沒等到玩家可用的 UpdateCaches 筆數；卸載時非 0 就記一行。 </summary>
+    private static int _pendingUpdateCaches;
 
     /// <summary> Initializes a new instance of the <see cref="WrathCombo"/> class. </summary>
     /// <param name="pluginInterface"> Dalamud plugin interface. </param>
@@ -475,6 +481,8 @@ public sealed partial class WrathCombo : IDalamudPlugin
     public void Dispose()
     {
         UnloadCts.Cancel();
+        if (Volatile.Read(ref _pendingUpdateCaches) is var pending and > 0)
+            PluginLog.Information($"[UpdateCaches] 卸載時還有 {pending} 筆換職業／換區後的更新在等玩家可用，放棄不做。");
         ActionRetargeting.Dispose();
         ConfigWindow.Dispose();
         Debug.Dispose();
