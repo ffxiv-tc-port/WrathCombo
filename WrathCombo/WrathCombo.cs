@@ -377,6 +377,10 @@ public sealed partial class WrathCombo : IDalamudPlugin
         if (Player.Available && Player.IsDead)
             ActionRetargeting.Retargets.Clear();
 
+        // 改版後 hook 解不到＝功能退回停用：登入後在聊天欄提示一次（DuoLog 同時記一行 Information）。
+        if (GameFunctionGuard.NoticePending && Player.Available && GameFunctionGuard.TryTakeNotice(out var notice))
+            DuoLog.Information(notice);
+
         UpdateDtrBar();
     }
 
