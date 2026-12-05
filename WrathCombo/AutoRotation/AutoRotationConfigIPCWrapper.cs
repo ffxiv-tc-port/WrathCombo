@@ -34,7 +34,7 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
             var checkControlled =
                 P.UIHelper.AutoRotationConfigControlled("DPSRotationMode");
             return checkControlled is not null
-                ? Enum.Parse<DPSRotationMode>(checkControlled.Value.state.ToString())
+                ? (DPSRotationMode)checkControlled.Value.state
                 : config.DPSRotationMode;
         }
     }
@@ -46,15 +46,39 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
             var checkControlled =
                 P.UIHelper.AutoRotationConfigControlled("HealerRotationMode");
             return checkControlled is not null
-                ? Enum.Parse<HealerRotationMode>(
-                    checkControlled.Value.state.ToString())
+                ? (HealerRotationMode)checkControlled.Value.state
                 : config.HealerRotationMode;
         }
     }
 
-    public DPSSettingsIPCWrapper DPSSettings => new(config.DPSSettings);
+    // 自動循環每幀讀很多次：包裝物件沒有自己的狀態，同一份設定物件重用同一個；設定物件被換掉時跟著換。
+    // 快取只是一個參考（讀寫都是原子的），別的執行緒同時讀最多各建一個，答案相同。
+    private DPSSettingsIPCWrapper? _dpsSettings;
+    private HealerSettingsIPCWrapper? _healerSettings;
 
-    public HealerSettingsIPCWrapper HealerSettings => new(config.HealerSettings);
+    public DPSSettingsIPCWrapper DPSSettings
+    {
+        get
+        {
+            var source = config.DPSSettings;
+            var cached = _dpsSettings;
+            if (cached is null || !ReferenceEquals(cached.Source, source))
+                _dpsSettings = cached = new(source);
+            return cached;
+        }
+    }
+
+    public HealerSettingsIPCWrapper HealerSettings
+    {
+        get
+        {
+            var source = config.HealerSettings;
+            var cached = _healerSettings;
+            if (cached is null || !ReferenceEquals(cached.Source, source))
+                _healerSettings = cached = new(source);
+            return cached;
+        }
+    }
 
     public bool OrbwalkerIntegration
     {
@@ -117,6 +141,8 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
 
 public class DPSSettingsIPCWrapper(DPSSettings settings)
 {
+    internal DPSSettings Source => settings;
+
     public bool FATEPriority
     {
         get
@@ -203,6 +229,8 @@ public class DPSSettingsIPCWrapper(DPSSettings settings)
 
 public class HealerSettingsIPCWrapper(HealerSettings settings)
 {
+    internal HealerSettings Source => settings;
+
     public int SingleTargetHPP =>
         P.UIHelper.AutoRotationConfigControlled("SingleTargetHPP")?.state
         ?? settings.SingleTargetHPP;
