@@ -280,15 +280,9 @@ internal sealed class BossModIPC(
         }
         catch (Exception e)
         {
-            // TryInvoke 只攔 IpcNotReadyError；IpcTypeMismatchError 與對方擲出的例外在這裡吃掉。
-            var now = Environment.TickCount64;
-            if (now - _raidwideFailureLoggedAt >= 60_000)
-            {
-                _raidwideFailureLoggedAt = now;
-                PluginLog.Information(
-                    $"[WrathCombo][自動減傷] [{PluginName}] `Hints.NextRaidwideDamageIn` 呼叫失敗，" +
-                    "本次視同沒有預告、退回敵方詠唱判斷：" + e.ToStringFull());
-            }
+            LogHintFailure(ref _raidwideFailureLoggedAt, e, () =>
+                $"[WrathCombo][自動減傷] [{PluginName}] `Hints.NextRaidwideDamageIn` 呼叫失敗，" +
+                "本次視同沒有預告、退回敵方詠唱判斷：");
             return null;
         }
     }
@@ -308,14 +302,9 @@ internal sealed class BossModIPC(
         }
         catch (Exception e)
         {
-            var now = Environment.TickCount64;
-            if (now - _tankbusterFailureLoggedAt >= 60_000)
-            {
-                _tankbusterFailureLoggedAt = now;
-                PluginLog.Information(
-                    $"[WrathCombo][死刑預判減傷] [{PluginName}] `Hints.NextTankbusterOnPlayerIn` 呼叫失敗，" +
-                    "本次視同沒有預告、照舊只看血量：" + e.ToStringFull());
-            }
+            LogHintFailure(ref _tankbusterFailureLoggedAt, e, () =>
+                $"[WrathCombo][死刑預判減傷] [{PluginName}] `Hints.NextTankbusterOnPlayerIn` 呼叫失敗，" +
+                "本次視同沒有預告、照舊只看血量：");
             return null;
         }
     }
@@ -400,15 +389,19 @@ internal sealed class BossModIPC(
         }
     }
 
-    // TryInvoke 只攔 IpcNotReadyError；型別對不上與對方擲出的例外在這裡吃掉（兩個端點共用一分鐘一行）。
-    private void LogSeverityFailure(string tag, Exception e)
+    // 危險度這組端點共用一個節流欄位（一分鐘一行）。
+    private void LogSeverityFailure(string tag, Exception e) =>
+        LogHintFailure(ref _severityFailureLoggedAt, e, () =>
+            $"[MitPolicy] [{PluginName}] `{tag}` 呼叫失敗，本次視同沒有危險度資訊、團減照舊：");
+
+    // TryInvoke 只攔 IpcNotReadyError；型別對不上與對方擲出的例外由呼叫端吃掉，這裡每個節流欄位一分鐘記一行。
+    private static void LogHintFailure(ref long loggedAt, Exception e, Func<string> prefix)
     {
         var now = Environment.TickCount64;
-        if (now - _severityFailureLoggedAt < 60_000)
+        if (now - loggedAt < 60_000)
             return;
-        _severityFailureLoggedAt = now;
-        PluginLog.Information(
-            $"[MitPolicy] [{PluginName}] `{tag}` 呼叫失敗，本次視同沒有危險度資訊、團減照舊：" + e.ToStringFull());
+        loggedAt = now;
+        PluginLog.Information(prefix() + e.ToStringFull());
     }
 
     public DateTime LastModified()
