@@ -1441,6 +1441,7 @@ namespace WrathCombo.AutoRotation
                     var sheet = ActionSheet[outAct];
                     var mustTarget = sheet.CanTargetHostile;
 
+                    var selectedTarget = target;
                     bool switched = SwitchOnDChole(attributes, outAct, ref target);
                     // 深宮遠程打斷改打被標記的施放者：只換送出的目標，玩家選中的目標照舊是 target。
                     var actTarget = mode is DPSRotationMode && target is not null &&
@@ -1473,8 +1474,9 @@ namespace WrathCombo.AutoRotation
                         return false;
                     }
 
+                    // 選中的目標用賢者轉給隊友之前的那個：選成隊友＝手動模式下一輪就沒有敵人可打。
                     if (mustTarget || cfg.DPSSettings.AlwaysSelectTarget)
-                        Svc.Targets.Target = target;
+                        Svc.Targets.Target = selectedTarget;
 
                     if (mustTarget && actTarget is not null)
                     {
@@ -1497,7 +1499,11 @@ namespace WrathCombo.AutoRotation
                         _ninjaLockedAoE = false;
 
                     if (ActionAccepted(ret))
+                    {
                         DiagNoteFired();
+                        if (switched)
+                            DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
+                    }
 
                     return true;
 
@@ -1571,8 +1577,9 @@ namespace WrathCombo.AutoRotation
                     !BossModAoeAvoid.AllowsAction(outAct, actTarget, hitsTarget, exemptTarget: true))
                     return DiagSt(diag, NoActStOutcome.Transient);
 
+                // 選中的目標用賢者轉給隊友之前的那個：選成隊友＝手動模式下一輪就沒有敵人可打。
                 if ((canUse || cfg.DPSSettings.AlwaysSelectTarget) && !pullBlocked)
-                    Svc.Targets.Target = target;
+                    Svc.Targets.Target = selectedTarget;
 
                 var castTime = ActionManager.GetAdjustedCastTime(ActionType.Action, outAct);
                 bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
@@ -1587,7 +1594,11 @@ namespace WrathCombo.AutoRotation
                         LastHealAt = Environment.TickCount64 + castTime;
 
                     if (accepted)
+                    {
                         DiagNoteFired();
+                        if (switched)
+                            DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
+                    }
                     else
                         DiagSt(diag, NoActStOutcome.Transient);
 
@@ -1626,6 +1637,21 @@ namespace WrathCombo.AutoRotation
                 }
 
                 return best;
+            }
+
+            private static long _drucholeLogNextAt;
+
+            // 要使用者回報的診斷：靈橡清汁送給隊友之後，玩家選中的目標應該還是轉之前那個。
+            private static void DiagDrucholeSwitch(uint outAct, IGameObject? sentTo, IGameObject? selected)
+            {
+                var now = Environment.TickCount64;
+                if (now < _drucholeLogNextAt)
+                    return;
+                _drucholeLogNextAt = now + 30_000;
+                var after = Svc.Targets.Target?.GameObjectId ?? 0;
+                var before = selected?.GameObjectId ?? 0;
+                PluginLog.Information($"[AutoRotation][賢者] {outAct.ActionName()} 改給隊友 0x{sentTo?.GameObjectId ?? 0:X}；" +
+                                      $"選中的目標 0x{before:X} → 0x{after:X}（{(after == before ? "維持" : "被換掉")}）。30 秒內不再記。");
             }
 
             private static bool SwitchOnDChole(Presets.PresetAttributes attributes, uint outAct, ref IGameObject? newtarget)
