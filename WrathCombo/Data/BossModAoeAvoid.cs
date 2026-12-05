@@ -8,6 +8,7 @@ using ECommons;
 using ECommons.DalamudServices;
 using ECommons.Logging;
 using WrathCombo.AutoRotation;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 
@@ -32,8 +33,7 @@ internal static class BossModAoeAvoid
     private const long FailedLogIntervalMs = 60_000;
 
     private static ulong[] _flagged = [];
-    private static DateTime _cachedForFrame;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static long _queryBlockedUntil;
     private static long _missingLogNextAt;
     private static long _failedLogNextAt;
@@ -103,11 +103,8 @@ internal static class BossModAoeAvoid
 
     private static ulong[] Flagged()
     {
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _cachedForFrame)
+        if (!FrameGate.IsNewFrame())
             return _flagged;
-        _primed = true;
-        _cachedForFrame = frame;
         _flagged = [];
 
         var now = Environment.TickCount64;

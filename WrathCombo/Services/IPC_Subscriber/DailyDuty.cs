@@ -7,6 +7,7 @@ using Dalamud.Plugin.Ipc.Exceptions;
 using ECommons;
 using ECommons.DalamudServices;
 using ECommons.Logging;
+using WrathCombo.Core;
 
 #endregion
 
@@ -26,8 +27,7 @@ internal static class DailyDutyIPC
     private const long FailedBackoffMs = 60_000;
 
     private static ICallGateSubscriber<ulong>? _engageTargetId;
-    private static DateTime _frame;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static ulong _value;
 
     private static IExposedPlugin? _plugin;
@@ -41,11 +41,8 @@ internal static class DailyDutyIPC
     {
         if (!Svc.Framework.IsInFrameworkUpdateThread)
             return 0;
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _frame)
+        if (!FrameGate.IsNewFrame())
             return _value;
-        _primed = true;
-        _frame = frame;
         _value = Query(Environment.TickCount64);
         return _value;
     }

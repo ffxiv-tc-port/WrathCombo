@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using ECommons.DalamudServices;
 using ECommons.Logging;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using WrathCombo.Extensions;
 using WrathCombo.Services;
@@ -125,8 +126,7 @@ internal static class RaidwideMitigationPolicy
 
     private readonly record struct Snapshot(bool Active, int Severity, float SecondsToHit, uint SourceAction, DamageKind Incoming, float? NextHighIn);
 
-    private static DateTime _cachedForFrame;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static Snapshot _cached;
 
     private static Snapshot Current()
@@ -134,12 +134,9 @@ internal static class RaidwideMitigationPolicy
         if (!Svc.Framework.IsInFrameworkUpdateThread)
             return default;
 
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _cachedForFrame)
+        if (!FrameGate.IsNewFrame())
             return _cached;
 
-        _primed = true;
-        _cachedForFrame = frame;
         _cached = Build();
         return _cached;
     }

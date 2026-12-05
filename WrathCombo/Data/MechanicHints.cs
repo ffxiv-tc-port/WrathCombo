@@ -3,8 +3,8 @@
 using System;
 using System.Collections.Generic;
 using Dalamud.Game.ClientState.Objects.Types;
-using ECommons.DalamudServices;
 using ECommons.Logging;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using WrathCombo.Services;
 using EZ = ECommons.Throttlers.EzThrottler;
@@ -36,8 +36,7 @@ internal static class MechanicHints
     private static ulong[] _interruptHints = [];
     private static ulong[] _stunHints = [];
 
-    private static DateTime _cachedForFrame = DateTime.MinValue;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
 
     /// <summary>使用者有沒有開「機制感知打斷／暈眩目標」。</summary>
     internal static bool Enabled =>
@@ -140,12 +139,8 @@ internal static class MechanicHints
 
     private static void Refresh()
     {
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _cachedForFrame)
+        if (!FrameGate.IsNewFrame())
             return;
-
-        _primed = true;
-        _cachedForFrame = frame;
 
         var source = ConflictingPluginsChecks.PreferredBossMod;
 

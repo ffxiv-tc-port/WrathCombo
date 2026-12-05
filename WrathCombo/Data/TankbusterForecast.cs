@@ -3,6 +3,7 @@
 using System;
 using ECommons.DalamudServices;
 using ECommons.Logging;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using WrathCombo.Services;
 
@@ -19,8 +20,7 @@ namespace WrathCombo.Data;
 /// </remarks>
 internal static class TankbusterForecast
 {
-    private static DateTime _cachedForFrame;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static float? _cached;
     private static long _loggedAt;
     private static uint _loggedAction;
@@ -31,12 +31,8 @@ internal static class TankbusterForecast
         if (!Svc.Framework.IsInFrameworkUpdateThread)
             return null;
 
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _cachedForFrame)
+        if (!FrameGate.IsNewFrame())
             return _cached;
-
-        _primed = true;
-        _cachedForFrame = frame;
 
         _cached = RaidwideForecast.Sanitize(ConflictingPluginsChecks.PreferredBossMod?.NextTankbusterOnPlayerIn());
         return _cached;

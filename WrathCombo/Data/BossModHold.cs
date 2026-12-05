@@ -6,6 +6,7 @@ using Dalamud.Plugin.Ipc.Exceptions;
 using ECommons;
 using ECommons.DalamudServices;
 using ECommons.Logging;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 
 #endregion
@@ -35,8 +36,7 @@ internal static class BossModHold
     private const long StartLogIntervalMs = 5_000;
 
     private static readonly HoldTracker Tracker = new(MaxHoldMs, GapMs);
-    private static DateTime _frame;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static bool _paused;
 
     private static IExposedPlugin? _bmr;
@@ -68,11 +68,8 @@ internal static class BossModHold
     {
         if (!Svc.Framework.IsInFrameworkUpdateThread)
             return false;
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _frame)
+        if (!FrameGate.IsNewFrame())
             return _paused;
-        _primed = true;
-        _frame = frame;
 
         var now = Environment.TickCount64;
         int mode = ModeNormal;

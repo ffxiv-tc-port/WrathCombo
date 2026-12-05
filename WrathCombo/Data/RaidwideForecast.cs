@@ -1,7 +1,7 @@
 #region
 
-using System;
 using ECommons.DalamudServices;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 
 #endregion
@@ -17,8 +17,7 @@ namespace WrathCombo.Data;
 /// </remarks>
 internal static class RaidwideForecast
 {
-    private static DateTime _cachedForFrame;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static float? _cached;
 
     /// <returns>秒數；<see langword="null" />＝BMR 不可用、沒有預告、呼叫失敗或不在框架執行緒。</returns>
@@ -27,12 +26,8 @@ internal static class RaidwideForecast
         if (!Svc.Framework.IsInFrameworkUpdateThread)
             return null;
 
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _cachedForFrame)
+        if (!FrameGate.IsNewFrame())
             return _cached;
-
-        _primed = true;
-        _cachedForFrame = frame;
 
         _cached = Sanitize(ConflictingPluginsChecks.PreferredBossMod?.NextRaidwideDamageIn());
         return _cached;

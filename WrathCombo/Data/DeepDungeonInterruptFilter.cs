@@ -40,8 +40,7 @@ internal static class DeepDungeonInterruptFilter
     private const long MissingLogIntervalMs = 600_000;
     private const long FailedLogIntervalMs = 60_000;
 
-    private static DateTime _frame = DateTime.MinValue;
-    private static bool _primed;
+    private static readonly PerFrameGate FrameGate = new();
     private static ulong[]? _flagged; // null＝本幀不過濾（照舊）
     private static bool _casterResolved;
     private static uint _casterEntityId; // 0＝本幀沒有可改打的施放者；跨幀只留 id，不留物件
@@ -133,11 +132,8 @@ internal static class DeepDungeonInterruptFilter
         if (!Service.Configuration.DeepDungeonSelectiveInterrupt || !Svc.Framework.IsInFrameworkUpdateThread)
             return null;
 
-        var frame = Svc.Framework.LastUpdate;
-        if (_primed && frame == _frame)
+        if (!FrameGate.IsNewFrame())
             return _flagged;
-        _primed = true;
-        _frame = frame;
         _casterResolved = false;
         _casterEntityId = 0;
         _flagged = Svc.Condition[ConditionFlag.InDeepDungeon] && OnNormalFloor()
