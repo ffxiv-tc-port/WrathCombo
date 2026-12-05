@@ -1,7 +1,6 @@
 #region
 
 using System;
-using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Dalamud.Plugin.Ipc.Exceptions;
 using ECommons;
@@ -30,8 +29,7 @@ internal static class DailyDutyIPC
     private static readonly PerFrameGate FrameGate = new();
     private static ulong _value;
 
-    private static IExposedPlugin? _plugin;
-    private static long _lookupAt;
+    private static readonly PluginPresence Plugin = new(static n => string.Equals(n, "DailyDuty", StringComparison.OrdinalIgnoreCase));
     private static long _blockedUntil;
     private static long _missingLogNextAt;
     private static long _failedLogNextAt;
@@ -49,7 +47,7 @@ internal static class DailyDutyIPC
 
     private static ulong Query(long now)
     {
-        if (now < _blockedUntil || !Loaded(now))
+        if (now < _blockedUntil || !Plugin.Loaded(now))
             return 0;
 
         try
@@ -78,24 +76,5 @@ internal static class DailyDutyIPC
         }
 
         return 0;
-    }
-
-    // 別的插件在不在即時讀 IsLoaded；只有找哪一個插件的列舉每 5 秒做一次。
-    private static bool Loaded(long now)
-    {
-        if (now >= _lookupAt)
-        {
-            _lookupAt = now + 5_000;
-            _plugin = null;
-            foreach (var p in Svc.PluginInterface.InstalledPlugins)
-            {
-                if (!string.Equals(p.InternalName, "DailyDuty", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                _plugin = p;
-                if (p.IsLoaded)
-                    break;
-            }
-        }
-        return _plugin is { IsLoaded: true };
     }
 }

@@ -1,7 +1,6 @@
 #region
 
 using System;
-using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc.Exceptions;
 using ECommons;
 using ECommons.DalamudServices;
@@ -39,8 +38,7 @@ internal static class BossModHold
     private static readonly PerFrameGate FrameGate = new();
     private static bool _paused;
 
-    private static IExposedPlugin? _bmr;
-    private static long _bmrLookupAt;
+    private static readonly PluginPresence Bmr = new(static n => n is "BossModReborn" or "BossMod");
     private static long _queryBlockedUntil;
     private static string? _blockedWhy;
     private static long _missingLogNextAt;
@@ -140,7 +138,7 @@ internal static class BossModHold
             why = _blockedWhy;
             return;
         }
-        if (!BmrLoaded(now))
+        if (!Bmr.Loaded(now))
         {
             why = "BossMod(Reborn) 沒載入";
             return;
@@ -177,25 +175,6 @@ internal static class BossModHold
                     $"[AutoRotation][BMR 停手] {why}，{FailedBackoffMs / 1000} 秒內視同沒有要求、照常出招：" + e.ToStringFull());
             }
         }
-    }
-
-    // 別的插件在不在即時讀 IsLoaded；只有找哪一個插件的列舉每 5 秒做一次（重新安裝後最多晚 5 秒才認得新的那份）。
-    private static bool BmrLoaded(long now)
-    {
-        if (now >= _bmrLookupAt)
-        {
-            _bmrLookupAt = now + 5_000;
-            _bmr = null;
-            foreach (var p in Svc.PluginInterface.InstalledPlugins)
-            {
-                if (p.InternalName is not ("BossModReborn" or "BossMod"))
-                    continue;
-                _bmr = p;
-                if (p.IsLoaded)
-                    break;
-            }
-        }
-        return _bmr is { IsLoaded: true };
     }
 }
 
