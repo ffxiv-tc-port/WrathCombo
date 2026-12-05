@@ -68,6 +68,20 @@ public static class ActionWatching
     private delegate void SendActionDelegate(ulong targetObjectId, byte actionType, uint actionId, ushort sequence, long a5, long a6, long a7, long a8, long a9);
     private static readonly Hook<SendActionDelegate>? SendActionHook;
 
+    /// <summary> 同 id 有多筆時取第一筆。 </summary>
+    private static bool TryFindPartyMember(List<WrathPartyMember> members, ulong gameObjectId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out WrathPartyMember? member)
+    {
+        for (var i = 0; i < members.Count; i++)
+            if (members[i].GameObjectId == gameObjectId)
+            {
+                member = members[i];
+                return true;
+            }
+
+        member = null;
+        return false;
+    }
+
     /// <summary> Handles logic when an action causes an effect. </summary>
     private unsafe static void ReceiveActionEffectDetour(uint casterEntityId, Character* casterPtr, Vector3* targetPos, Header* header, TargetEffects* effects, GameObjectId* targetEntityIds)
     {
@@ -84,7 +98,8 @@ public static class ActionWatching
             var actionType = header->ActionType;
             var currentTick = Environment.TickCount64;
             var playerObjectId = LocalPlayer.GameObjectId;
-            var partyMembers = GetPartyMembers().ToDictionary(x => x.GameObjectId);
+            // 每筆技能效果都會進來：直接用快取的隊伍清單線性找（最多 8 人），不每次建字典。
+            var partyMembers = GetPartyMembers();
 #if DEBUG
             var debugObjectTable = Svc.Objects;
             var debugActionName = actionId.ActionName();
@@ -92,23 +107,19 @@ public static class ActionWatching
 
             // Process Effects
             int numTargets = header->NumTargets;
-            var targets = new List<(ulong id, ActionEffects effects)>(numTargets);
             var effectBlocks = (ActionEffects*)effects;
-            for (int i = 0; i < numTargets; ++i)
-            {
-                targets.Add((targetEntityIds[i], effectBlocks[i]));
-            }
 
             // Process Targets
-            foreach (var target in targets)
+            for (int i = 0; i < numTargets; ++i)
             {
                 // Cache Data
-                var targetId = target.id;
+                ulong targetId = targetEntityIds[i];
+                var targetEffects = effectBlocks[i];
 #if DEBUG
                 var debugTargetName = debugObjectTable.FirstOrDefault(x => x.GameObjectId == targetId)?.Name ?? "Unknown";
 #endif
 
-                foreach (var eff in target.effects)
+                foreach (var eff in targetEffects)
                 {
                     // Cache Data
                     var effType = eff.Type;
@@ -130,7 +141,7 @@ public static class ActionWatching
                     // Event: Heal or Damage
                     if (effType is ActionEffectType.Heal or ActionEffectType.Damage)
                     {
-                        if (partyMembers.TryGetValue(targetId, out var member))
+                        if (TryFindPartyMember(partyMembers, targetId, out var member))
                         {
                             member.CurrentHP = effType == ActionEffectType.Damage
                                 ? Math.Min(member.BattleChara.MaxHp, member.CurrentHP - effValue)
@@ -144,7 +155,7 @@ public static class ActionWatching
                     // Event: MP Gain or MP Loss
                     if (effType is ActionEffectType.MpGain or ActionEffectType.MpLoss)
                     {
-                        if (partyMembers.TryGetValue(effObjectId, out var member))
+                        if (TryFindPartyMember(partyMembers, effObjectId, out var member))
                         {
                             member.CurrentMP = effType == ActionEffectType.MpLoss
                                 ? Math.Min(member.BattleChara.MaxMp, member.CurrentMP - effValue)
@@ -158,7 +169,7 @@ public static class ActionWatching
                     // Event: Status Gain (Source)
                     if (effType is ActionEffectType.ApplyStatusEffectSource)
                     {
-                        if (partyMembers.TryGetValue(effObjectId, out var member))
+                        if (TryFindPartyMember(partyMembers, effObjectId, out var member))
                         {
                             member.BuffsGainedAt[effValue] = currentTick;
                         }
@@ -167,12 +178,7 @@ public static class ActionWatching
                     // Event: Status Gain (Target)
                     if (effType is ActionEffectType.ApplyStatusEffectTarget)
                     {
-                        if (ICDTracker.Trackers.TryGetFirst(x => x.StatusID == effValue && x.GameObjectId == effObjectId, out var icd))
-                        {
-                            icd.ICDClearedTime = dateNow + TimeSpan.FromSeconds(60);
-                            icd.TimesApplied += 1;
-                        }
-                        else ICDTracker.Trackers.Add(new(effValue, effObjectId, TimeSpan.FromSeconds(60)));
+                        ICDTracker.RecordApplied(effValue, effObjectId, dateNow, TimeSpan.FromSeconds(60));
                     }
                 }
             }

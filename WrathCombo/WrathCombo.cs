@@ -335,6 +335,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
     private void ClientState_TerritoryChanged(ushort obj)
     {
         UpdateCaches(false, true, false);
+        PluginLog.Information($"[ICDTracker] 換區時保留的狀態施加紀錄 {ICDTracker.Trackers.Count} 筆");
 
         // ClientState_TerritoryChanged 跑在框架執行緒上；CheckForIPCControl 只做兩件受管理的事（把重試計數歸零、排一個
         // 帶延遲的 RunOnTick），沒有任何阻塞等待，直接呼叫、不繞執行緒池：_stancePartnerRunTries 因此只有框架執行緒會碰。
