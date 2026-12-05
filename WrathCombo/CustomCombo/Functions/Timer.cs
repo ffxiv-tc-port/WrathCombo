@@ -30,9 +30,10 @@ namespace WrathCombo.CustomComboNS.Functions
 
         public static TimeSpan PartyEngageDuration() => partyInCombat ? DateTime.Now - partyCombat : TimeSpan.Zero;
 
-        public static TimeSpan TimeSpentDead(ulong partyMemberObjectId) => TimeSpentDead((uint)partyMemberObjectId);
+        // 字典以 ulong 為鍵：主體放在 ulong 版，不截掉高位元。
+        public static TimeSpan TimeSpentDead(ulong partyMemberObjectId) => Deadtionary.TryGetValue(partyMemberObjectId, out var diedAt) ? TimeSpan.FromMilliseconds(Environment.TickCount64 - diedAt) : TimeSpan.Zero;
 
-        public static TimeSpan TimeSpentDead(uint partyMemberObjectId) => Deadtionary.ContainsKey(partyMemberObjectId) ? TimeSpan.FromMilliseconds((Environment.TickCount64 - Deadtionary[partyMemberObjectId])) : TimeSpan.Zero;
+        public static TimeSpan TimeSpentDead(uint partyMemberObjectId) => TimeSpentDead((ulong)partyMemberObjectId);
 
         public static void TimerSetup()
         {
