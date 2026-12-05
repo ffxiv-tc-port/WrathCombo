@@ -460,7 +460,8 @@ internal sealed class BossModIPC(
     [EzIPC("BossMod.Hints.NextTankbusterOnPlayerIn", false)]
     private readonly Func<float> _nextTankbusterOnPlayerIn = null!;
 
-    // 明寫 None：包裝層會把「端點不存在」吞成 0，而 0 是合法的「未知」危險度，舊版 BMR 就分不出來。
+    // 明寫 None（本類 EzIPC.Init 沒給包裝，預設已是 None；寫出來防日後改預設）：0 是合法的「未知」危險度，
+    // 若改成會吞例外的包裝，「端點不存在」也回 0，舊版 BMR 就分不出來。
     [EzIPC("BossMod.Hints.NextRaidwideSeverity", false, wrapper: SafeWrapper.None)]
     private readonly Func<int> _nextRaidwideSeverity = null!;
 
