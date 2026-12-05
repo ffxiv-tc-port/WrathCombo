@@ -147,14 +147,7 @@ internal static class MechanicHints
         _primed = true;
         _cachedForFrame = frame;
 
-        // BossModReborn 優先；沒裝才退回原版 BossMod。
-        // 兩個實例訂的是同一組標籤（都寫全名 + applyPrefix: false）。
-        var source =
-            ConflictingPluginsChecks.BossModReborn.IpcAvailable
-                ? ConflictingPluginsChecks.BossModReborn
-                : ConflictingPluginsChecks.BossMod.IpcAvailable
-                    ? ConflictingPluginsChecks.BossMod
-                    : null;
+        var source = ConflictingPluginsChecks.PreferredBossMod;
 
         if (source is null)
         {

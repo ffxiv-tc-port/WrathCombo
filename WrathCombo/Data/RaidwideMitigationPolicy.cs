@@ -152,12 +152,7 @@ internal static class RaidwideMitigationPolicy
         if (RaidwideForecast.NextRaidwideIn() is not { } seconds)
             return default;
 
-        var source =
-            ConflictingPluginsChecks.BossModReborn.IpcAvailable
-                ? ConflictingPluginsChecks.BossModReborn
-                : ConflictingPluginsChecks.BossMod.IpcAvailable
-                    ? ConflictingPluginsChecks.BossMod
-                    : null;
+        var source = ConflictingPluginsChecks.PreferredBossMod;
 
         if (source?.NextRaidwideSeverity() is not { } severity)
             return default;

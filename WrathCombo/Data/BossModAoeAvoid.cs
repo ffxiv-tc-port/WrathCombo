@@ -113,7 +113,7 @@ internal static class BossModAoeAvoid
         var now = Environment.TickCount64;
         if (now < _queryBlockedUntil)
             return _flagged;
-        var query = ResolveQuery();
+        var query = ConflictingPluginsChecks.PreferredBossMod?.AoeAvoidQuery;
         if (query is null)
             return _flagged;
 
@@ -143,15 +143,5 @@ internal static class BossModAoeAvoid
         }
 
         return _flagged;
-    }
-
-    // BossModReborn 優先、沒裝才退回原版 BossMod（同 DeepDungeonPullSafety）。
-    private static Func<ulong[]>? ResolveQuery()
-    {
-        var reborn = ConflictingPluginsChecks.BossModReborn;
-        if (reborn.IpcAvailable)
-            return reborn.AoeAvoidQuery;
-        var original = ConflictingPluginsChecks.BossMod;
-        return original.IpcAvailable ? original.AoeAvoidQuery : null;
     }
 }

@@ -38,14 +38,7 @@ internal static class TankbusterForecast
         _primed = true;
         _cachedForFrame = frame;
 
-        var source =
-            ConflictingPluginsChecks.BossModReborn.IpcAvailable
-                ? ConflictingPluginsChecks.BossModReborn
-                : ConflictingPluginsChecks.BossMod.IpcAvailable
-                    ? ConflictingPluginsChecks.BossMod
-                    : null;
-
-        _cached = RaidwideForecast.Sanitize(source?.NextTankbusterOnPlayerIn());
+        _cached = RaidwideForecast.Sanitize(ConflictingPluginsChecks.PreferredBossMod?.NextTankbusterOnPlayerIn());
         return _cached;
     }
 

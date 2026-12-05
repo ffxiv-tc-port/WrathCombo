@@ -116,7 +116,7 @@ internal static class DeepDungeonPullSafety
             return true;
 
         var now = Environment.TickCount64;
-        var query = ResolveQuery();
+        var query = ConflictingPluginsChecks.PreferredBossMod?.PullSafeQuery;
         if (query is null)
         {
             if (now >= _missingLogNextAt)
@@ -150,16 +150,6 @@ internal static class DeepDungeonPullSafety
         }
 
         return true;
-    }
-
-    // BossModReborn 優先、沒裝才退回原版 BossMod（同 DashSafety）。
-    private static Func<ulong, bool>? ResolveQuery()
-    {
-        var reborn = ConflictingPluginsChecks.BossModReborn;
-        if (reborn.IpcAvailable)
-            return reborn.PullSafeQuery;
-        var original = ConflictingPluginsChecks.BossMod;
-        return original.IpcAvailable ? original.PullSafeQuery : null;
     }
 
     /// <summary> 帶短期快取與退避的查詢本體；回傳 false 只有一種情形：端點真的回了 false（或快取裡是它回的 false）。 </summary>

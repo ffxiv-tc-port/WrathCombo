@@ -157,15 +157,7 @@ internal static class DashSafety
     private static bool IsDash(uint actionId) =>
         ActionWatching.ActionSheet.TryGetValue(actionId, out var row) && row.AffectsPosition;
 
-    // BossModReborn 優先、沒裝才退回原版 BossMod（同 MechanicHints）。
-    private static Func<uint, ulong, int>? ResolveQuery()
-    {
-        var reborn = ConflictingPluginsChecks.BossModReborn;
-        if (reborn.IpcAvailable)
-            return reborn.DashSafeQuery;
-        var original = ConflictingPluginsChecks.BossMod;
-        return original.IpcAvailable ? original.DashSafeQuery : null;
-    }
+    private static Func<uint, ulong, int>? ResolveQuery() => ConflictingPluginsChecks.PreferredBossMod?.DashSafeQuery;
 
     /// <summary>
     ///     帶當幀快取與退避的查詢本體；回 <see cref="Unknown" />／<see cref="Safe" />／<see cref="Dangerous" />／

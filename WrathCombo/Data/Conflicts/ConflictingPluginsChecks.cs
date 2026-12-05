@@ -39,6 +39,12 @@ public static class ConflictingPluginsChecks
 
     internal static BossModCheck BossMod { get; } = new();
     internal static BossModCheck BossModReborn { get; } = new(true);
+
+    /// <summary> BossModReborn 優先、它的 IPC 不可用才退回原版 BossMod；兩者都不可用回 <see langword="null" />。 </summary>
+    /// <remarks> 兩個實例訂的是同一組 IPC 標籤（全名＋applyPrefix: false），所以呼叫端不必分辨是哪一個。 </remarks>
+    internal static BossModCheck? PreferredBossMod =>
+        BossModReborn.IpcAvailable ? BossModReborn : BossMod.IpcAvailable ? BossMod : null;
+
     internal static RedirectCheck Redirect { get; } = new();
     internal static ReActionCheck ReAction { get; } = new();
     internal static ReActionCheck ReActionEx { get; } = new(true);

@@ -164,7 +164,8 @@ internal static class DeepDungeonInterruptFilter
 
     private static ulong[]? Query(long now)
     {
-        var flagged = Decide(BmrLoaded, ConflictingPluginsChecks.BossModReborn.SelectiveInterruptActiveQuery, ResolveQuery(), now,
+        var flagged = Decide(BmrLoaded, ConflictingPluginsChecks.BossModReborn.SelectiveInterruptActiveQuery,
+            ConflictingPluginsChecks.PreferredBossMod?.InterruptQuery, now,
             out var activeOutcome, out var activeError, out var outcome, out var error);
         LogActive(activeOutcome, activeError);
         if (outcome == Missing)
@@ -289,16 +290,6 @@ internal static class DeepDungeonInterruptFilter
             if (p.IsLoaded && string.Equals(p.InternalName, "BossModReborn", StringComparison.Ordinal))
                 return true;
         return false;
-    }
-
-    // BossModReborn 優先、沒裝才退回原版 BossMod（同 DeepDungeonPullSafety）。
-    private static Func<ulong[]>? ResolveQuery()
-    {
-        var reborn = ConflictingPluginsChecks.BossModReborn;
-        if (reborn.IpcAvailable)
-            return reborn.InterruptQuery;
-        var original = ConflictingPluginsChecks.BossMod;
-        return original.IpcAvailable ? original.InterruptQuery : null;
     }
 
     private static unsafe uint FindCaster(ulong[] flagged, uint actionId)

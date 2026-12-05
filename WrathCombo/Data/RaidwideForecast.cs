@@ -34,15 +34,7 @@ internal static class RaidwideForecast
         _primed = true;
         _cachedForFrame = frame;
 
-        // BossModReborn 優先；兩個實例訂的是同一個標籤。
-        var source =
-            ConflictingPluginsChecks.BossModReborn.IpcAvailable
-                ? ConflictingPluginsChecks.BossModReborn
-                : ConflictingPluginsChecks.BossMod.IpcAvailable
-                    ? ConflictingPluginsChecks.BossMod
-                    : null;
-
-        _cached = Sanitize(source?.NextRaidwideDamageIn());
+        _cached = Sanitize(ConflictingPluginsChecks.PreferredBossMod?.NextRaidwideDamageIn());
         return _cached;
     }
 
