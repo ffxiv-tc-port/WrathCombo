@@ -191,7 +191,7 @@ public static class ConflictingPlugins
             var conflictMessage = currentConflicts.ToArray()[0].ConflictMessageParts;
             var twoLines = ImGui.GetColumnWidth() <=
                            ImGui.CalcTextSize(conflictMessage[0] + " " +
-                                              conflictMessage[1]).X.Scale();
+                                              conflictMessage[1]).X;
 
             ImGui.BeginGroup();
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2));

@@ -243,7 +243,7 @@ namespace WrathCombo.Window.Functions
 
                 var label = "Auto-Mode".Loc();
                 var labelSize = ImGui.CalcTextSize(label);
-                ImGui.SetCursorPosX(ImGui.GetContentRegionAvail().X - labelSize.X.Scale() - 64f.Scale());
+                ImGui.SetCursorPosX(ImGui.GetContentRegionAvail().X - labelSize.X - 64f.Scale());
                 bool autoOn = Service.Configuration.AutoActions[preset];
                 if (P.UIHelper.ShowIPCControlledCheckboxIfNeeded
                         ($"###AutoAction{preset}", ref autoOn, preset, false))
