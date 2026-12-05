@@ -13,6 +13,7 @@ using ECommons.DalamudServices;
 using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 using ECommons.Logging;
+using Serilog.Events;
 using WrathCombo.Attributes;
 using WrathCombo.Combos;
 using WrathCombo.Core;
@@ -595,35 +596,62 @@ internal static class Logging
 
     private static StackTrace StackTrace => new();
 
+    // 框數以「在 get_PrefixMethod 裡取 StackTrace」為準：3＝呼叫 Logging.X 的那一層。
     private static string PrefixMethod
     {
         get
         {
-            for (var i = 3; i >= 0; i--)
+            StackTrace trace;
+            try
             {
-                try
-                {
-                    var frame = StackTrace.GetFrame(i);
-                    var method = frame.GetMethod();
-                    var className = method.DeclaringType.Name;
-                    var methodName = method.Name;
-                    return $"[{className}.{methodName}] ";
-                }
-                catch
-                {
-                    // Continue to the next index
-                }
+                trace = StackTrace;
+            }
+            catch
+            {
+                return "[Unknown Method] ";
             }
 
-            return "[Unknown Method] ";
+            return PrefixFrom(trace, 3);
         }
     }
 
-    public static void Verbose(string message) =>
-        PluginLog.Verbose(Prefix + PrefixMethod + message);
+    private static string PrefixFrom(StackTrace trace, int callerFrame)
+    {
+        for (var i = callerFrame; i >= 0; i--)
+        {
+            try
+            {
+                var frame = trace.GetFrame(i);
+                var method = frame.GetMethod();
+                var className = method.DeclaringType.Name;
+                var methodName = method.Name;
+                return $"[{className}.{methodName}] ";
+            }
+            catch
+            {
+                // Continue to the next index
+            }
+        }
 
-    public static void Log(string message) =>
-        PluginLog.Debug(Prefix + PrefixMethod + message);
+        return "[Unknown Method] ";
+    }
+
+    // 真閘門是 Dalamud 根層等級（Svc.Log.MinimumLogLevel 在 ECommons 插件恆為 Verbose）；InternalLog 有收也要寫。
+    // 關著時連 StackTrace 與字串都不組。
+    private static bool Enabled(LogEventLevel level) =>
+        Dalamud.EntryPoint.LogLevelSwitch.MinimumLevel <= level || InternalLog.IsCaptureEnabled(level);
+
+    public static void Verbose(string message)
+    {
+        if (Enabled(LogEventLevel.Verbose))
+            PluginLog.Verbose(Prefix + PrefixMethod + message);
+    }
+
+    public static void Log(string message)
+    {
+        if (Enabled(LogEventLevel.Debug))
+            PluginLog.Debug(Prefix + PrefixMethod + message);
+    }
 
     /// <summary>
     ///     要請使用者回報的診斷訊息用這個。
@@ -638,6 +666,10 @@ internal static class Logging
 #endif
         );
 
-    public static void Error(string message) =>
-        PluginLog.Error(Prefix + PrefixMethod + message + "\n" + (StackTrace));
+    // 前綴與附上的堆疊共用同一個 StackTrace；在這裡取時呼叫端是第 2 框。
+    public static void Error(string message)
+    {
+        var trace = StackTrace;
+        PluginLog.Error(Prefix + PrefixFrom(trace, 2) + message + "\n" + trace);
+    }
 }
