@@ -194,8 +194,6 @@ internal sealed class HoldTracker(long maxHoldMs, long gapMs)
     private long _episodeStart;
     private long _lastAt;
 
-    internal bool Holding => _holding;
-
     /// <summary> 最近一次結束（或被上限放掉）時，那段暫停持續了多久。 </summary>
     internal long LastHeldMs { get; private set; }
 
