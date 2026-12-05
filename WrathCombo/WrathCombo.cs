@@ -179,8 +179,10 @@ public sealed partial class WrathCombo : IDalamudPlugin
 
         Service.ComboCache = new CustomComboCache();
         Service.ActionReplacer = new ActionReplacer();
-        ActionWatching.Enable();
         IPC = Provider.Init();
+        // 已登入時重載：hook 一啟用就會被呼叫，先等 Provider.Init 指派 P.UIHelper（IsEnabled 會讀），否則每次都擲 NRE 再被吞掉。
+        Service.ActionReplacer.EnableHooks();
+        ActionWatching.Enable();
         ConflictingPluginsChecks.Begin();
 
         ConfigWindow = new ConfigWindow();

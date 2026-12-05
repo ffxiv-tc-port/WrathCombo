@@ -59,7 +59,11 @@ internal sealed class ActionReplacer : IDisposable
             "ActionManager.GetAdjustedActionId", "快捷列的技能替換；循環判斷也會失準（拿不到技能目前變成哪一個）");
         isActionReplaceableHook = GameFunctionGuard.HookFromAddress<IsActionReplaceableDelegate>(Service.Address.IsActionIdReplaceable, IsActionReplaceableDetour,
             "IsActionIdReplaceable", "部分技能的快捷列圖示不再跟著組合變化");
+    }
 
+    /// <summary> 啟用兩個 hook；呼叫端要在 <c>P.UIHelper</c> 指派之後才呼叫（detour 經 IsEnabled 會讀它）。 </summary>
+    internal void EnableHooks()
+    {
         getActionHook?.Enable();
         isActionReplaceableHook?.Enable();
     }
