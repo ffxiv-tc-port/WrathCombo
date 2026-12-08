@@ -413,6 +413,10 @@ internal partial class PCT : Caster
             if (actionID is not FireIIinRed)
                 return actionID;
 
+            // 學會中火焰之紅前交給單體連擊：這裡回傳的醒夢等技能會留下範圍鎖，讓單體被跳過約 3 秒。
+            if (!LevelChecked(FireIIinRed))
+                return actionID;
+
             #region Enables and Configs
 
             int creatureStop = 10;
@@ -594,6 +598,10 @@ internal partial class PCT : Caster
         protected override uint Invoke(uint actionID)
         {
             if (actionID is not FireIIinRed)
+                return actionID;
+
+            // 學會中火焰之紅前交給單體連擊：這裡回傳的醒夢等技能會留下範圍鎖，讓單體被跳過約 3 秒。
+            if (!LevelChecked(FireIIinRed))
                 return actionID;
 
             #region Enables and Configs
