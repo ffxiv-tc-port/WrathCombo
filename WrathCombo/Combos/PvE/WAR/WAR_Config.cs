@@ -96,11 +96,14 @@ internal partial class WAR
             WAR_Bozja_LostAethershield_Health = new("WAR_Bozja_LostAethershield_Health", 70),
             WAR_Bozja_LostReraise_Health = new("WAR_Bozja_LostReraise_Health", 10),
             WAR_ST_IRTrashFloor = new("WAR_ST_IRTrashFloor", 25),
-            WAR_AoE_IRTrashFloor = new("WAR_AoE_IRTrashFloor", 25);
+            WAR_AoE_IRTrashFloor = new("WAR_AoE_IRTrashFloor", 25),
+            WAR_Burst_HoldFrom = new("WAR_Burst_HoldFrom", 40),
+            WAR_Burst_BurstAt = new("WAR_Burst_BurstAt", 15);
 
         public static UserBool
             WAR_PrimalRend_LastChance = new("WAR_PrimalRend_LastChance", true),
-            WAR_Onslaught_OvercapGuard = new("WAR_Onslaught_OvercapGuard", true);
+            WAR_Onslaught_OvercapGuard = new("WAR_Onslaught_OvercapGuard", true),
+            WAR_Burst_Participate = new("WAR_Burst_Participate", true);
 
         public static UserFloat
             WAR_ST_Onslaught_Distance = new("WAR_ST_Ons_Distance", 3.0f),
@@ -120,7 +123,8 @@ internal partial class WAR
             WAR_Mit_Priorities = new("WAR_Mit_Priorities");
 
         public static UserBoolArray
-            WAR_Mit_Holmgang_Difficulty = new("WAR_Mit_Holmgang_Difficulty", [true, false]);
+            WAR_Mit_Holmgang_Difficulty = new("WAR_Mit_Holmgang_Difficulty", [true, false]),
+            WAR_Burst_Hold = new("WAR_Burst_Hold", BurstJobKit.DefaultMask(WarBurstPolicy.Profile));
 
         public static readonly ContentCheck.ListSet WAR_Mit_Holmgang_DifficultyListSet = ContentCheck.ListSet.Halved;
 
@@ -147,11 +151,44 @@ internal partial class WAR
                 "BossModReborn 判斷落點危險時照樣不放。");
         }
 
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(WAR_Burst_Participate, WAR_Burst_HoldFrom, WAR_Burst_BurstAt, WAR_Burst_Hold,
+                WarBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)WarBurstPolicy.Slot.InnerRelease, $"{Berserk.ActionName()}／{InnerRelease.ActionName()}",
+                        "整段扣住，爆發時立刻放；爆發時也不套「目標血量低於多少不放」。"),
+                    new((int)WarBurstPolicy.Slot.Infuriate, Infuriate.ActionName(),
+                        "只扣最後一次：滿 2 次時照放一次，充能不會停。爆發時不留保留次數。"),
+                    new((int)WarBurstPolicy.Slot.FellCleave, $"{InnerBeast.ActionName()}／{FellCleave.ActionName()}",
+                        "獸魂存到爆發；下一個連擊會溢出、或戰嚎次數滿了被獸魂擋住時照放一發。\n" +
+                        "原初的解放給的免費層數不扣。爆發時消耗門檻降到 50。"),
+                    new((int)WarBurstPolicy.Slot.Decimate, $"{SteelCyclone.ActionName()}／{Decimate.ActionName()}",
+                        "範圍循環的獸魂消耗技，規則同上。"),
+                    new((int)WarBurstPolicy.Slot.Onslaught, Onslaught.ActionName(),
+                        "次數存到滿；滿了照放一次。爆發時不等原初的解放、不留保留次數。"),
+                    new((int)WarBurstPolicy.Slot.Upheaval, $"{Upheaval.ActionName()}／{Orogeny.ActionName()}",
+                        "預設不勾：冷卻 30 秒，保留 100 秒約少放 3 次，划不來。"),
+                    new((int)WarBurstPolicy.Slot.InnerChaos, $"{InnerChaos.ActionName()}／{ChaoticCyclone.ActionName()}",
+                        "原初的混沌剩 6 秒內照放，不扣到過期；獸魂會溢出時也照放。"),
+                    new((int)WarBurstPolicy.Slot.PrimalRend, PrimalRend.ActionName(),
+                        "蠻荒崩裂預備剩 10 秒內照放。爆發時不管「晚用」設定。"),
+                    new((int)WarBurstPolicy.Slot.PrimalRuination, PrimalRuination.ActionName(),
+                        "盡毀預備剩 6 秒內照放。"),
+                    new((int)WarBurstPolicy.Slot.PrimalWrath, PrimalWrath.ActionName(),
+                        "原初的怒震預備剩 6 秒內照放。"),
+                ],
+                "戰士：死者宮殿 51 層以上同步 60 級，能扣的只有狂暴、戰嚎與獸魂（原初的解放、猛攻、動亂學不到）。\n" +
+                "減傷、位移落點判定、下踢的首領防護在爆發時照常生效。斧術士沿用戰士的設定；簡易模式照各項預設勾選。");
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
                 #region Single-Target
+                case CustomComboPreset.WAR_ST_Advanced:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.WAR_ST_BalanceOpener:
                     UserConfig.DrawBossOnlyChoice(WAR_BalanceOpener_Content);
                     break;

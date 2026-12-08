@@ -1,10 +1,12 @@
 ﻿#region Dependencies
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using System.Collections.Generic;
 using WrathCombo.Combos.PvE.Content;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
 #endregion
@@ -249,6 +251,88 @@ internal partial class WAR : Tank
     /// <summary> 死刑預判減傷的時機：能插能力技，或死刑 1 個 GCD 內就打到。 </summary>
     internal static bool TankbusterMitTimingOk(bool canWeave) =>
         WarPolicy.MitigationTimingOk(canWeave, TankbusterForecast.NextTankbusterOnMeIn(), WarGcd);
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 戰士接爆發控制的轉接物件（斧術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new WarBurstJob();
+
+    private sealed class WarBurstJob : IBurstJob
+    {
+        public string JobName => "戰士";
+
+        public BurstProfile Profile => WarBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.WAR_Burst_Participate, row, Config.WAR_Burst_HoldFrom, Config.WAR_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"獸魂 {BeastGauge}｜{OriginalHook(Berserk).ActionName()}冷卻 {IR.Cooldown:F1} 秒｜" +
+            $"戰嚎 {(LevelChecked(Infuriate) ? $"{GetRemainingCharges(Infuriate)}/{GetMaxCharges(Infuriate)} 次" : "未學")}｜" +
+            $"猛攻 {(LevelChecked(Onslaught) ? $"{GetRemainingCharges(Onslaught)}/{GetMaxCharges(Onslaught)} 次" : "未學")}｜" +
+            $"戰場風暴 {GetStatusEffectRemainingTime(Buffs.SurgingTempest):F1} 秒";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>WAR_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(WarBurstPolicy.Profile) : Config.WAR_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, WarBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, WarBurstPolicy.Profile, (int)slot, facts);
+
+    internal static bool InnerReleaseHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.InnerRelease, default);
+
+    internal static bool InfuriateHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.Infuriate,
+            HoldFacts.ForCharges(GetRemainingCharges(Infuriate), GetMaxCharges(Infuriate)));
+
+    internal static bool OnslaughtHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.Onslaught,
+            HoldFacts.ForCharges(GetRemainingCharges(Onslaught), GetMaxCharges(Onslaught)));
+
+    internal static bool UpheavalHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.Upheaval, default);
+
+    internal static bool PrimalRendHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.PrimalRend,
+            HoldFacts.ForStatus(StatusLeft(Buffs.PrimalRendReady)));
+
+    internal static bool PrimalRuinationHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.PrimalRuination,
+            HoldFacts.ForStatus(StatusLeft(Buffs.PrimalRuinationReady)));
+
+    internal static bool PrimalWrathHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.PrimalWrath,
+            HoldFacts.ForStatus(StatusLeft(Buffs.Wrathful)));
+
+    /// <summary>
+    ///     獸魂消耗技 <paramref name="spender" />（這一輪要回傳的那一發）此刻要不要扣；見 <see cref="WarBurstPolicy.SpenderHeld" />。
+    ///     <paramref name="infuriateInUse" />＝這套循環會放戰嚎。
+    /// </summary>
+    internal static bool SpenderHeld(in BurstContext ctx, bool[] on, uint spender, uint nextCombo, bool infuriateInUse)
+    {
+        if (ctx.Mode != BurstMode.Hold)
+            return false;
+        var slot = spender is SteelCyclone or Decimate or ChaoticCyclone ? WarBurstPolicy.Slot.Decimate : WarBurstPolicy.Slot.FellCleave;
+        bool atCap = WarBurstPolicy.SpenderAtCap(BeastGauge, NextComboGauge(nextCombo), infuriateInUse && LevelChecked(Infuriate),
+            GetRemainingCharges(Infuriate), GetMaxCharges(Infuriate));
+        return WarBurstPolicy.SpenderHeld(ctx, on, slot, HasIR.Stacks, spender is InnerChaos or ChaoticCyclone,
+            StatusLeft(Buffs.NascentChaos), atCap);
+    }
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? System.Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
+
     #endregion
 
     #region Mitigation Priorities

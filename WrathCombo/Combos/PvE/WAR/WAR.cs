@@ -18,6 +18,8 @@ internal partial class WAR : Tank
         {
             if (action != HeavySwing)
                 return action;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
             if (ShouldUseOther)
                 return OtherAction;
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -63,21 +65,24 @@ internal partial class WAR : Tank
                 return PrimalRend;
             if (ShouldUseTomahawk)
                 return Tomahawk;
-            if (ShouldUseInnerRelease())
+            if (ShouldUseInnerRelease() && !InnerReleaseHeld(burst, hold))
                 return OriginalHook(Berserk);
-            if (ShouldUseInfuriate() && InfuriateGaugeSafe(STCombo) || ShouldUseInfuriateNearCap(50, 0, STCombo))
+            if ((ShouldUseInfuriate() && InfuriateGaugeSafe(STCombo) || ShouldUseInfuriateNearCap(50, 0, STCombo)) &&
+                !InfuriateHeld(burst, hold))
                 return Infuriate;
-            if (ShouldUseUpheaval)
+            if (ShouldUseUpheaval && !UpheavalHeld(burst, hold))
                 return Upheaval;
-            if (ShouldUsePrimalWrath)
+            if (ShouldUsePrimalWrath && !PrimalWrathHeld(burst, hold))
                 return PrimalWrath;
-            if (ShouldUseOnslaught(1, 3.5f, !IsMoving()) && DashAllowed(Onslaught))
+            if (ShouldUseOnslaught(BurstJobKit.PoolOrZero(burst, 1), 3.5f, !IsMoving()) && DashAllowed(Onslaught) &&
+                !OnslaughtHeld(burst, hold))
                 return Onslaught;
-            if (ShouldUsePrimalRend(3.5f, !IsMoving()) && DashAllowed(PrimalRend) || PrimalRendLastChance)
+            if (ShouldUsePrimalRend(3.5f, !IsMoving()) && DashAllowed(PrimalRend) && !PrimalRendHeld(burst, hold) || PrimalRendLastChance)
                 return PrimalRend;
-            if (ShouldUsePrimalRuination)
+            if (ShouldUsePrimalRuination && !PrimalRuinationHeld(burst, hold))
                 return PrimalRuination;
-            if (ShouldUseFellCleave())
+            if (ShouldUseFellCleave(WarBurstPolicy.SpendGauge(burst, 90)) &&
+                !SpenderHeld(burst, hold, OriginalHook(InnerBeast), STCombo, infuriateInUse: true))
                 return OriginalHook(InnerBeast);
             return STCombo;
             #endregion
@@ -93,6 +98,8 @@ internal partial class WAR : Tank
         {
             if (action != HeavySwing)
                 return action;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
             if (ShouldUseOther)
                 return OtherAction;
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -169,35 +176,39 @@ internal partial class WAR : Tank
                     return Onslaught;
             }
             if (IsEnabled(CustomComboPreset.WAR_ST_RangedUptime) && ShouldUseTomahawk)
-                return CanPRend(Config.WAR_ST_PrimalRend_Distance, Config.WAR_ST_PrimalRend_Movement == 1 || (Config.WAR_ST_PrimalRend_Movement == 0 && !IsMoving())) && DashAllowed(PrimalRend) ? PrimalRend : CanWeave() && CanOnslaught(Config.WAR_ST_Onslaught_Charges, Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving())) && DashAllowed(Onslaught) ? Onslaught : Tomahawk;
-            if (IsEnabled(CustomComboPreset.WAR_ST_InnerRelease) && ShouldUseInnerRelease(Config.WAR_ST_IRStop) &&
-                InnerReleaseTrashGate(Config.WAR_ST_IRTrashFloor))
+                return CanPRend(Config.WAR_ST_PrimalRend_Distance, Config.WAR_ST_PrimalRend_Movement == 1 || (Config.WAR_ST_PrimalRend_Movement == 0 && !IsMoving())) && DashAllowed(PrimalRend) && !PrimalRendHeld(burst, hold) ? PrimalRend : CanWeave() && CanOnslaught(BurstJobKit.PoolOrZero(burst, Config.WAR_ST_Onslaught_Charges), Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving())) && DashAllowed(Onslaught) && !OnslaughtHeld(burst, hold) ? Onslaught : Tomahawk;
+            if (IsEnabled(CustomComboPreset.WAR_ST_InnerRelease) && ShouldUseInnerRelease(BurstJobKit.HpCutoffOrZero(burst, Config.WAR_ST_IRStop)) &&
+                BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, InnerReleaseTrashGate(Config.WAR_ST_IRTrashFloor)) &&
+                !InnerReleaseHeld(burst, hold))
                 return OriginalHook(Berserk);
             if (IsEnabled(CustomComboPreset.WAR_ST_Infuriate) &&
-                (ShouldUseInfuriate(Config.WAR_ST_Infuriate_Gauge, Config.WAR_ST_Infuriate_Charges) && InfuriateGaugeSafe(STCombo) ||
-                 ShouldUseInfuriateNearCap(Config.WAR_ST_Infuriate_Gauge, Config.WAR_ST_Infuriate_Charges, STCombo)))
+                (ShouldUseInfuriate(Config.WAR_ST_Infuriate_Gauge, BurstJobKit.PoolOrZero(burst, Config.WAR_ST_Infuriate_Charges)) && InfuriateGaugeSafe(STCombo) ||
+                 ShouldUseInfuriateNearCap(Config.WAR_ST_Infuriate_Gauge, BurstJobKit.PoolOrZero(burst, Config.WAR_ST_Infuriate_Charges), STCombo)) &&
+                !InfuriateHeld(burst, hold))
                 return Infuriate;
-            if (IsEnabled(CustomComboPreset.WAR_ST_Upheaval) && ShouldUseUpheaval)
+            if (IsEnabled(CustomComboPreset.WAR_ST_Upheaval) && ShouldUseUpheaval && !UpheavalHeld(burst, hold))
                 return Upheaval;
-            if (IsEnabled(CustomComboPreset.WAR_ST_PrimalWrath) && ShouldUsePrimalWrath)
+            if (IsEnabled(CustomComboPreset.WAR_ST_PrimalWrath) && ShouldUsePrimalWrath && !PrimalWrathHeld(burst, hold))
                 return PrimalWrath;
-            if (IsEnabled(CustomComboPreset.WAR_ST_Onslaught) && (!IsEnabled(CustomComboPreset.WAR_ST_InnerRelease) || (IsEnabled(CustomComboPreset.WAR_ST_InnerRelease) && IR.Cooldown > 40)) &&
-                ShouldUseOnslaught(Config.WAR_ST_Onslaught_Charges, Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_Onslaught_TimeStill))) &&
-                DashAllowed(Onslaught))
+            if (IsEnabled(CustomComboPreset.WAR_ST_Onslaught) &&
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait, !IsEnabled(CustomComboPreset.WAR_ST_InnerRelease) || (IsEnabled(CustomComboPreset.WAR_ST_InnerRelease) && IR.Cooldown > 40)) &&
+                ShouldUseOnslaught(BurstJobKit.PoolOrZero(burst, Config.WAR_ST_Onslaught_Charges), Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_Onslaught_TimeStill))) &&
+                DashAllowed(Onslaught) && !OnslaughtHeld(burst, hold))
                 return Onslaught;
             if (IsEnabled(CustomComboPreset.WAR_ST_Onslaught) && OnslaughtAtCap &&
-                ShouldUseOnslaught(Config.WAR_ST_Onslaught_Charges, Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_Onslaught_TimeStill))) &&
-                DashAllowed(Onslaught))
+                ShouldUseOnslaught(BurstJobKit.PoolOrZero(burst, Config.WAR_ST_Onslaught_Charges), Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_Onslaught_TimeStill))) &&
+                DashAllowed(Onslaught) && !OnslaughtHeld(burst, hold))
                 return Onslaught;
             if (IsEnabled(CustomComboPreset.WAR_ST_PrimalRend) &&
                 (ShouldUsePrimalRend(Config.WAR_ST_PrimalRend_Distance, (Config.WAR_ST_PrimalRend_Movement == 1 || (Config.WAR_ST_PrimalRend_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_PrimalRend_TimeStill)))) &&
-                 (Config.WAR_ST_PrimalRend_EarlyLate == 0 || (Config.WAR_ST_PrimalRend_EarlyLate == 1 && (GetStatusEffectRemainingTime(Buffs.PrimalRendReady) <= 15 || (!HasIR.Stacks && !HasBF.Stacks && !HasWrath)))) &&
-                 DashAllowed(PrimalRend) ||
+                 BurstRules.GateOpen(burst, GateKind.AlignmentWait, Config.WAR_ST_PrimalRend_EarlyLate == 0 || (Config.WAR_ST_PrimalRend_EarlyLate == 1 && (GetStatusEffectRemainingTime(Buffs.PrimalRendReady) <= 15 || (!HasIR.Stacks && !HasBF.Stacks && !HasWrath)))) &&
+                 DashAllowed(PrimalRend) && !PrimalRendHeld(burst, hold) ||
                  PrimalRendLastChance))
                 return PrimalRend;
-            if (IsEnabled(CustomComboPreset.WAR_ST_PrimalRuination) && ShouldUsePrimalRuination)
+            if (IsEnabled(CustomComboPreset.WAR_ST_PrimalRuination) && ShouldUsePrimalRuination && !PrimalRuinationHeld(burst, hold))
                 return PrimalRuination;
-            if (IsEnabled(CustomComboPreset.WAR_ST_FellCleave) && ShouldUseFellCleave(Config.WAR_ST_FellCleave_Gauge))
+            if (IsEnabled(CustomComboPreset.WAR_ST_FellCleave) && ShouldUseFellCleave(WarBurstPolicy.SpendGauge(burst, Config.WAR_ST_FellCleave_Gauge)) &&
+                !SpenderHeld(burst, hold, OriginalHook(InnerBeast), STCombo, IsEnabled(CustomComboPreset.WAR_ST_Infuriate)))
                 return OriginalHook(InnerBeast);
             return STCombo;
             #endregion
@@ -214,6 +225,8 @@ internal partial class WAR : Tank
         {
             if (action != Overpower)
                 return action;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
             if (ShouldUseOther)
                 return OtherAction;
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -255,21 +268,24 @@ internal partial class WAR : Tank
             #endregion
 
             #region Rotation
-            if (ShouldUseInfuriate() && InfuriateGaugeSafe(AOECombo) || ShouldUseInfuriateNearCap(50, 0, AOECombo))
+            if ((ShouldUseInfuriate() && InfuriateGaugeSafe(AOECombo) || ShouldUseInfuriateNearCap(50, 0, AOECombo)) &&
+                !InfuriateHeld(burst, hold))
                 return Infuriate;
-            if (ShouldUseInnerRelease())
+            if (ShouldUseInnerRelease() && !InnerReleaseHeld(burst, hold))
                 return OriginalHook(Berserk);
-            if (ShouldUseUpheaval)
+            if (ShouldUseUpheaval && !UpheavalHeld(burst, hold))
                 return LevelChecked(Orogeny) ? Orogeny : Upheaval;
-            if (ShouldUsePrimalWrath)
+            if (ShouldUsePrimalWrath && !PrimalWrathHeld(burst, hold))
                 return PrimalWrath;
-            if (ShouldUseOnslaught(1, 3.5f, !IsMoving()) && DashAllowed(Onslaught))
+            if (ShouldUseOnslaught(BurstJobKit.PoolOrZero(burst, 1), 3.5f, !IsMoving()) && DashAllowed(Onslaught) &&
+                !OnslaughtHeld(burst, hold))
                 return Onslaught;
-            if (ShouldUsePrimalRend(3.5f, !IsMoving()) && DashAllowed(PrimalRend) || PrimalRendLastChance)
+            if (ShouldUsePrimalRend(3.5f, !IsMoving()) && DashAllowed(PrimalRend) && !PrimalRendHeld(burst, hold) || PrimalRendLastChance)
                 return PrimalRend;
-            if (ShouldUsePrimalRuination)
+            if (ShouldUsePrimalRuination && !PrimalRuinationHeld(burst, hold))
                 return PrimalRuination;
-            if (ShouldUseDecimate() && AoESpender is var spender and not 0)
+            if (ShouldUseDecimate(WarBurstPolicy.SpendGauge(burst, 90)) && AoESpender is var spender and not 0 &&
+                !SpenderHeld(burst, hold, spender, AOECombo, infuriateInUse: true))
                 return spender;
             return AOECombo;
             #endregion
@@ -285,6 +301,8 @@ internal partial class WAR : Tank
         {
             if (action != Overpower)
                 return action; //Our button
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
             if (ShouldUseOther)
                 return OtherAction;
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -359,38 +377,42 @@ internal partial class WAR : Tank
                     return Onslaught;
             }
             if (IsEnabled(CustomComboPreset.WAR_AoE_RangedUptime) && ShouldUseTomahawk)
-                return CanPRend(Config.WAR_AoE_PrimalRend_Distance, Config.WAR_AoE_PrimalRend_Movement == 1 || (Config.WAR_AoE_PrimalRend_Movement == 0 && !IsMoving())) && DashAllowed(PrimalRend) ? PrimalRend : CanWeave() && CanOnslaught(Config.WAR_AoE_Onslaught_Charges, Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving())) && DashAllowed(Onslaught) ? Onslaught : Tomahawk;
-            if (IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) && ShouldUseInnerRelease(Config.WAR_AoE_IRStop) &&
-                InnerReleaseTrashGate(Config.WAR_AoE_IRTrashFloor))
+                return CanPRend(Config.WAR_AoE_PrimalRend_Distance, Config.WAR_AoE_PrimalRend_Movement == 1 || (Config.WAR_AoE_PrimalRend_Movement == 0 && !IsMoving())) && DashAllowed(PrimalRend) && !PrimalRendHeld(burst, hold) ? PrimalRend : CanWeave() && CanOnslaught(BurstJobKit.PoolOrZero(burst, Config.WAR_AoE_Onslaught_Charges), Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving())) && DashAllowed(Onslaught) && !OnslaughtHeld(burst, hold) ? Onslaught : Tomahawk;
+            if (IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) && ShouldUseInnerRelease(BurstJobKit.HpCutoffOrZero(burst, Config.WAR_AoE_IRStop)) &&
+                BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, InnerReleaseTrashGate(Config.WAR_AoE_IRTrashFloor)) &&
+                !InnerReleaseHeld(burst, hold))
                 return OriginalHook(Berserk);
             if (IsEnabled(CustomComboPreset.WAR_AoE_Infuriate) &&
-                (ShouldUseInfuriate(Config.WAR_AoE_Infuriate_Gauge, Config.WAR_AoE_Infuriate_Charges) && InfuriateGaugeSafe(AOECombo) ||
-                 ShouldUseInfuriateNearCap(Config.WAR_AoE_Infuriate_Gauge, Config.WAR_AoE_Infuriate_Charges, AOECombo)))
+                (ShouldUseInfuriate(Config.WAR_AoE_Infuriate_Gauge, BurstJobKit.PoolOrZero(burst, Config.WAR_AoE_Infuriate_Charges)) && InfuriateGaugeSafe(AOECombo) ||
+                 ShouldUseInfuriateNearCap(Config.WAR_AoE_Infuriate_Gauge, BurstJobKit.PoolOrZero(burst, Config.WAR_AoE_Infuriate_Charges), AOECombo)) &&
+                !InfuriateHeld(burst, hold))
                 return Infuriate;
             // 設定 1＝範圍循環不放動亂（群山隆起學會前）。
             if (IsEnabled(CustomComboPreset.WAR_AoE_Orogeny) && ShouldUseUpheaval &&
-                (LevelChecked(Orogeny) || Config.WAR_AoE_OrogenyUpheaval == 0))
+                (LevelChecked(Orogeny) || Config.WAR_AoE_OrogenyUpheaval == 0) && !UpheavalHeld(burst, hold))
                 return LevelChecked(Orogeny) ? Orogeny : Upheaval;
-            if (IsEnabled(CustomComboPreset.WAR_AoE_PrimalWrath) && ShouldUsePrimalWrath)
+            if (IsEnabled(CustomComboPreset.WAR_AoE_PrimalWrath) && ShouldUsePrimalWrath && !PrimalWrathHeld(burst, hold))
                 return PrimalWrath;
-            if (IsEnabled(CustomComboPreset.WAR_AoE_Onslaught) && (!IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) || (IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) && IR.Cooldown > 40)) &&
-                ShouldUseOnslaught(Config.WAR_AoE_Onslaught_Charges, Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_Onslaught_TimeStill))) &&
-                DashAllowed(Onslaught))
+            if (IsEnabled(CustomComboPreset.WAR_AoE_Onslaught) &&
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait, !IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) || (IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) && IR.Cooldown > 40)) &&
+                ShouldUseOnslaught(BurstJobKit.PoolOrZero(burst, Config.WAR_AoE_Onslaught_Charges), Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_Onslaught_TimeStill))) &&
+                DashAllowed(Onslaught) && !OnslaughtHeld(burst, hold))
                 return Onslaught;
             if (IsEnabled(CustomComboPreset.WAR_AoE_Onslaught) && OnslaughtAtCap &&
-                ShouldUseOnslaught(Config.WAR_AoE_Onslaught_Charges, Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_Onslaught_TimeStill))) &&
-                DashAllowed(Onslaught))
+                ShouldUseOnslaught(BurstJobKit.PoolOrZero(burst, Config.WAR_AoE_Onslaught_Charges), Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_Onslaught_TimeStill))) &&
+                DashAllowed(Onslaught) && !OnslaughtHeld(burst, hold))
                 return Onslaught;
             if (IsEnabled(CustomComboPreset.WAR_AoE_PrimalRend) &&
                 (ShouldUsePrimalRend(Config.WAR_AoE_PrimalRend_Distance, Config.WAR_AoE_PrimalRend_Movement == 1 || (Config.WAR_AoE_PrimalRend_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_PrimalRend_TimeStill))) &&
-                 (Config.WAR_AoE_PrimalRend_EarlyLate == 0 || (Config.WAR_AoE_PrimalRend_EarlyLate == 1 && (GetStatusEffectRemainingTime(Buffs.PrimalRendReady) <= 15 || (!HasIR.Stacks && !HasBF.Stacks && !HasWrath)))) &&
-                 DashAllowed(PrimalRend) ||
+                 BurstRules.GateOpen(burst, GateKind.AlignmentWait, Config.WAR_AoE_PrimalRend_EarlyLate == 0 || (Config.WAR_AoE_PrimalRend_EarlyLate == 1 && (GetStatusEffectRemainingTime(Buffs.PrimalRendReady) <= 15 || (!HasIR.Stacks && !HasBF.Stacks && !HasWrath)))) &&
+                 DashAllowed(PrimalRend) && !PrimalRendHeld(burst, hold) ||
                  PrimalRendLastChance))
                 return PrimalRend;
-            if (IsEnabled(CustomComboPreset.WAR_AoE_PrimalRuination) && ShouldUsePrimalRuination)
+            if (IsEnabled(CustomComboPreset.WAR_AoE_PrimalRuination) && ShouldUsePrimalRuination && !PrimalRuinationHeld(burst, hold))
                 return PrimalRuination;
-            if (IsEnabled(CustomComboPreset.WAR_AoE_Decimate) && ShouldUseDecimate(Config.WAR_AoE_Decimate_Gauge) &&
-                AoESpender is var spender and not 0)
+            if (IsEnabled(CustomComboPreset.WAR_AoE_Decimate) && ShouldUseDecimate(WarBurstPolicy.SpendGauge(burst, Config.WAR_AoE_Decimate_Gauge)) &&
+                AoESpender is var spender and not 0 &&
+                !SpenderHeld(burst, hold, spender, AOECombo, IsEnabled(CustomComboPreset.WAR_AoE_Infuriate)))
                 return spender;
             return AOECombo;
             #endregion
