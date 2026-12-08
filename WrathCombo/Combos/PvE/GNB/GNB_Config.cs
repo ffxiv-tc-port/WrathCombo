@@ -76,23 +76,57 @@ internal partial class GNB
             GNB_Bozja_LostCure3_Health = new("GNB_Bozja_LostCure3_Health", 50),
             GNB_Bozja_LostCure4_Health = new("GNB_Bozja_LostCure4_Health", 50),
             GNB_Bozja_LostAethershield_Health = new("GNB_Bozja_LostAethershield_Health", 70),
-            GNB_Bozja_LostReraise_Health = new("GNB_Bozja_LostReraise_Health", 10);
+            GNB_Bozja_LostReraise_Health = new("GNB_Bozja_LostReraise_Health", 10),
+            GNB_Burst_HoldFrom = new("GNB_Burst_HoldFrom", 40),
+            GNB_Burst_BurstAt = new("GNB_Burst_BurstAt", 15);
+
+        public static UserBool
+            GNB_Burst_Participate = new("GNB_Burst_Participate", true);
 
         public static UserIntArray
             GNB_Mit_Priorities = new("GNB_Mit_Priorities");
 
         public static UserBoolArray
-            GNB_Mit_Superbolide_Difficulty = new("GNB_Mit_Superbolide_Difficulty", [true, false]);
+            GNB_Mit_Superbolide_Difficulty = new("GNB_Mit_Superbolide_Difficulty", [true, false]),
+            GNB_Burst_Hold = new("GNB_Burst_Hold", BurstJobKit.DefaultMask(GnbBurstPolicy.Profile));
 
         public static readonly ContentCheck.ListSet GNB_Mit_Superbolide_DifficultyListSet = ContentCheck.ListSet.Halved;
 
         private const int NumMitigationOptions = 8;
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(GNB_Burst_Participate, GNB_Burst_HoldFrom, GNB_Burst_BurstAt, GNB_Burst_Hold,
+                GnbBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)GnbBurstPolicy.Slot.NoMercy, NoMercy.ActionName(),
+                        "整段扣住，爆發時立刻插：不等晶壤，也不套「目標血量低於多少不開」與「首領戰才開」。距離 5 米內照舊。"),
+                    new((int)GnbBurstPolicy.Slot.Bloodfest, Bloodfest.ActionName(),
+                        "整段扣住，爆發時照常在晶壤用完時放。"),
+                    new((int)GnbBurstPolicy.Slot.GnashingFang, GnashingFang.ActionName(),
+                        "整段扣住，爆發時接在無情之後打；之後的猛獸爪、凶禽爪與續劍照常。\n" +
+                        "沒勾而無情扣著時照冷卻放（不再等無情）。"),
+                    new((int)GnbBurstPolicy.Slot.DoubleDown, DoubleDown.ActionName(),
+                        "整段扣住，爆發時在無情中打。沒勾而無情扣著時照冷卻放。"),
+                    new((int)GnbBurstPolicy.Slot.BowShock, BowShock.ActionName(),
+                        "整段扣住，爆發時立刻放。沒勾而無情扣著時照冷卻放。"),
+                    new((int)GnbBurstPolicy.Slot.DangerZone, $"{DangerZone.ActionName()}／{BlastingZone.ActionName()}",
+                        "預設不勾：冷卻 30 秒，保留 100 秒約少放 3 次，划不來。\n" +
+                        "沒勾時，無情扣著的期間照冷卻放（不再等無情）。"),
+                    new((int)GnbBurstPolicy.Slot.Cartridges, $"{BurstStrike.ActionName()}／{FatedCircle.ActionName()}",
+                        "晶壤存到爆發；滿了（下一個連擊會溢出）照現行規則打爆發擊。爆發時在無情中把晶壤打完。"),
+                ],
+                "絕槍戰士：死者宮殿 51 層以上同步 60 級，會扣的是無情、烈牙與晶壤（血壤、弓形衝波、倍攻學不到）。\n" +
+                "減傷、下踢的首領防護、極光保留次數在爆發時照常。簡易模式照各項預設勾選。");
 
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
                 #region Single-Target
+                case CustomComboPreset.GNB_ST_Advanced:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.GNB_ST_Opener:
                     UserConfig.DrawHorizontalRadioButton(GNB_Opener_NM,
                         $"Normal {NoMercy.ActionName()}", "Uses ?? normally in all openers".Loc(NoMercy.ActionName()), 0);

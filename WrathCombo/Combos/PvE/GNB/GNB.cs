@@ -20,6 +20,8 @@ internal partial class GNB : Tank
         {
             if (actionID != KeenEdge)
                 return actionID;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
 
             #region Non-Rotation
             #region Stuns
@@ -80,10 +82,11 @@ internal partial class GNB : Tank
             }
             if (ShouldUseLightningShot)
                 return LightningShot;
-            if (ShouldUseBloodfest)
+            if (BloodfestFor(burst, hold))
                 return Bloodfest;
-            if (ShouldUseNoMercy &&
-                GnbPolicy.SimpleNoMercyOk(GetTargetDistance(), InBossEncounter(), GetTargetHPPercent(), Config.GNB_ST_Simple_NMTrashFloor))
+            if (NoMercyFor(burst, hold) &&
+                GnbPolicy.SimpleNoMercyOk(GetTargetDistance(), InBossEncounter(), GetTargetHPPercent(),
+                    BurstJobKit.HpCutoffOrZero(burst, Config.GNB_ST_Simple_NMTrashFloor)))
                 return NoMercy;
             if (JustUsed(BurstStrike, 5f) && LevelChecked(Hypervelocity) && HasStatusEffect(Buffs.ReadyToBlast))
             {
@@ -93,9 +96,9 @@ internal partial class GNB : Tank
             }
             //with SKS, we want Zone first because it can drift really bad while Bow usually remains static
             //without SKS, we don't really care since both usually remain static
-            if (SlowGNB ? ShouldUseBowShock : ShouldUseZone)
+            if (SlowGNB ? BowShockFor(burst, hold) : ZoneFor(burst, hold))
                 return SlowGNB ? BowShock : OriginalHook(DangerZone);
-            if (SlowGNB ? ShouldUseZone : ShouldUseBowShock)
+            if (SlowGNB ? ZoneFor(burst, hold) : BowShockFor(burst, hold))
                 return SlowGNB ? OriginalHook(DangerZone) : BowShock;
             if (ShouldUseContinuation &&
                 (CanWeave() || //normal
@@ -103,15 +106,15 @@ internal partial class GNB : Tank
                 return OriginalHook(Continuation);
             if (LevelChecked(DoubleDown) && JustUsed(NoMercy, 5f) && GunStep == 0 && ComboAction is BrutalShell && Ammo == 1)
                 return SolidBarrel;
-            if (ShouldUseGnashingFang)
+            if (GnashingFangFor(burst, hold))
                 return GnashingFang;
-            if (ShouldUseDoubleDown)
+            if (DoubleDownFor(burst, hold))
                 return DoubleDown;
             if (ShouldUseSonicBreak)
                 return SonicBreak;
             if (ShouldUseReignOfBeasts)
                 return ReignOfBeasts;
-            if (ShouldUseBurstStrike ||
+            if (BurstStrikeFor(burst, hold) ||
                 LevelChecked(DoubleDown) &&
                 NMcd < 1 && Ammo == 3 && !InOdd)
                 return BurstStrike;
@@ -145,6 +148,8 @@ internal partial class GNB : Tank
         {
             if (actionID != KeenEdge)
                 return actionID;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
 
             #region Non-Rotation
             #region Stuns
@@ -222,10 +227,11 @@ internal partial class GNB : Tank
                 return LightningShot;
             if (IsEnabled(CustomComboPreset.GNB_ST_Advanced))
             {
-                if (IsEnabled(CustomComboPreset.GNB_ST_Bloodfest) && ShouldUseBloodfest)
+                if (IsEnabled(CustomComboPreset.GNB_ST_Bloodfest) && BloodfestFor(burst, hold))
                     return Bloodfest;
-                if (IsEnabled(CustomComboPreset.GNB_ST_NoMercy) && ShouldUseNoMercy &&
-                    GnbPolicy.AdvancedNoMercyHpOk(Config.GNB_ST_NoMercy_SubOption, InBossEncounter(), GetTargetHPPercent(), STStopNM))
+                if (IsEnabled(CustomComboPreset.GNB_ST_NoMercy) && NoMercyFor(burst, hold) &&
+                    GnbPolicy.AdvancedNoMercyHpOk(Config.GNB_ST_NoMercy_SubOption, InBossEncounter(), GetTargetHPPercent(),
+                        BurstJobKit.HpCutoffOrZero(burst, STStopNM)))
                     return NoMercy;
                 if (IsEnabled(CustomComboPreset.GNB_ST_Continuation) && IsEnabled(CustomComboPreset.GNB_ST_NoMercy) &&
                     JustUsed(BurstStrike, 5f) && LevelChecked(Hypervelocity) && HasStatusEffect(Buffs.ReadyToBlast))
@@ -242,17 +248,17 @@ internal partial class GNB : Tank
             {
                 //with SKS, we want Zone first because it can drift really bad while Bow usually remains static
                 //without SKS, we don't really care since both usually remain static
-                if (SlowGNB ? IsEnabled(CustomComboPreset.GNB_ST_BowShock) && ShouldUseBowShock : IsEnabled(CustomComboPreset.GNB_ST_Zone) && ShouldUseZone)
+                if (SlowGNB ? IsEnabled(CustomComboPreset.GNB_ST_BowShock) && BowShockFor(burst, hold) : IsEnabled(CustomComboPreset.GNB_ST_Zone) && ZoneFor(burst, hold))
                     return SlowGNB ? BowShock : OriginalHook(DangerZone);
-                if (SlowGNB ? IsEnabled(CustomComboPreset.GNB_ST_Zone) && ShouldUseZone : IsEnabled(CustomComboPreset.GNB_ST_BowShock) && ShouldUseBowShock)
+                if (SlowGNB ? IsEnabled(CustomComboPreset.GNB_ST_Zone) && ZoneFor(burst, hold) : IsEnabled(CustomComboPreset.GNB_ST_BowShock) && BowShockFor(burst, hold))
                     return SlowGNB ? OriginalHook(DangerZone) : BowShock;
                 if (IsEnabled(CustomComboPreset.GNB_ST_Continuation) && ShouldUseContinuation &&
                     (CanWeave() || //normal
                     CanDelayedWeave(0.6f, 0f))) //send asap if about to lose due to GCD
                     return OriginalHook(Continuation);
-                if (IsEnabled(CustomComboPreset.GNB_ST_GnashingFang) && ShouldUseGnashingFang)
+                if (IsEnabled(CustomComboPreset.GNB_ST_GnashingFang) && GnashingFangFor(burst, hold))
                     return GnashingFang;
-                if (IsEnabled(CustomComboPreset.GNB_ST_DoubleDown) && ShouldUseDoubleDown)
+                if (IsEnabled(CustomComboPreset.GNB_ST_DoubleDown) && DoubleDownFor(burst, hold))
                     return DoubleDown;
                 if (IsEnabled(CustomComboPreset.GNB_ST_SonicBreak) && ShouldUseSonicBreak)
                     return SonicBreak;
@@ -260,7 +266,7 @@ internal partial class GNB : Tank
                     return OriginalHook(ReignOfBeasts);
                 if (IsEnabled(CustomComboPreset.GNB_ST_BurstStrike))
                 {
-                    if (ShouldUseBurstStrike ||
+                    if (BurstStrikeFor(burst, hold) ||
                         IsEnabled(CustomComboPreset.GNB_ST_NoMercy) &&
                         LevelChecked(DoubleDown) && NMcd < 1 && Ammo == 3 && !InOdd)
                         return BurstStrike;
@@ -284,6 +290,8 @@ internal partial class GNB : Tank
         {
             if (actionID != DemonSlice)
                 return actionID;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
 
             #region Non-Rotation
             if (Role.CanInterject())
@@ -335,32 +343,35 @@ internal partial class GNB : Tank
             {
                 if (CanWeave())
                 {
-                    if (ActionReady(NoMercy) && GetTargetHPPercent() > 10)
+                    if (ActionReady(NoMercy) && GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, 10) &&
+                        !BurstHeld(burst, hold, GnbBurstPolicy.Slot.NoMercy))
                         return NoMercy;
                     if (LevelChecked(FatedBrand) && HasStatusEffect(Buffs.ReadyToRaze))
                         return FatedBrand;
                     if (ShouldUseContinuation)
                         return OriginalHook(Continuation);
                 }
-                if (ShouldUseBowShock)
+                if (BowShockFor(burst, hold))
                     return BowShock;
-                if (ShouldUseZone)
+                if (ZoneFor(burst, hold))
                     return OriginalHook(DangerZone);
-                if (ShouldUseBloodfest)
+                if (BloodfestFor(burst, hold))
                     return Bloodfest;
                 if (CanSB && HasNM && !HasStatusEffect(Buffs.ReadyToRaze))
                     return SonicBreak;
-                if (CanDD && HasNM)
+                if (CanDD && InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.DoubleDown))
                     return DoubleDown;
-                if (CanGF && HasNM && GnbPolicy.AoEGnashingFangTargets(NumberOfEnemiesInRange(DemonSlice, null)))
+                if (CanGF && InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.GnashingFang) &&
+                    GnbPolicy.AoEGnashingFangTargets(NumberOfEnemiesInRange(DemonSlice, null)))
                     return GnashingFang;
                 if (GunStep is 1 or 2)
                     return OriginalHook(GnashingFang);
                 if (CanReign || GunStep is 3 or 4)
                     return OriginalHook(ReignOfBeasts);
                 if (CanBS && GnbPolicy.AoESpendCartridge(LevelChecked(FatedCircle), LevelChecked(Bloodfest),
-                        HasNM && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown)) && GunStep == 0,
-                        BFcd, ComboAction == DemonSlice && Ammo == MaxCartridges()))
+                        InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.Cartridges) && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown)) && GunStep == 0,
+                        BFcd, ComboAction == DemonSlice && Ammo == MaxCartridges()) &&
+                    !BurstHeld(burst, hold, GnbBurstPolicy.Slot.Cartridges))
                     return LevelChecked(FatedCircle) ? FatedCircle : BurstStrike;
             }
             return AOECombo;
@@ -377,6 +388,8 @@ internal partial class GNB : Tank
         {
             if (actionID != DemonSlice)
                 return actionID;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
 
             #region Non-Rotation
 
@@ -441,26 +454,28 @@ internal partial class GNB : Tank
             {
                 if (CanWeave())
                 {
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_NoMercy) && ShouldUseNoMercy && GetTargetHPPercent() > AoEStopNM)
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_NoMercy) && NoMercyFor(burst, hold) &&
+                        GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, AoEStopNM))
                         return NoMercy;
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_BowShock) && ShouldUseBowShock)
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_BowShock) && BowShockFor(burst, hold))
                         return BowShock;
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_Zone) && ShouldUseZone)
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_Zone) && ZoneFor(burst, hold))
                         return OriginalHook(DangerZone);
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_Bloodfest) && ShouldUseBloodfest)
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_Bloodfest) && BloodfestFor(burst, hold))
                         return Bloodfest;
                     if (LevelChecked(FatedBrand) && HasStatusEffect(Buffs.ReadyToRaze))
                         return FatedBrand;
                 }
                 if (IsEnabled(CustomComboPreset.GNB_AoE_SonicBreak) && CanSB && HasNM && !HasStatusEffect(Buffs.ReadyToRaze))
                     return SonicBreak;
-                if (IsEnabled(CustomComboPreset.GNB_AoE_DoubleDown) && CanDD && HasNM)
+                if (IsEnabled(CustomComboPreset.GNB_AoE_DoubleDown) && CanDD &&
+                    InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.DoubleDown))
                     return DoubleDown;
                 if (IsEnabled(CustomComboPreset.GNB_AoE_Reign) && (CanReign || GunStep is 3 or 4))
                     return OriginalHook(ReignOfBeasts);
-                if (IsEnabled(CustomComboPreset.GNB_AoE_FatedCircle) && CanBS)
+                if (IsEnabled(CustomComboPreset.GNB_AoE_FatedCircle) && CanBS && !BurstHeld(burst, hold, GnbBurstPolicy.Slot.Cartridges))
                 {
-                    if ((HasNM && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown) || !IsEnabled(CustomComboPreset.GNB_AoE_DoubleDown)) && GunStep == 0) || //burst
+                    if ((InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.Cartridges) && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown) || !IsEnabled(CustomComboPreset.GNB_AoE_DoubleDown)) && GunStep == 0) || //burst
                         (LevelChecked(Bloodfest) && IsEnabled(CustomComboPreset.GNB_AoE_Bloodfest) && BFcd < 6) || //Bloodfest prep
                         (Config.GNB_AoE_Overcap_Choice == 0 && ComboAction == DemonSlice && Ammo == MaxCartridges()))
                         return LevelChecked(FatedCircle) ? FatedCircle : Config.GNB_AoE_FatedCircle_BurstStrike == 0 ? BurstStrike : ComboAction == DemonSlice ? DemonSlaughter : DemonSlice;
