@@ -105,31 +105,35 @@ internal partial class PLD : Tank
                         !HasStatusEffect(Buffs.Sheltron) && !HasStatusEffect(Buffs.HolySheltron))
                         return TankbusterForecast.Use(OriginalHook(Sheltron));
 
-                    if (IsPlayerTargeted())
+                    // 其餘減傷等能力技窗，不把 GCD 往後推
+                    if (canWeave)
                     {
-                        //Sentinel / Damnation
-                        if (ActionReady(OriginalHook(Sentinel)) && //Sentinel is ready
-                            PlayerHealthPercentageHp() < 60) //Player's health is below 60%
-                            return OriginalHook(Sentinel);
+                        if (IsPlayerTargeted())
+                        {
+                            //Sentinel / Damnation
+                            if (ActionReady(OriginalHook(Sentinel)) && //Sentinel is ready
+                                PlayerHealthPercentageHp() < 60) //Player's health is below 60%
+                                return OriginalHook(Sentinel);
 
-                        //Rampart
-                        if (Role.CanRampart(80)) //Player's health is below 80%
-                            return Role.Rampart;
+                            //Rampart
+                            if (Role.CanRampart(80)) //Player's health is below 80%
+                                return Role.Rampart;
 
-                        //Reprisal
-                        if (Role.CanReprisal(90)) //Player's health is below 80%
-                            return Role.Reprisal;
+                            //Reprisal
+                            if (Role.CanReprisal(90)) //Player's health is below 80%
+                                return Role.Reprisal;
+                        }
+
+                        //Bulwark
+                        if (ActionReady(Bulwark) && //Bulwark is ready
+                            PlayerHealthPercentageHp() < 70) //Player's health is below 80%
+                            return Bulwark;
+
+                        //Sheltron
+                        if (ActionReady(OriginalHook(Sheltron)) && //Sheltron
+                            PlayerHealthPercentageHp() < 90) //Player's health is below 95%
+                            return OriginalHook(Sheltron);
                     }
-
-                    //Bulwark
-                    if (ActionReady(Bulwark) && //Bulwark is ready
-                        PlayerHealthPercentageHp() < 70) //Player's health is below 80%
-                        return Bulwark;
-
-                    //Sheltron
-                    if (ActionReady(OriginalHook(Sheltron)) && //Sheltron
-                        PlayerHealthPercentageHp() < 90) //Player's health is below 95%
-                        return OriginalHook(Sheltron);
                 }
             }
 
@@ -147,7 +151,8 @@ internal partial class PLD : Tank
                             return OriginalHook(Requiescat);
 
                         // Fight or Flight
-                        if (canFightOrFlight)
+                        if (canFightOrFlight &&
+                            PldPolicy.FightOrFlightTrashGate(InBossEncounter(), GetTargetHPPercent(), Config.PLD_ST_Simple_FoFTrashFloor))
                         {
                             if (!LevelChecked(Requiescat))
                             {
@@ -281,7 +286,8 @@ internal partial class PLD : Tank
                 return Role.Interject;
 
             // Stun
-            if (TargetIsCasting() && !JustUsed(Role.Interject))
+            if (TargetIsCasting() && !JustUsed(Role.Interject) &&
+                canWeave && RoleActions.Tank.StunBossGuardPasses())
                 if (Role.CanLowBlow())
                     return Role.LowBlow;
 
@@ -306,31 +312,35 @@ internal partial class PLD : Tank
                         !HasStatusEffect(Buffs.Sheltron) && !HasStatusEffect(Buffs.HolySheltron))
                         return TankbusterForecast.Use(OriginalHook(Sheltron));
 
-                    if (IsPlayerTargeted())
+                    // 其餘減傷等能力技窗，不把 GCD 往後推
+                    if (canWeave)
                     {
-                        //Sentinel / Guardian
-                        if (ActionReady(OriginalHook(Sentinel)) && //Sentinel is ready
-                            PlayerHealthPercentageHp() < 60) //Player's health is below 60%
-                            return OriginalHook(Sentinel);
+                        if (IsPlayerTargeted())
+                        {
+                            //Sentinel / Guardian
+                            if (ActionReady(OriginalHook(Sentinel)) && //Sentinel is ready
+                                PlayerHealthPercentageHp() < 60) //Player's health is below 60%
+                                return OriginalHook(Sentinel);
 
-                        //Rampart
-                        if (Role.CanRampart(80))
-                            return Role.Rampart;
+                            //Rampart
+                            if (Role.CanRampart(80))
+                                return Role.Rampart;
 
-                        //Reprisal
-                        if (Role.CanReprisal(90, checkTargetForDebuff: false))
-                            return Role.Reprisal;
+                            //Reprisal
+                            if (Role.CanReprisal(90, checkTargetForDebuff: false))
+                                return Role.Reprisal;
+                        }
+
+                        //Bulwark
+                        if (ActionReady(Bulwark) && //Bulwark is ready
+                            PlayerHealthPercentageHp() < 70) //Player's health is below 80%
+                            return Bulwark;
+
+                        //Sheltron
+                        if (ActionReady(OriginalHook(Sheltron)) && //Sheltron
+                            PlayerHealthPercentageHp() < 90) //Player's health is below 95%
+                            return OriginalHook(Sheltron);
                     }
-
-                    //Bulwark
-                    if (ActionReady(Bulwark) && //Bulwark is ready
-                        PlayerHealthPercentageHp() < 70) //Player's health is below 80%
-                        return Bulwark;
-
-                    //Sheltron
-                    if (ActionReady(OriginalHook(Sheltron)) && //Sheltron
-                        PlayerHealthPercentageHp() < 90) //Player's health is below 95%
-                        return OriginalHook(Sheltron);
                 }
             }
 
@@ -346,7 +356,8 @@ internal partial class PLD : Tank
                             return OriginalHook(Requiescat);
 
                         // Fight or Flight
-                        if (canFightOrFlight)
+                        if (canFightOrFlight &&
+                            PldPolicy.FightOrFlightTrashGate(InBossEncounter(), GetTargetHPPercent(), Config.PLD_AoE_Simple_FoFTrashFloor))
                         {
                             if (!LevelChecked(Requiescat))
                                 return OriginalHook(FightOrFlight);
@@ -382,6 +393,10 @@ internal partial class PLD : Tank
                 // Confiteor & Blades
                 if (hasDivineMagicMP && (HasStatusEffect(Buffs.ConfiteorReady) || LevelChecked(BladeOfFaith) && OriginalHook(Confiteor) != Confiteor))
                     return OriginalHook(Confiteor);
+
+                // Requiescat before Holy Circle is learned
+                if (PldPolicy.RequiescatSpendsWithHolySpirit(LevelChecked(HolyCircle), LevelChecked(HolySpirit), hasRequiescat, hasDivineMagicMP))
+                    return HolySpirit;
             }
 
             // Holy Circle
@@ -389,6 +404,9 @@ internal partial class PLD : Tank
                 return HolyCircle;
 
             // Basic Combo
+            if (PldPolicy.AoEFallsBackToSingle(LevelChecked(TotalEclipse)))
+                return ComboTimer > 0 && ComboAction is FastBlade && LevelChecked(RiotBlade) ? RiotBlade : FastBlade;
+
             if (ComboTimer > 0 && ComboAction is TotalEclipse && LevelChecked(Prominence))
                 return Prominence;
 
@@ -451,10 +469,18 @@ internal partial class PLD : Tank
             if (TargetIsCasting()
                 && !JustUsed(Role.Interject)
                 && RoleActions.Tank.StunBossGuardPasses())
-                if (IsEnabled(CustomComboPreset.PLD_ST_ShieldBash) && ActionReady(ShieldBash) && !JustUsed(Role.LowBlow) && !JustUsedOn(ShieldBash, CurrentTarget, 10) && !MechanicHints.StunHeldByReservation(CurrentTarget))
-                    return ShieldBash;
-                else if (IsEnabled(CustomComboPreset.PLD_ST_LowBlow) && Role.CanLowBlow() && !JustUsed(ShieldBash))
-                    return Role.LowBlow;
+                switch (PldPolicy.AdvancedStun(
+                            IsEnabled(CustomComboPreset.PLD_ST_ShieldBash),
+                            ActionReady(ShieldBash) && !JustUsed(Role.LowBlow) && !JustUsedOn(ShieldBash, CurrentTarget, 10) && !MechanicHints.StunHeldByReservation(CurrentTarget),
+                            IsEnabled(CustomComboPreset.PLD_ST_LowBlow),
+                            Role.CanLowBlow() && !JustUsed(ShieldBash),
+                            ComboTimer))
+                {
+                    case PldPolicy.StunChoice.ShieldBash:
+                        return ShieldBash;
+                    case PldPolicy.StunChoice.LowBlow:
+                        return Role.LowBlow;
+                }
 
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, Config.PLD_VariantCure))
@@ -661,11 +687,20 @@ internal partial class PLD : Tank
                 return Role.Interject;
 
             // Stun
-            if (TargetIsCasting() && !JustUsed(Role.Interject))
-                if (IsEnabled(CustomComboPreset.PLD_AoE_ShieldBash) && ActionReady(ShieldBash) && !JustUsed(Role.LowBlow) && !JustUsedOn(ShieldBash, CurrentTarget, 10) && !MechanicHints.StunHeldByReservation(CurrentTarget))
-                    return ShieldBash;
-                else if (IsEnabled(CustomComboPreset.PLD_AoE_LowBlow) && Role.CanLowBlow() && !JustUsed(ShieldBash))
-                    return Role.LowBlow;
+            if (TargetIsCasting() && !JustUsed(Role.Interject) &&
+                RoleActions.Tank.StunBossGuardPasses())
+                switch (PldPolicy.AdvancedStun(
+                            IsEnabled(CustomComboPreset.PLD_AoE_ShieldBash),
+                            ActionReady(ShieldBash) && !JustUsed(Role.LowBlow) && !JustUsedOn(ShieldBash, CurrentTarget, 10) && !MechanicHints.StunHeldByReservation(CurrentTarget),
+                            IsEnabled(CustomComboPreset.PLD_AoE_LowBlow),
+                            canWeave && Role.CanLowBlow() && !JustUsed(ShieldBash),
+                            ComboTimer))
+                {
+                    case PldPolicy.StunChoice.ShieldBash:
+                        return ShieldBash;
+                    case PldPolicy.StunChoice.LowBlow:
+                        return Role.LowBlow;
+                }
 
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, Config.PLD_VariantCure))
@@ -763,6 +798,11 @@ internal partial class PLD : Tank
                 if (hasDivineMagicMP && (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Confiteor) && HasStatusEffect(Buffs.ConfiteorReady) ||
                                          IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Blades) && LevelChecked(BladeOfFaith) && OriginalHook(Confiteor) != Confiteor))
                     return OriginalHook(Confiteor);
+
+                // Requiescat before Holy Circle is learned
+                if ((IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Confiteor) || IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Blades)) &&
+                    PldPolicy.RequiescatSpendsWithHolySpirit(LevelChecked(HolyCircle), LevelChecked(HolySpirit), hasRequiescat, hasDivineMagicMP))
+                    return HolySpirit;
             }
 
             // Holy Circle
@@ -771,6 +811,9 @@ internal partial class PLD : Tank
                 return HolyCircle;
 
             // Basic Combo
+            if (PldPolicy.AoEFallsBackToSingle(LevelChecked(TotalEclipse)))
+                return ComboTimer > 0 && ComboAction is FastBlade && LevelChecked(RiotBlade) ? RiotBlade : FastBlade;
+
             if (ComboTimer > 0 && ComboAction is TotalEclipse && LevelChecked(Prominence))
                 return Prominence;
 

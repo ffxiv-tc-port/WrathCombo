@@ -15,6 +15,9 @@ internal partial class PLD
     {
         private const int numberMitigationOptions = 9;
 
+        private const string FoFTrashFloorLabel =
+            "非首領戰時，目標血量低於此值（%）就不開戰逃反應。\n首領戰不套用；設為 0＝不檢查";
+
         public static UserInt
             PLD_ST_FoF_Trigger = new("PLD_ST_FoF_Trigger", 0),
             PLD_AoE_FoF_Trigger = new("PLD_AoE_FoF_Trigger", 0),
@@ -48,6 +51,8 @@ internal partial class PLD
             PLD_Balance_Content = new("PLD_Balance_Content", 1),
             PLD_ST_MitsOptions = new("PLD_ST_MitsOptions", 0),
             PLD_AoE_MitsOptions = new("PLD_AoE_MitsOptions", 0),
+            PLD_ST_Simple_FoFTrashFloor = new("PLD_ST_Simple_FoFTrashFloor", 25),
+            PLD_AoE_Simple_FoFTrashFloor = new("PLD_AoE_Simple_FoFTrashFloor", 25),
             PLD_RetargetShieldBash_Strength = new("PLD_RetargetShieldBash_Strength", 3),
 
             //One-Button Mitigation
@@ -278,6 +283,7 @@ internal partial class PLD
                     UserConfig.DrawHorizontalRadioButton(PLD_ST_MitsOptions,
                         "Exclude Mitigations",
                         "Disables the use of mitigations in Simple Mode.", 1);
+                    UserConfig.DrawSliderInt(0, 75, PLD_ST_Simple_FoFTrashFloor, FoFTrashFloorLabel);
                     break;
 
                 // Simple AoE Mitigations Option
@@ -289,6 +295,7 @@ internal partial class PLD
                     UserConfig.DrawHorizontalRadioButton(PLD_AoE_MitsOptions,
                         "Exclude Mitigations",
                         "Disables the use of mitigations in Simple Mode.", 1);
+                    UserConfig.DrawSliderInt(0, 75, PLD_AoE_Simple_FoFTrashFloor, FoFTrashFloorLabel);
                     break;
 
                 case CustomComboPreset.PLD_RetargetSheltron_TT:
