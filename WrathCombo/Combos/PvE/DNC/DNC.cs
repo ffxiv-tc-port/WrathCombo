@@ -353,6 +353,10 @@ internal partial class DNC : PhysicalRanged
                 GetStatusEffectRemainingTime(Buffs.FlourishingStarfall) < 4)
                 return StarfallDance;
 
+            // ST Tillana (Emergency Use)：伶俐 ≥ 劍舞門檻時下面的劍舞會一直搶在提拉納前面，快過期先放。
+            if (IsEnabled(Preset.DNC_ST_Adv_Tillana) && TillanaExpiring && EnemyIn15Yalms)
+                return Tillana;
+
             // ST Dance of the Dawn
             if (IsEnabled(Preset.DNC_ST_Adv_DawnDance) &&
                 HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
@@ -954,6 +958,10 @@ internal partial class DNC : PhysicalRanged
             if (HasStatusEffect(Buffs.FlourishingStarfall) &&
                 GetStatusEffectRemainingTime(Buffs.FlourishingStarfall) < 4)
                 return StarfallDance;
+
+            // AoE Tillana (Emergency Use)：同單體，快過期先放（範圍不看 15 米內有沒有敵人，同簡易）。
+            if (IsEnabled(Preset.DNC_AoE_Adv_Tillana) && TillanaExpiring)
+                return Tillana;
 
             // AoE Dance of the Dawn
             if (IsEnabled(Preset.DNC_AoE_Adv_DawnDance) &&
