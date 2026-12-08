@@ -17,6 +17,7 @@ internal partial class GNB
             GNB_Opener_StartChoice = new ("GNB_Opener_StartChoice", 0),
             GNB_Opener_NM = new("GNB_Opener_NM", 0),
             GNB_ST_MitsOptions = new("GNB_ST_MitsOptions", 0),
+            GNB_ST_Simple_NMTrashFloor = new("GNB_ST_Simple_NMTrashFloor", 25),
             GNB_ST_Corundum_Health = new("GNB_ST_CorundumOption", 90),
             GNB_ST_Corundum_SubOption = new("GNB_ST_Corundum_Option", 0),
             GNB_ST_Aurora_Health = new("GNB_ST_Aurora_Health", 99),
@@ -404,6 +405,8 @@ internal partial class GNB
                         "包含減傷", "在簡單模式下啟用減傷技能。", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_MitsOptions,
                         "不包含減傷", "在簡單模式下禁用減傷技能。", 1);
+                    UserConfig.DrawSliderInt(0, 75, GNB_ST_Simple_NMTrashFloor,
+                        "非首領戰時，目標血量低於此值（%）就不開無情。\n首領戰不套用；設為 0＝不檢查");
                     break;
 
                 case CustomComboPreset.GNB_AoE_Simple:

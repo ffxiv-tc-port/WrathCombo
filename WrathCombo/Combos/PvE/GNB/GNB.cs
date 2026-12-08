@@ -46,21 +46,25 @@ internal partial class GNB : Tank
                         return Superbolide;
                     if (TankbusterForecast.PreMitigationDue() && ActionReady(OriginalHook(HeartOfStone)))
                         return TankbusterForecast.Use(OriginalHook(HeartOfStone));
-                    if (IsPlayerTargeted())
+                    // 其餘減傷等能力技窗，不把 GCD 往後推
+                    if (CanWeave())
                     {
-                        if (ActionReady(OriginalHook(Nebula)) && HPP < 60)
-                            return OriginalHook(Nebula);
-                        if (ActionReady(Role.Rampart) && HPP < 80)
-                            return Role.Rampart;
-                        if (Role.CanReprisal(90))
-                            return Role.Reprisal;
+                        if (IsPlayerTargeted())
+                        {
+                            if (ActionReady(OriginalHook(Nebula)) && HPP < 60)
+                                return OriginalHook(Nebula);
+                            if (ActionReady(Role.Rampart) && HPP < 80)
+                                return Role.Rampart;
+                            if (Role.CanReprisal(90))
+                                return Role.Reprisal;
+                        }
+                        if (ActionReady(Camouflage) && HPP < 70)
+                            return Camouflage;
+                        if (ActionReady(OriginalHook(HeartOfStone)) && HPP < 90)
+                            return OriginalHook(HeartOfStone);
+                        if (ActionReady(Aurora) && !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && HPP < 85)
+                            return Aurora;
                     }
-                    if (ActionReady(Camouflage) && HPP < 70)
-                        return Camouflage;
-                    if (ActionReady(OriginalHook(HeartOfStone)) && HPP < 90)
-                        return OriginalHook(HeartOfStone);
-                    if (ActionReady(Aurora) && !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && HPP < 85)
-                        return Aurora;
                 }
             }
             #endregion
@@ -78,7 +82,8 @@ internal partial class GNB : Tank
                 return LightningShot;
             if (ShouldUseBloodfest)
                 return Bloodfest;
-            if (ShouldUseNoMercy)
+            if (ShouldUseNoMercy &&
+                GnbPolicy.SimpleNoMercyOk(GetTargetDistance(), InBossEncounter(), GetTargetHPPercent(), Config.GNB_ST_Simple_NMTrashFloor))
                 return NoMercy;
             if (JustUsed(BurstStrike, 5f) && LevelChecked(Hypervelocity) && HasStatusEffect(Buffs.ReadyToBlast))
             {
@@ -166,31 +171,35 @@ internal partial class GNB : Tank
                 if (IsEnabled(CustomComboPreset.GNB_ST_Corundum) && TankbusterForecast.PreMitigationDue() &&
                     ActionReady(OriginalHook(HeartOfStone)))
                     return TankbusterForecast.Use(OriginalHook(HeartOfStone));
-                if (IsPlayerTargeted())
+                // 其餘減傷等能力技窗，不把 GCD 往後推
+                if (CanWeave())
                 {
-                    if (IsEnabled(CustomComboPreset.GNB_ST_Nebula) && ActionReady(OriginalHook(Nebula)) && HPP < Config.GNB_ST_Nebula_Health &&
-                        (Config.GNB_ST_Nebula_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Nebula_SubOption == 1))
-                        return OriginalHook(Nebula);
-                    if (IsEnabled(CustomComboPreset.GNB_ST_Rampart) && Role.CanRampart(Config.GNB_ST_Rampart_Health) &&
-                        (Config.GNB_ST_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Rampart_SubOption == 1))
-                        return Role.Rampart;
-                    if (IsEnabled(CustomComboPreset.GNB_ST_Reprisal) && Role.CanReprisal(Config.GNB_ST_Reprisal_Health) &&
-                        (Config.GNB_ST_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Reprisal_SubOption == 1))
-                        return Role.Reprisal;
-                    if (IsEnabled(CustomComboPreset.GNB_ST_ArmsLength) &&
-                        HPP < Config.GNB_ST_ArmsLength_Health &&
-                        Role.CanArmsLength())
-                        return Role.ArmsLength;
+                    if (IsPlayerTargeted())
+                    {
+                        if (IsEnabled(CustomComboPreset.GNB_ST_Nebula) && ActionReady(OriginalHook(Nebula)) && HPP < Config.GNB_ST_Nebula_Health &&
+                            (Config.GNB_ST_Nebula_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Nebula_SubOption == 1))
+                            return OriginalHook(Nebula);
+                        if (IsEnabled(CustomComboPreset.GNB_ST_Rampart) && Role.CanRampart(Config.GNB_ST_Rampart_Health) &&
+                            (Config.GNB_ST_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Rampart_SubOption == 1))
+                            return Role.Rampart;
+                        if (IsEnabled(CustomComboPreset.GNB_ST_Reprisal) && Role.CanReprisal(Config.GNB_ST_Reprisal_Health) &&
+                            (Config.GNB_ST_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Reprisal_SubOption == 1))
+                            return Role.Reprisal;
+                        if (IsEnabled(CustomComboPreset.GNB_ST_ArmsLength) &&
+                            HPP < Config.GNB_ST_ArmsLength_Health &&
+                            Role.CanArmsLength())
+                            return Role.ArmsLength;
+                    }
+                    if (IsEnabled(CustomComboPreset.GNB_ST_Camouflage) && ActionReady(Camouflage) && HPP < Config.GNB_ST_Camouflage_Health &&
+                        (Config.GNB_ST_Camouflage_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Camouflage_SubOption == 1))
+                        return Camouflage;
+                    if (IsEnabled(CustomComboPreset.GNB_ST_Corundum) && ActionReady(OriginalHook(HeartOfStone)) && HPP < Config.GNB_ST_Corundum_Health &&
+                        (Config.GNB_ST_Corundum_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Corundum_SubOption == 1))
+                        return OriginalHook(HeartOfStone);
+                    if (IsEnabled(CustomComboPreset.GNB_ST_Aurora) && ActionReady(Aurora) && !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && PoolAllows(Aurora, Config.GNB_ST_Aurora_Charges) && HPP < Config.GNB_ST_Aurora_Health &&
+                        (Config.GNB_ST_Aurora_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Aurora_SubOption == 1))
+                        return Aurora;
                 }
-                if (IsEnabled(CustomComboPreset.GNB_ST_Camouflage) && ActionReady(Camouflage) && HPP < Config.GNB_ST_Camouflage_Health &&
-                    (Config.GNB_ST_Camouflage_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Camouflage_SubOption == 1))
-                    return Camouflage;
-                if (IsEnabled(CustomComboPreset.GNB_ST_Corundum) && ActionReady(OriginalHook(HeartOfStone)) && HPP < Config.GNB_ST_Corundum_Health &&
-                    (Config.GNB_ST_Corundum_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Corundum_SubOption == 1))
-                    return OriginalHook(HeartOfStone);
-                if (IsEnabled(CustomComboPreset.GNB_ST_Aurora) && ActionReady(Aurora) && !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && PoolAllows(Aurora, Config.GNB_ST_Aurora_Charges) && HPP < Config.GNB_ST_Aurora_Health &&
-                    (Config.GNB_ST_Aurora_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Aurora_SubOption == 1))
-                    return Aurora;
             }
 
             #endregion
@@ -279,7 +288,8 @@ internal partial class GNB : Tank
             #region Non-Rotation
             if (Role.CanInterject())
                 return Role.Interject;
-            if (Role.CanLowBlow() && !JustUsed(Role.Interject))
+            if (Role.CanLowBlow() && !JustUsed(Role.Interject) &&
+                CanWeave() && RoleActions.Tank.StunBossGuardPasses())
                 return Role.LowBlow;
             if (ShouldUseOther)
                 return OtherAction;
@@ -295,21 +305,25 @@ internal partial class GNB : Tank
                         return Superbolide;
                     if (TankbusterForecast.PreMitigationDue() && ActionReady(OriginalHook(HeartOfStone)))
                         return TankbusterForecast.Use(OriginalHook(HeartOfStone));
-                    if (IsPlayerTargeted())
+                    // 其餘減傷等能力技窗，不把 GCD 往後推
+                    if (CanWeave())
                     {
-                        if (ActionReady(OriginalHook(Nebula)) && HPP < 60)
-                            return OriginalHook(Nebula);
-                        if (Role.CanRampart(80))
-                            return Role.Rampart;
-                        if (Role.CanReprisal(90, checkTargetForDebuff: false))
-                            return Role.Reprisal;
+                        if (IsPlayerTargeted())
+                        {
+                            if (ActionReady(OriginalHook(Nebula)) && HPP < 60)
+                                return OriginalHook(Nebula);
+                            if (Role.CanRampart(80))
+                                return Role.Rampart;
+                            if (Role.CanReprisal(90, checkTargetForDebuff: false))
+                                return Role.Reprisal;
+                        }
+                        if (ActionReady(Camouflage) && HPP < 70)
+                            return Camouflage;
+                        if (ActionReady(OriginalHook(HeartOfStone)) && HPP < 90)
+                            return OriginalHook(HeartOfStone);
+                        if (ActionReady(Aurora) && !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && HPP < 85)
+                            return Aurora;
                     }
-                    if (ActionReady(Camouflage) && HPP < 70)
-                        return Camouflage;
-                    if (ActionReady(OriginalHook(HeartOfStone)) && HPP < 90)
-                        return OriginalHook(HeartOfStone);
-                    if (ActionReady(Aurora) && !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && HPP < 85)
-                        return Aurora;
                 }
             }
             #endregion
@@ -325,6 +339,8 @@ internal partial class GNB : Tank
                         return NoMercy;
                     if (LevelChecked(FatedBrand) && HasStatusEffect(Buffs.ReadyToRaze))
                         return FatedBrand;
+                    if (ShouldUseContinuation)
+                        return OriginalHook(Continuation);
                 }
                 if (ShouldUseBowShock)
                     return BowShock;
@@ -336,9 +352,15 @@ internal partial class GNB : Tank
                     return SonicBreak;
                 if (CanDD && HasNM)
                     return DoubleDown;
+                if (CanGF && HasNM && GnbPolicy.AoEGnashingFangTargets(NumberOfEnemiesInRange(DemonSlice, null)))
+                    return GnashingFang;
+                if (GunStep is 1 or 2)
+                    return OriginalHook(GnashingFang);
                 if (CanReign || GunStep is 3 or 4)
                     return OriginalHook(ReignOfBeasts);
-                if (CanBS && ((HasNM && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown)) && GunStep == 0) || BFcd < 6 || (ComboAction == DemonSlice && Ammo == MaxCartridges())))
+                if (CanBS && GnbPolicy.AoESpendCartridge(LevelChecked(FatedCircle), LevelChecked(Bloodfest),
+                        HasNM && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown)) && GunStep == 0,
+                        BFcd, ComboAction == DemonSlice && Ammo == MaxCartridges()))
                     return LevelChecked(FatedCircle) ? FatedCircle : BurstStrike;
             }
             return AOECombo;
@@ -360,7 +382,8 @@ internal partial class GNB : Tank
 
             if (IsEnabled(CustomComboPreset.GNB_AoE_Interrupt) && Role.CanInterject())
                 return Role.Interject;
-            if (IsEnabled(CustomComboPreset.GNB_AoE_Stun) && Role.CanLowBlow() && !JustUsed(Role.Interject))
+            if (IsEnabled(CustomComboPreset.GNB_AoE_Stun) && Role.CanLowBlow() && !JustUsed(Role.Interject) &&
+                CanWeave() && RoleActions.Tank.StunBossGuardPasses())
                 return Role.LowBlow;
             if (ShouldUseOther)
                 return OtherAction;
@@ -376,33 +399,37 @@ internal partial class GNB : Tank
                 if (IsEnabled(CustomComboPreset.GNB_AoE_Corundum) && TankbusterForecast.PreMitigationDue() &&
                     ActionReady(OriginalHook(HeartOfStone)))
                     return TankbusterForecast.Use(OriginalHook(HeartOfStone));
-                if (IsPlayerTargeted())
+                // 其餘減傷等能力技窗，不把 GCD 往後推
+                if (CanWeave())
                 {
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_Nebula) && ActionReady(OriginalHook(Nebula)) && HPP < Config.GNB_AoE_Nebula_Health &&
-                        (Config.GNB_AoE_Nebula_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Nebula_SubOption == 1))
-                        return OriginalHook(Nebula);
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_Rampart) && Role.CanRampart(Config.GNB_AoE_Rampart_Health) &&
-                        (Config.GNB_AoE_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Rampart_SubOption == 1))
-                        return Role.Rampart;
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_Reprisal) && Role.CanReprisal(Config.GNB_AoE_Reprisal_Health, checkTargetForDebuff: false) &&
-                        (Config.GNB_AoE_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Reprisal_SubOption == 1))
-                        return Role.Reprisal;
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_ArmsLength) &&
-                        HPP < Config.GNB_AoE_ArmsLength_Health &&
-                        Role.CanArmsLength())
-                        return Role.ArmsLength;
-                }
+                    if (IsPlayerTargeted())
+                    {
+                        if (IsEnabled(CustomComboPreset.GNB_AoE_Nebula) && ActionReady(OriginalHook(Nebula)) && HPP < Config.GNB_AoE_Nebula_Health &&
+                            (Config.GNB_AoE_Nebula_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Nebula_SubOption == 1))
+                            return OriginalHook(Nebula);
+                        if (IsEnabled(CustomComboPreset.GNB_AoE_Rampart) && Role.CanRampart(Config.GNB_AoE_Rampart_Health) &&
+                            (Config.GNB_AoE_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Rampart_SubOption == 1))
+                            return Role.Rampart;
+                        if (IsEnabled(CustomComboPreset.GNB_AoE_Reprisal) && Role.CanReprisal(Config.GNB_AoE_Reprisal_Health, checkTargetForDebuff: false) &&
+                            (Config.GNB_AoE_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Reprisal_SubOption == 1))
+                            return Role.Reprisal;
+                        if (IsEnabled(CustomComboPreset.GNB_AoE_ArmsLength) &&
+                            HPP < Config.GNB_AoE_ArmsLength_Health &&
+                            Role.CanArmsLength())
+                            return Role.ArmsLength;
+                    }
 
-                if (IsEnabled(CustomComboPreset.GNB_AoE_Camouflage) && ActionReady(Camouflage) && HPP < Config.GNB_AoE_Camouflage_Health &&
-                    (Config.GNB_AoE_Camouflage_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Camouflage_SubOption == 1))
-                    return Camouflage;
-                if (IsEnabled(CustomComboPreset.GNB_AoE_Corundum) && ActionReady(OriginalHook(HeartOfStone)) && HPP < Config.GNB_AoE_Corundum_Health &&
-                    (Config.GNB_AoE_Corundum_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Corundum_SubOption == 1))
-                    return OriginalHook(HeartOfStone);
-                if (IsEnabled(CustomComboPreset.GNB_AoE_Aurora) && ActionReady(Aurora) && PoolAllows(Aurora, Config.GNB_AoE_Aurora_Charges) &&
-                    !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && HPP < Config.GNB_AoE_Aurora_Health &&
-                    (Config.GNB_AoE_Aurora_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Aurora_SubOption == 1))
-                    return Aurora;
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_Camouflage) && ActionReady(Camouflage) && HPP < Config.GNB_AoE_Camouflage_Health &&
+                        (Config.GNB_AoE_Camouflage_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Camouflage_SubOption == 1))
+                        return Camouflage;
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_Corundum) && ActionReady(OriginalHook(HeartOfStone)) && HPP < Config.GNB_AoE_Corundum_Health &&
+                        (Config.GNB_AoE_Corundum_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Corundum_SubOption == 1))
+                        return OriginalHook(HeartOfStone);
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_Aurora) && ActionReady(Aurora) && PoolAllows(Aurora, Config.GNB_AoE_Aurora_Charges) &&
+                        !(HasStatusEffect(Buffs.Aurora) || HasStatusEffect(Buffs.Aurora, CurrentTarget, true)) && HPP < Config.GNB_AoE_Aurora_Health &&
+                        (Config.GNB_AoE_Aurora_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Aurora_SubOption == 1))
+                        return Aurora;
+                }
             }
 
             #endregion
