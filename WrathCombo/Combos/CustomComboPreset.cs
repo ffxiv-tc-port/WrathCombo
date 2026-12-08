@@ -6419,6 +6419,11 @@ public enum CustomComboPreset
         "條件：戰鬥中、小仙女在場且沒在放技能、隊伍沒人低於自動循環的治療門檻；連環計 10 秒內轉好時先等連環計。\n" +
         "小仙女會離場 30 秒。要同時開吸取能量的子選項。開著時治療模式不再放轉化。", SCH.JobID)]
     SCH_ST_ADV_DPS_Dissipation = 16073,
+
+    [ParentCombo(SCH_ST_ADV_DPS)]
+    [CustomComboInfo("46～53 級身邊有敵人時用破陣法",
+        "46～53 級破陣法與毀滅威力相同、但不用詠唱：目前目標在 5 米內、而且 5 米內有已開戰的敵人時改放破陣法。54 級起照舊打氣炎法。", SCH.JobID)]
+    SCH_ST_ADV_DPS_ArtOfWarLowLevel = 16075,
     
     #endregion
     

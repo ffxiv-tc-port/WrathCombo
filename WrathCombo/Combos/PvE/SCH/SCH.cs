@@ -143,6 +143,14 @@ internal partial class SCH : Healer
             if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Bio) && NeedsDoT() && InCombat())
                 return OriginalHook(Bio);
 
+            // 46～53 級破陣法與毀滅同威力但瞬發；54 級起氣炎法較強，交還單體。
+            // 目前目標要在 5 米內：自動循環對目標判射程，目標在外就送不出去、會一直卡在這招。
+            if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_ArtOfWarLowLevel) && InCombat() &&
+                LevelChecked(ArtOfWar) && !LevelChecked(Broil) && ActionReady(ArtOfWar) &&
+                InActionRange(ArtOfWar, OptionalTarget) &&
+                NumberOfEnemiesInRange(ArtOfWar, engagedOnly: true) >= 1)
+                return ArtOfWar;
+
             //Ruin 2 Movement
             if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Ruin2Movement) && ActionReady(Ruin2) && IsMoving() && InCombat())
                 return OriginalHook(Ruin2);
