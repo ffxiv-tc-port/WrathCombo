@@ -130,8 +130,8 @@ internal partial class DRK
             var hpThreshold = flags.HasFlag(Combo.ST)
                 ? Config.DRK_ST_DeliriumThreshold
                 : Config.DRK_AoE_DeliriumThreshold;
-            var hpOk = DrkPolicy.BurstTargetHpOk(flags.HasFlag(Combo.Simple), InBossEncounter(),
-                GetTargetHPPercent(Target(flags)), SimpleDeliriumTrashFloor(flags), inHPContent, hpThreshold);
+            var hpOk = BurstRules.GateOpen(BurstNow, GateKind.TargetHpCutoff, DrkPolicy.BurstTargetHpOk(flags.HasFlag(Combo.Simple),
+                InBossEncounter(), GetTargetHPPercent(Target(flags)), SimpleDeliriumTrashFloor(flags), inHPContent, hpThreshold));
             // 進階要連同上層「能力技」選項與首領限定一起成立，和能力技區塊實際放得出血亂的條件一致。
             var stCdsOn = IsEnabled(Preset.DRK_ST_CDs) &&
                           ((int)Config.DRK_ST_CDsBossRequirement != (int)Config.BossRequirement.On ||
@@ -214,9 +214,9 @@ internal partial class DRK
             var shadowHPThreshold = flags.HasFlag(Combo.ST)
                 ? Config.DRK_ST_LivingShadowThreshold
                 : Config.DRK_AoE_LivingShadowThreshold;
-            var shadowHPMatchesThreshold = DrkPolicy.BurstTargetHpOk(
+            var shadowHPMatchesThreshold = BurstRules.GateOpen(BurstNow, GateKind.TargetHpCutoff, DrkPolicy.BurstTargetHpOk(
                 flags.HasFlag(Combo.Simple), InBossEncounter(), GetTargetHPPercent(Target(flags)),
-                SimpleShadowTrashFloor(flags), shadowInHPContent, shadowHPThreshold);
+                SimpleShadowTrashFloor(flags), shadowInHPContent, shadowHPThreshold));
 
             #endregion
 
@@ -225,7 +225,8 @@ internal partial class DRK
                  IsAoEEnabled(flags, Preset.DRK_AoE_CD_Shadow)) &&
                 IsOffCooldown(LivingShadow) &&
                 LevelChecked(LivingShadow) &&
-                shadowHPMatchesThreshold)
+                shadowHPMatchesThreshold &&
+                !LivingShadowHeld)
                 return (action = LivingShadow) != 0;
 
             #endregion
@@ -235,7 +236,8 @@ internal partial class DRK
             #region Delirium (/Blood Weapon)
 
             if (DeliriumDue(flags) &&
-                IsOffCooldown(BloodWeapon))
+                IsOffCooldown(BloodWeapon) &&
+                !DeliriumHeld)
                 return (action = DrkPolicy.DeliriumOrBloodWeapon(LevelChecked(Delirium),
                     OriginalHook(Delirium), BloodWeapon)) != 0;
 
@@ -268,7 +270,8 @@ internal partial class DRK
                 IsOffCooldown(SaltedEarth) &&
                 !HasStatusEffect(Buffs.SaltedEarth) &&
                 saltStill &&
-                GetTargetHPPercent(Target(flags)) >= saltHPThreshold)
+                GetTargetHPPercent(Target(flags)) >= BurstJobKit.HpCutoffOrZero(BurstNow, saltHPThreshold) &&
+                !BurstHeld(DrkBurstPolicy.Slot.SaltedEarth))
                 return (action = SaltedEarth) != 0;
 
             #endregion
@@ -298,6 +301,7 @@ internal partial class DRK
                  IsEnabled(Preset.DRK_ST_CD_BringerBurst) &&
                  GetCooldownRemainingTime(LivingShadow) >= 90 &&
                  !HasStatusEffect(Buffs.Scorn));
+            var bringerHeld = BurstHeld(DrkBurstPolicy.Slot.Shadowbringer);
 
             #endregion
 
@@ -305,20 +309,23 @@ internal partial class DRK
                  IsSTEnabled(flags, Preset.DRK_ST_CD_Bringer) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_CD_Bringer)) &&
                 ActionReady(Shadowbringer) &&
-                bringerInBurst)
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld, bringerHeld, bringerInBurst) &&
+                !bringerHeld)
                 return (action = Shadowbringer) != 0;
 
             #endregion
 
             #region Carve and Spit (ST only)
 
+            var carveHeld = BurstHeld(DrkBurstPolicy.Slot.CarveAndSpit);
             if (flags.HasFlag(Combo.ST) &&
                 (flags.HasFlag(Combo.Simple) ||
                  IsEnabled(Preset.DRK_ST_CD_Spit)) &&
                 ActionReady(CarveAndSpit) &&
                 (int)LocalPlayer.CurrentMp <= 9400 &&
-                (!LevelChecked(LivingShadow) ||
-                 GetCooldownRemainingTime(LivingShadow) > 20))
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld, carveHeld,
+                    !LevelChecked(LivingShadow) || GetCooldownRemainingTime(LivingShadow) > 20) &&
+                !carveHeld)
                 return (action = CarveAndSpit) != 0;
 
             #endregion
@@ -338,7 +345,8 @@ internal partial class DRK
                  IsEnabled(Preset.DRK_AoE_CD_Drain)) &&
                 ActionReady(AbyssalDrain) &&
                 DrkPolicy.AbyssalDrainDue(NumberOfEnemiesInRange(AbyssalDrain, Target(flags)),
-                    PlayerHealthPercentageHp(), drainHPThreshold))
+                    PlayerHealthPercentageHp(), drainHPThreshold) &&
+                !DrkBurstPolicy.DrainHeld(carveHeld, PlayerHealthPercentageHp(), drainHPThreshold))
                 return (action = AbyssalDrain) != 0;
 
             #endregion
@@ -695,6 +703,8 @@ internal partial class DRK
 
             if (!bloodGCDReady) return false;
 
+            var bloodHeld = BurstHeld(DrkBurstPolicy.Slot.BloodSpender);
+
             #endregion
 
             #region Delirium Chain
@@ -731,7 +741,8 @@ internal partial class DRK
                  IsEnabled(Preset.DRK_ST_CD_Delirium)) &&
                 LevelChecked(Delirium) &&
                 Gauge.Blood >= 70 &&
-                Cooldown.DeliriumDue(flags))
+                Cooldown.DeliriumDue(flags) &&
+                !bloodHeld)
                 return (action = Bloodspiller) != 0;
 
             #endregion
@@ -744,7 +755,9 @@ internal partial class DRK
                  IsSTEnabled(flags, Preset.DRK_ST_Sp_Bloodspiller) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Sp_Quietus)) &&
                 Gauge.Blood >= 50 &&
-                (GetCooldownRemainingTime(Delirium) > 37 || IsBursting))
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, DeliriumHeld, bloodHeld,
+                    GetCooldownRemainingTime(Delirium) > 37 || IsBursting) &&
+                !bloodHeld)
                 if (flags.HasFlag(Combo.ST))
                     return (action = Bloodspiller) != 0;
                 else if (flags.HasFlag(Combo.AoE) && LevelChecked(Quietus))
@@ -830,6 +843,8 @@ internal partial class DRK
             // Bail if we don't have enough mana
             if (!hasEnoughMana) return false;
 
+            var manaHeld = BurstHeld(DrkBurstPolicy.Slot.ManaSpender);
+
             #endregion
 
             #region Darkside Maintenance
@@ -845,11 +860,11 @@ internal partial class DRK
 
             #endregion
 
-            // Bail if it is right before burst
-            if (GetCooldownRemainingTime(LivingShadow) <
-                Math.Min(6, secondsBeforeBurst) &&
-                LevelChecked(LivingShadow) &&
-                CombatEngageDuration().TotalSeconds > 20)
+            // Bail if it is right before burst（掠影示現被扣住時不等它，MP 溢出照常處理）
+            if (!DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld, false,
+                    !(GetCooldownRemainingTime(LivingShadow) < Math.Min(6, secondsBeforeBurst) &&
+                      LevelChecked(LivingShadow) &&
+                      CombatEngageDuration().TotalSeconds > 20), openInBurst: false))
                 return false;
 
             #region Mana Overcap
@@ -873,7 +888,8 @@ internal partial class DRK
             if ((flags.HasFlag(Combo.Simple) ||
                  IsSTEnabled(flags, Preset.DRK_ST_Sp_Edge) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Sp_Flood)) &&
-                IsBursting)
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld || DeliriumHeld, manaHeld, IsBursting) &&
+                !manaHeld)
                 if (flags.HasFlag(Combo.ST) && LevelChecked(EdgeOfDarkness))
                     return (action = OriginalHook(EdgeOfDarkness)) != 0;
                 else

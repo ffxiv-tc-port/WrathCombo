@@ -63,6 +63,7 @@ internal static class BurstControl
         [BLM.ClassID] = BLM.BurstJob,
         [PLD.JobID] = PLD.BurstJob,
         [PLD.ClassID] = PLD.BurstJob,
+        [DRK.JobID] = DRK.BurstJob,
     };
 
     private static ManualBurst _manual;

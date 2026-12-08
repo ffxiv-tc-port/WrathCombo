@@ -10,6 +10,7 @@ using WrathCombo.AutoRotation;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using Preset = WrathCombo.Combos.CustomComboPreset;
 using EZ = ECommons.Throttlers.EzThrottler;
@@ -45,6 +46,64 @@ internal partial class DRK
     ///     DRK's GCD, truncated to two decimal places.
     /// </summary>
     private static double GCD => GetCooldown(HardSlash).CooldownTotal;
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    // 四個主連段在 Invoke 開頭寫入；Cooldown／Spender 只從這四個連段呼叫，讀到的一定是同一次求值的結論。
+    // 執行緒各自一份（連段可能在框架執行緒以外求值）；從沒寫過＝Auto、沒有勾選。
+    [ThreadStatic] private static BurstContext _evalBurst;
+    [ThreadStatic] private static bool[]? _evalHold;
+
+    /// <summary> 暗黑騎士接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new DrkBurstJob();
+
+    private sealed class DrkBurstJob : IBurstJob
+    {
+        public string JobName => "暗黑騎士";
+
+        public BurstProfile Profile => DrkBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.DRK_Burst_Participate, row, Config.DRK_Burst_HoldFrom, Config.DRK_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"MP {LocalPlayer.CurrentMp}｜暗血 {Gauge.Blood}｜暗黑 {Gauge.DarksideTimeRemaining / 1000f:F1} 秒｜" +
+            $"{DrkPolicy.DeliriumOrBloodWeapon(LevelChecked(Delirium), Delirium, BloodWeapon).ActionName()}冷卻 {GetCooldownRemainingTime(BloodWeapon):F1} 秒｜" +
+            $"掠影示現 {(LevelChecked(LivingShadow) ? $"冷卻 {GetCooldownRemainingTime(LivingShadow):F1} 秒" : "未學")}｜" +
+            $"暗影使者 {(LevelChecked(Shadowbringer) ? $"{GetRemainingCharges(Shadowbringer)}/{GetMaxCharges(Shadowbringer)} 次" : "未學")}";
+    }
+
+    /// <summary> 主連段開頭呼叫：<paramref name="target" />＝OptionalTarget（null 用目前目標）；<paramref name="simple" />＝簡易模式用預設勾選。 </summary>
+    private static void BeginBurstEval(IGameObject? target, bool simple)
+    {
+        _evalBurst = BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+        _evalHold = simple ? _simpleHold ??= BurstJobKit.DefaultMask(DrkBurstPolicy.Profile) : Config.DRK_Burst_Hold;
+    }
+
+    private static BurstContext BurstNow => _evalBurst;
+
+    /// <summary> 這一槽此刻要扣（保留階段、有勾、規則說要扣）；不在保留時恆為 false、不讀遊戲狀態。 </summary>
+    private static bool BurstHeld(DrkBurstPolicy.Slot slot)
+    {
+        if (_evalBurst.Mode != BurstMode.Hold)
+            return false;
+        var facts = slot == DrkBurstPolicy.Slot.Shadowbringer
+            ? HoldFacts.ForCharges(GetRemainingCharges(Shadowbringer), GetMaxCharges(Shadowbringer))
+            : default;
+        return BurstJobKit.Held(_evalBurst, _evalHold, DrkBurstPolicy.Profile, (int)slot, facts);
+    }
+
+    private static bool LivingShadowHeld => BurstHeld(DrkBurstPolicy.Slot.LivingShadow);
+
+    private static bool DeliriumHeld =>
+        _evalBurst.Mode == BurstMode.Hold &&
+        DrkBurstPolicy.DeliriumHeld(BurstHeld(DrkBurstPolicy.Slot.Delirium), LevelChecked(Delirium));
+
+    #endregion
 
     #region Burst Phase
 

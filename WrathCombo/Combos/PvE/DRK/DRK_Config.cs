@@ -6,6 +6,7 @@ using System.Numerics;
 using Dalamud.Interface.Colors;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using WrathCombo.Window.Functions;
 using BossAvoidance = WrathCombo.Combos.PvE.All.Enums.BossAvoidance;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
@@ -33,6 +34,10 @@ internal partial class DRK
         {
             switch (preset)
             {
+                case CustomComboPreset.DRK_ST_Adv:
+                    DrawBurstOptions();
+                    break;
+
                 #region Simple
 
                 case CustomComboPreset.DRK_ST_Simple:
@@ -1295,6 +1300,43 @@ internal partial class DRK
             new("DRK_Mit_Oblation_Charges", 0);
 
         #endregion
+
+        #endregion
+
+        #region 爆發控制
+
+        public static UserInt
+            DRK_Burst_HoldFrom = new("DRK_Burst_HoldFrom", 40),
+            DRK_Burst_BurstAt = new("DRK_Burst_BurstAt", 15);
+
+        public static UserBool
+            DRK_Burst_Participate = new("DRK_Burst_Participate", true);
+
+        public static UserBoolArray
+            DRK_Burst_Hold = new("DRK_Burst_Hold", BurstJobKit.DefaultMask(DrkBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(DRK_Burst_Participate, DRK_Burst_HoldFrom, DRK_Burst_BurstAt, DRK_Burst_Hold,
+                DrkBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)DrkBurstPolicy.Slot.LivingShadow, LivingShadow.ActionName(),
+                        "整段扣住，爆發時立刻放；爆發時也不套「目標血量低於多少不放」。"),
+                    new((int)DrkBurstPolicy.Slot.Delirium, $"{Delirium.ActionName()}／{BloodWeapon.ActionName()}",
+                        "只在學會血亂後扣（68 級前的嗜血只回 MP，扣住只會少放）。爆發時不套目標血量門檻。\n" +
+                        "血亂的連段與層數照常打完。"),
+                    new((int)DrkBurstPolicy.Slot.SaltedEarth, SaltedEarth.ActionName(),
+                        "整段扣住；腐穢黑暗照常接在後面。爆發時不套範圍模式的目標血量門檻。"),
+                    new((int)DrkBurstPolicy.Slot.CarveAndSpit, $"{CarveAndSpit.ActionName()}／{AbyssalDrain.ActionName()}",
+                        "整段扣住；吸血深淵在自身血量低於門檻時是回血用，照放。爆發時不等掠影示現。"),
+                    new((int)DrkBurstPolicy.Slot.Shadowbringer, Shadowbringer.ActionName(),
+                        "次數存到滿；滿了照放一次。爆發時不等掠影示現。"),
+                    new((int)DrkBurstPolicy.Slot.BloodSpender, $"{Bloodspiller.ActionName()}／{Quietus.ActionName()}",
+                        "暗血存到爆發；快溢出（90 以上）照放。血亂給的免費層數不扣。爆發時不等血亂冷卻、照 50 消耗。"),
+                    new((int)DrkBurstPolicy.Slot.ManaSpender, $"{EdgeOfDarkness.ActionName()}／{FloodOfDarkness.ActionName()}",
+                        "MP 存到爆發：暗黑快斷照補、MP 9400 以上照放、至黑之夜還在時的暗技照用。爆發時把 MP 花到只剩至黑之夜那一份。"),
+                ],
+                "暗黑騎士：死者宮殿 51 層以上同步 60 級，會扣的是腐穢大地、精雕怒斬與 MP（掠影示現、血亂、暗影使者、暗血學不到）。\n" +
+                "減傷、打斷、行屍走肉、保留給至黑之夜的 MP 在爆發時照常。掠影示現、血亂扣著時，沒勾的項目不再等它們。簡易模式照各項預設勾選。");
 
         #endregion
     }

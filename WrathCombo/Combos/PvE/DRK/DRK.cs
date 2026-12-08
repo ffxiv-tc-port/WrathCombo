@@ -51,6 +51,7 @@ internal partial class DRK : Tank
             const Combo comboFlags = Combo.ST | Combo.Adv;
             var newAction = HardSlash;
             _ = IsBursting;
+            BeginBurstEval(OptionalTarget, simple: false);
 
             // Unmend Option for Pulling
             var skipBecauseOpener =
@@ -116,8 +117,8 @@ internal partial class DRK : Tank
             var cdBossRequirement =
                 (int)Config.DRK_ST_CDsBossRequirement ==
                 (int)Config.BossRequirement.On;
-            var cdBossRequirementMet = !cdBossRequirement ||
-                                       (cdBossRequirement && InBossEncounter());
+            var cdBossRequirementMet = BurstRules.GateOpen(BurstNow, GateKind.BossOnly,
+                !cdBossRequirement || (cdBossRequirement && InBossEncounter()));
             if (IsEnabled(Preset.DRK_ST_CDs) &&
                 cdBossRequirementMet &&
                 TryGetAction<Cooldown>(comboFlags, ref newAction))
@@ -146,6 +147,7 @@ internal partial class DRK : Tank
             const Combo comboFlags = Combo.ST | Combo.Simple;
             var newAction = HardSlash;
             _ = IsBursting;
+            BeginBurstEval(OptionalTarget, simple: true);
 
             // Unmend Option（開怪）
             if (!InCombat() &&
@@ -201,6 +203,7 @@ internal partial class DRK : Tank
 
             const Combo comboFlags = Combo.AoE | Combo.Adv;
             var newAction = Unleash;
+            BeginBurstEval(OptionalTarget, simple: false);
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
@@ -246,6 +249,7 @@ internal partial class DRK : Tank
 
             const Combo comboFlags = Combo.AoE | Combo.Simple;
             var newAction = Unleash;
+            BeginBurstEval(OptionalTarget, simple: true);
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
