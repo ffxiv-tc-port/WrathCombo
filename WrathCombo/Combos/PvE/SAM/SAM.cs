@@ -379,7 +379,8 @@ internal partial class SAM : Melee
 
                 //Ogi Namikiri Features
                 if (IsEnabled(CustomComboPreset.SAM_ST_CDs_OgiNamikiri) &&
-                    (!SAM_ST_CDs_OgiNamikiri_Movement || !IsMoving()) &&
+                    SamPolicy.AdvancedOgiMovementOk(SAM_ST_CDs_OgiNamikiri_Movement, SAM_ST_CDs_OgiNamikiri_MovementLastChance,
+                        IsMoving(), GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady), GCD) &&
                     ActionReady(OgiNamikiri) && InActionRange(OriginalHook(OgiNamikiri)) &&
                     HasStatusEffect(Buffs.OgiNamikiriReady) && M6SReady &&
                     BurstRules.GateOpen(burst, GateKind.AlignmentWait,

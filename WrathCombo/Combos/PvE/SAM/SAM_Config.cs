@@ -109,6 +109,9 @@ internal partial class SAM
                 case CustomComboPreset.SAM_ST_CDs_OgiNamikiri:
                     DrawAdditionalBoolChoice(SAM_ST_CDs_OgiNamikiri_Movement,
                         "Movement Option", "Adds Ogi Namikiri and Kaeshi: Namikiri when you're not moving.");
+
+                    DrawAdditionalBoolChoice(SAM_ST_CDs_OgiNamikiri_MovementLastChance, "快到期時移動中也排",
+                        $"上面的移動選項開著時才有作用：{OgiNamikiri.ActionName()}預備剩不到 2 個 GCD 時，移動中也照排，不讓預備過期（同簡易模式）。");
                     break;
 
                 case CustomComboPreset.SAM_ST_Shinten:
@@ -206,6 +209,7 @@ internal partial class SAM
             SAM_Yukaze_KenkiOvercap = new("SAM_Yukaze_KenkiOvercap"),
             SAM_ST_CDs_Guren = new("SAM_ST_CDs_Guren"),
             SAM_ST_CDs_OgiNamikiri_Movement = new("SAM_ST_CDs_OgiNamikiri_Movement"),
+            SAM_ST_CDs_OgiNamikiri_MovementLastChance = new("SAM_ST_CDs_OgiNamikiri_MovementLastChance", true),
             SAM_Oka_KenkiOvercap = new("SAM_Oka_KenkiOvercap"),
             SAM_Mangetsu_KenkiOvercap = new("SAM_Mangetsu_KenkiOvercap"),
             SAM_Burst_Participate = new("SAM_Burst_Participate", true);

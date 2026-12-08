@@ -84,6 +84,13 @@ internal static class SamPolicy
     internal static bool OgiMovementOk(bool moving, float readyRemain, float gcd) =>
         !moving || readyRemain < 2 * gcd;
 
+    /// <summary>
+    ///     進階單體的奧義斬浪移動判斷：移動選項關＝移動中照排；開＋「快到期仍排」＝同簡易（<see cref="OgiMovementOk" />）；
+    ///     開＋「快到期仍排」關＝移動中一律不排。
+    /// </summary>
+    internal static bool AdvancedOgiMovementOk(bool movementOption, bool lastChanceOption, bool moving, float readyRemain, float gcd) =>
+        !movementOption || (lastChanceOption ? OgiMovementOk(moving, readyRemain, gcd) : !moving);
+
     /// <summary> 葉隱：範圍分支上 3 閃都在（雪月花或 100 級的天道雪月花）時把閃換成劍氣。 </summary>
     internal static bool HagakureReady(uint iaijutsuHook, uint midare, uint tendoMidare) =>
         iaijutsuHook == midare || iaijutsuHook == tendoMidare;
