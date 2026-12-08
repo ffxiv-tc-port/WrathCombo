@@ -547,6 +547,13 @@ namespace WrathCombo.Window.Tabs
                 changed |= P.UIHelper.ShowIPCControlledCheckboxIfNeeded("Heal Friendly NPCs".Loc(), ref cfg.HealerSettings.IncludeNPCs);
                 ImGuiComponents.HelpMarker("Useful for healer quests where NPCs are expected to be healed but aren't added directly to your party.".Loc());
 
+                changed |= ImGui.Checkbox("單體治療後換回原本的敵人目標", ref cfg.HealerSettings.RestoreTargetAfterHeal);
+                ImGuiComponents.HelpMarker(
+                    "自動單體治療會先把選中的目標換成要補的隊友（遊戲送出技能時靠它找到同一位隊友）。\n" +
+                    "開著時，治療送出後（沒有排隊中或詠唱中的治療）換回補之前選中的那隻敵人；只換回同一隻、還活著、可選取的敵人。\n" +
+                    "補的期間你自己換了目標就不動。\n" +
+                    "關掉＝舊行為：目標停在隊友身上，輸出的目標選擇是「手動」時要自己選回敵人才會繼續輸出。");
+
             }
 
             ImGuiEx.TextUnderlined("Advanced".Loc());

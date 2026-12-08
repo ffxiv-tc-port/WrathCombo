@@ -677,6 +677,7 @@ namespace WrathCombo.AutoRotation
             var autoActions = Presets.GetJobAutorots;
             Data.DashSafety.AutoPresets = autoActions;
             DiagBeginTick();
+            RestoreTargetAfterHeal();
 
             // Pre-emptive HoT for healers
             if (cfg.HealerSettings.PreEmptiveHoT && Player.Job is Job.CNJ or Job.WHM or Job.AST)
@@ -793,6 +794,56 @@ namespace WrathCombo.AutoRotation
             ProcessAutoActions(autoActions, ref _, canHeal, false);
             DiagEndTick(canHeal ? NoActStage.Healing : NoActStage.Processed);
         }
+
+        #region 單體治療後換回原本的敵人目標
+
+        // 單體治療要把選中的目標換成隊友：遊戲送出時重算連擊與重定向，靠治療集合裡的「選中的目標」找到同一位隊友，
+        // 所以不能不換；改成補完再換回。只存 ID、每次重查，不跨幀保存物件。
+        private static ulong _healRestoreEnemyId;
+        private static ulong _healRestoreAllyId;
+        private static long _healRestoreUntil;
+        private const long HealRestoreWindowMs = 10_000;
+
+        private static void NoteHealRetarget(IGameObject? healTarget)
+        {
+            if (healTarget is null || !Service.Configuration.RotationConfig.HealerSettings.RestoreTargetAfterHeal)
+                return;
+
+            // 連續補好幾個人時，換回的是第一次補之前的那隻敵人。
+            if (Svc.Targets.Target is IBattleChara { IsDead: false } prev && prev.IsHostile())
+                _healRestoreEnemyId = prev.GameObjectId;
+            if (_healRestoreEnemyId == 0)
+                return;
+            _healRestoreAllyId = healTarget.GameObjectId;
+            _healRestoreUntil = Environment.TickCount64 + HealRestoreWindowMs;
+        }
+
+        private static void RestoreTargetAfterHeal()
+        {
+            if (_healRestoreEnemyId == 0)
+                return;
+
+            var now = Environment.TickCount64;
+            // 治療還在排隊或詠唱中就先不換：送出時要靠選中的目標找到同一位隊友。
+            if (now <= _healRestoreUntil &&
+                (now < LastHealAt || ActionManager.Instance()->ActionQueued || Player.Object.IsCasting()))
+                return;
+
+            var enemyId = _healRestoreEnemyId;
+            _healRestoreEnemyId = 0;
+            if (now > _healRestoreUntil)
+                return;
+
+            // 玩家自己換過目標（不是剛才補的那位隊友）就不動。
+            if (Svc.Targets.Target?.GameObjectId != _healRestoreAllyId)
+                return;
+
+            if (GameObjectExtensions.FindObjectById(enemyId) is IBattleChara { IsDead: false, IsTargetable: true } enemy &&
+                enemy.IsHostile())
+                Svc.Targets.Target = enemy;
+        }
+
+        #endregion
 
         // 有沒有開著自動模式的治療預設；aoe＝true 找範圍治療，false 找非範圍治療。
         private static bool HasAutoHeal(Dictionary<CustomComboPreset, bool> autoActions, bool aoe)
@@ -1592,7 +1643,11 @@ namespace WrathCombo.AutoRotation
 
                 // 選中的目標用賢者轉給隊友之前的那個：選成隊友＝手動模式下一輪就沒有敵人可打。
                 if ((canUse || cfg.DPSSettings.AlwaysSelectTarget) && !pullBlocked)
+                {
+                    if (mode is HealerRotationMode && canUse && (inRange || areaTargeted))
+                        NoteHealRetarget(selectedTarget);
                     Svc.Targets.Target = selectedTarget;
+                }
 
                 var castTime = ActionManager.GetAdjustedCastTime(ActionType.Action, outAct);
                 bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
