@@ -58,7 +58,8 @@ internal partial class NIN : Melee
                                      !HasStatusEffect(Buffs.ShadowWalker);
             bool setupKassatsuWindow = trickCd <= 10 && HasStatusEffect(Buffs.ShadowWalker);
             bool chargeCheck = IsNotEnabled(CustomComboPreset.NIN_ST_AdvancedMode_Ninjitsus_ChargeHold) || IsEnabled(CustomComboPreset.NIN_ST_AdvancedMode_Ninjitsus_ChargeHold) && (InMudra || GetRemainingCharges(Ten) == 2 || GetRemainingCharges(Ten) == 1 && GetCooldownChargeRemainingTime(Ten) < 3);
-            bool poolCharges = !(bool)Config.Advanced_ChargePool || GetRemainingCharges(Ten) == 1 && GetCooldownChargeRemainingTime(Ten) < 2 || TrickDebuff || InMudra || kassatsuFree;
+            bool poolCharges = NinPolicy.AdvancedRaitonPoolOk(Config.Advanced_ChargePool, (int)GetRemainingCharges(Ten), GetMaxCharges(Ten),
+                GetCooldownChargeRemainingTime(Ten), TrickDebuff, InMudra, inTrickBurstSaveWindow, kassatsuFree);
             bool raitonUptime = IsEnabled(CustomComboPreset.NIN_ST_AdvancedMode_Raiton_Uptime);
             bool suitonUptime = IsEnabled(CustomComboPreset.NIN_ST_AdvancedMode_Suiton_Uptime);
             int bhavaPool = Config.Ninki_BhavaPooling;
@@ -94,6 +95,11 @@ internal partial class NIN : Melee
                 if (MudraState.ContinueCurrentMudra(ref actionID))
                     return actionID;
             }
+
+            if (IsEnabled(CustomComboPreset.NIN_ST_AdvancedMode_TrickAttack) && Config.NIN_ST_Adv_HiddenTrick &&
+                NinPolicy.HiddenTrickAttack(HasStatusEffect(Buffs.Hidden), TrickAttack.LevelChecked(), IsOffCooldown(TrickAttack),
+                    InCombat(), InMeleeRange(), trickHeld))
+                return OriginalHook(TrickAttack);
 
             if (!Suiton.LevelChecked()) //For low level
             {
@@ -222,7 +228,7 @@ internal partial class NIN : Melee
                     !Bhavacakra.LevelChecked() && Hellfrog.LevelChecked())
                     return OriginalHook(Hellfrog);
 
-                if (!inTrickBurstSaveWindow)
+                if (!NinPolicy.TrickSaveWindowBlocks(inTrickBurstSaveWindow, Suiton.LevelChecked()))
                 {
                     if (IsEnabled(CustomComboPreset.NIN_ST_AdvancedMode_Mug) && IsOffCooldown(Mug) && Mug.LevelChecked() && !mugHeld)
                     {
@@ -244,7 +250,7 @@ internal partial class NIN : Melee
                         return OriginalHook(Assassinate);
 
                     if (IsEnabled(CustomComboPreset.NIN_ST_AdvancedMode_TCJ) && IsOffCooldown(TenChiJin) && TenChiJin.LevelChecked() &&
-                        !TenChiJinHeld(burst, hold))
+                        !HasStatusEffect(Buffs.Kassatsu) && !TenChiJinHeld(burst, hold))
                         return OriginalHook(TenChiJin);
                 }
 
@@ -382,6 +388,8 @@ internal partial class NIN : Melee
             var burst = BurstCtx(OptionalTarget);
             var hold = BurstHold(simple: false);
             bool trickHeld = TrickHeld(burst, hold);
+            bool saveForKunais = Config.NIN_AoE_Adv_KunaiSave && IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_KunaisBane) &&
+                                 KunaisBane.LevelChecked() && !trickHeld;
             int hellfrogPool = Config.Ninki_HellfrogPooling;
             int dotonTimer = Config.Advanced_DotonTimer;
             int dotonThreshold = Config.Advanced_DotonHP;
@@ -478,7 +486,8 @@ internal partial class NIN : Melee
                      IsNotEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Ninjitsus_Doton)))
                     return OriginalHook(Kassatsu);
 
-                if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Meisui) && HasStatusEffect(Buffs.ShadowWalker) && gauge.Ninki <= 50 && IsOffCooldown(Meisui) && Meisui.LevelChecked() && !MeisuiHeld(burst, hold))
+                if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Meisui) && HasStatusEffect(Buffs.ShadowWalker) && gauge.Ninki <= 50 && IsOffCooldown(Meisui) && Meisui.LevelChecked() && !MeisuiHeld(burst, hold) &&
+                    NinPolicy.MeisuiKeepsShadowWalkerFree(saveForKunais, GetCooldownRemainingTime(KunaisBane), GetStatusEffectRemainingTime(Buffs.ShadowWalker)))
                     return OriginalHook(Meisui);
 
                 if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_AssassinateDWAD) && IsOffCooldown(OriginalHook(Assassinate)) && Assassinate.LevelChecked() && !AssassinateHeld(burst, hold))
@@ -496,7 +505,7 @@ internal partial class NIN : Melee
 
                 if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_TCJ) &&
                     IsOffCooldown(TenChiJin) &&
-                    TenChiJin.LevelChecked() && !TenChiJinHeld(burst, hold))
+                    TenChiJin.LevelChecked() && !HasStatusEffect(Buffs.Kassatsu) && !TenChiJinHeld(burst, hold))
                 {
                     if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Ninjitsus_Doton) && tcjPath == 1 &&
                         (dotonBuff?.RemainingTime <= dotonTimer || dotonBuff is null) &&
@@ -523,6 +532,8 @@ internal partial class NIN : Melee
 
                 if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Ninjitsus_Katon) &&
                     chargeCheck &&
+                    !NinPolicy.HoldKatonForKunaisBane(saveForKunais, GetCooldownRemainingTime(KunaisBane),
+                        HasStatusEffect(Buffs.ShadowWalker), (int)GetRemainingCharges(Ten)) &&
                     (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Ninjitsus_Doton) && (dotonBuff != null || GetTargetHPPercent() < dotonThreshold) ||
                      IsNotEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Ninjitsus_Doton)) &&
                     MudraState.CastKaton(ref actionID))
@@ -531,6 +542,18 @@ internal partial class NIN : Melee
 
             if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_Bunshin_Phantom) && HasStatusEffect(Buffs.PhantomReady) && PhantomKamaitachi.LevelChecked())
                 return OriginalHook(PhantomKamaitachi);
+
+            if (Config.NIN_AoE_Adv_Raiju && HasStatusEffect(Buffs.RaijuReady))
+            {
+                bool inMelee = InMeleeRange();
+                switch (NinPolicy.AoERaiju(true, inMelee, !inMelee && DashAllowed(OriginalHook(ForkedRaiju))))
+                {
+                    case NinPolicy.RaijuChoice.Fleeting:
+                        return OriginalHook(FleetingRaiju);
+                    case NinPolicy.RaijuChoice.Forked:
+                        return OriginalHook(ForkedRaiju);
+                }
+            }
 
             if (ComboTimer > 1f)
             {

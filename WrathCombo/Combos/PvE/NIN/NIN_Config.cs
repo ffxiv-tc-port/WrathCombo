@@ -35,6 +35,9 @@ internal partial class NIN
             NIN_Burst_BurstAt = new("NIN_Burst_BurstAt", 15);
         public static UserBool
             Advanced_ChargePool = new("Advanced_ChargePool"),
+            NIN_ST_Adv_HiddenTrick = new("NIN_ST_Adv_HiddenTrick", true),
+            NIN_AoE_Adv_KunaiSave = new("NIN_AoE_Adv_KunaiSave", true),
+            NIN_AoE_Adv_Raiju = new("NIN_AoE_Adv_Raiju", true),
             NIN_Burst_Participate = new("NIN_Burst_Participate", true);
 
         public static UserBoolArray
@@ -108,6 +111,9 @@ internal partial class NIN
                 case CustomComboPreset.NIN_ST_AdvancedMode_TrickAttack:
                     UserConfig.DrawSliderInt(0, 21, Trick_CooldownRemaining,
                         "Set the amount of time remaining on Trick Attack cooldown before trying to set up with Suiton.");
+
+                    UserConfig.DrawAdditionalBoolChoice(NIN_ST_Adv_HiddenTrick, "隱遁開場",
+                        $"帶著{Hide.ActionName()}進戰鬥、在近戰距離內時，第一發就放{TrickAttack.ActionName()}（隱遁一放別的技能就沒了）。不受「延後攻其不備」選項限制。");
 
                     break;
 
@@ -192,7 +198,21 @@ internal partial class NIN
 
                 case CustomComboPreset.NIN_ST_AdvancedMode_Ninjitsus_Raiton:
                     UserConfig.DrawAdditionalBoolChoice(Advanced_ChargePool, "Pool Charges",
-                        "Waits until at least 2 seconds before your 2nd charge or if Trick Attack debuff is on your target before spending.");
+                        "Waits until at least 2 seconds before your 2nd charge or if Trick Attack debuff is on your target before spending.\n" +
+                        "已滿層時（攻其不備保存窗外）照放，不讓充能停住。");
+
+                    break;
+
+                case CustomComboPreset.NIN_AoE_AdvancedMode:
+                    UserConfig.DrawAdditionalBoolChoice(NIN_AoE_Adv_Raiju, "月影雷獸",
+                        $"身上有月影雷獸預備時先用掉（範圍連擊是近戰戰技，會清掉預備）：近戰內打{FleetingRaiju.ActionName()}，近戰外能衝時打{ForkedRaiju.ActionName()}。");
+
+                    break;
+
+                case CustomComboPreset.NIN_AoE_AdvancedMode_KunaisBane:
+                    UserConfig.DrawAdditionalBoolChoice(NIN_AoE_Adv_KunaiSave, "為百雷銃留",
+                        $"{KunaisBane.ActionName()} 20 秒內會好、身上還沒忍隱時，{Katon.ActionName()}不用掉最後一層（留給{Huton.ActionName()}）；\n" +
+                        $"{KunaisBane.ActionName()}在忍隱到期前會好時，{Meisui.ActionName()}先不放（命水會吃掉忍隱）。");
 
                     break;
 
