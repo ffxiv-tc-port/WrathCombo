@@ -36,9 +36,32 @@ internal static class BlmPolicy
     internal static bool FireOutOfMpToBlizzard(bool transposeLearned, bool fireSpamReady) =>
         !transposeLearned && !fireSpamReady;
 
-    /// <summary> 冰階段 MP 已滿、沒有大火焰也沒有星靈移位（1～3 級）時打火焰解除靈極冰，否則會一直打暴雪。 </summary>
-    internal static bool IceFullToFire(bool fire3Learned, bool transposeLearned) =>
-        !fire3Learned && !transposeLearned;
+    /// <summary>
+    ///     冰階段 MP 已滿、沒有大火焰也沒有會被自動放的星靈移位時打火焰解除靈極冰，否則會一直打暴雪。
+    ///     <paramref name="transposeUsable" />＝已學會且（進階）星靈移位選項開著；1～3 級或 4～34 級關掉選項都算沒有。
+    /// </summary>
+    internal static bool IceFullToFire(bool fire3Learned, bool transposeUsable) =>
+        !fire3Learned && !transposeUsable;
+
+    internal enum AoEFireExit
+    {
+        None,
+        Blizzard2,
+        Transpose,
+    }
+
+    /// <summary>
+    ///     範圍簡易在靈極心（58）前的火階段：中火焰與火光都放不出來時離開星極火。
+    ///     中暴雪優先（星極火中直接換成最大階數的靈極冰），放不了才星靈移位；58 級起不介入。
+    /// </summary>
+    internal static AoEFireExit AoESimpleFireExit(bool heartTraitLearned, bool fire2Ready, bool flareReady,
+        bool blizzard2Ready, bool transposeReady)
+    {
+        if (heartTraitLearned || fire2Ready || flareReady)
+            return AoEFireExit.None;
+
+        return blizzard2Ready ? AoEFireExit.Blizzard2 : transposeReady ? AoEFireExit.Transpose : AoEFireExit.None;
+    }
 
     /// <summary> 靈極心滿 3 層。58 級前沒有靈極心，恆為假（不再當成「已滿」）。 </summary>
     internal static bool UmbralHeartsFull(int hearts) => hearts == 3;

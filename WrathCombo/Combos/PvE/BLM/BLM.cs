@@ -388,7 +388,8 @@ internal partial class BLM : Caster
                         !LevelChecked(Blizzard3))
                         return Transpose;
 
-                    if (BlmPolicy.IceFullToFire(LevelChecked(Fire3), LevelChecked(Transpose)))
+                    if (BlmPolicy.IceFullToFire(LevelChecked(Fire3),
+                            IsEnabled(CustomComboPreset.BLM_ST_Transpose) && LevelChecked(Transpose)))
                         return Fire;
                 }
 
@@ -474,7 +475,7 @@ internal partial class BLM : Caster
                 if (FlarestarReady)
                     return FlareStar;
 
-                if (LevelChecked(Fire2) && !TraitLevelChecked(Traits.UmbralHeart))
+                if (ActionReady(Fire2) && !TraitLevelChecked(Traits.UmbralHeart))
                     return OriginalHook(Fire2);
 
                 if (!HasStatusEffect(Buffs.Triplecast) && ActionReady(Triplecast) &&
@@ -489,6 +490,15 @@ internal partial class BLM : Caster
                     !LevelChecked(Fire3) &&
                     CurMp < MP.FireAoE)
                     return Transpose;
+
+                switch (BlmPolicy.AoESimpleFireExit(TraitLevelChecked(Traits.UmbralHeart), ActionReady(Fire2),
+                            ActionReady(Flare), ActionReady(Blizzard2), ActionReady(Transpose)))
+                {
+                    case BlmPolicy.AoEFireExit.Blizzard2:
+                        return OriginalHook(Blizzard2);
+                    case BlmPolicy.AoEFireExit.Transpose:
+                        return Transpose;
+                }
             }
 
             if (IcePhase)
