@@ -1,7 +1,9 @@
 using Dalamud.Bindings.ImGui;
 using ECommons.LanguageHelpers;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Window.Functions.UserConfig;
 namespace WrathCombo.Combos.PvE;
 
@@ -9,6 +11,28 @@ internal partial class RPR
 {
     internal static class Config
     {
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(RPR_Burst_Participate, RPR_Burst_HoldFrom, RPR_Burst_BurstAt, RPR_Burst_Hold,
+                RprBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)RprBurstPolicy.Slot.ArcaneCircle, ArcaneCircle.ActionName(),
+                        "整段扣住；扣住期間夜遊魂衣、死亡之影、祭牲不再等它。爆發時不管「只在首領戰」設定、不等死亡之影。"),
+                    new((int)RprBurstPolicy.Slot.Gluttony, Gluttony.ActionName(),
+                        "整段扣住；扣住期間不為它留靈魂、不為它交真北（靈魂由下面兩項管）。"),
+                    new((int)RprBurstPolicy.Slot.Enshroud, Enshroud.ActionName(),
+                        "魂衣存起來；魂衣 ≥ 90 或夜遊魂衣預備剩 10 秒內照放。爆發時魂衣夠就開，不等神秘環的對齊。夜遊魂衣裡的連段永不扣。"),
+                    new((int)RprBurstPolicy.Slot.BloodStalk, BloodStalk.ActionName(),
+                        "靈魂存起來；靈魂 ≥ 90，或靈魂 > 50 擋住了快溢出的靈魂切片時照放。範圍循環 55 級前改放這一發也照這一項。"),
+                    new((int)RprBurstPolicy.Slot.GrimSwathe, GrimSwathe.ActionName(), "範圍循環，規則同上。"),
+                    new((int)RprBurstPolicy.Slot.SoulSlice, SoulSlice.ActionName(),
+                        "只扣最後一次：78 級起滿 2 次照放一次；78 級前只有 1 次時不扣（扣了靈魂會停止累積）。"),
+                    new((int)RprBurstPolicy.Slot.SoulScythe, SoulScythe.ActionName(), "範圍循環，規則同上（與靈魂切片共用次數）。"),
+                    new((int)RprBurstPolicy.Slot.HarvestMoon, HarvestMoon.ActionName(),
+                        "離開近戰時平常改打勾刃，收穫月留到爆發（播魂種不會過期）。"),
+                ],
+                "奪魂者：連擊、死亡之影、絞決／縊殺／斷首、夜遊魂衣內的連段照常；大豐收跟著神秘環走、不扣。\n" +
+                "死者宮殿 51 層以上是 60 級：能扣的只有隱匿揮割（靈魂），其餘技能還沒學會。簡易模式照各項預設勾選。");
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -44,6 +68,8 @@ internal partial class RPR
 
                     DrawHorizontalRadioButton(RPR_Positional, "Flank First",
                         $"First positional: {Gibbet.ActionName()}.", 1);
+
+                    DrawBurstOptions();
                     break;
 
                 case CustomComboPreset.RPR_ST_SoD:
@@ -125,14 +151,18 @@ internal partial class RPR
             RPR_WoDThreshold = new("RPR_WoDThreshold", 20),
             RPR_AoESecondWindThreshold = new("RPR_AoESecondWindThreshold", 40),
             RPR_AoEBloodbathThreshold = new("RPR_AoEBloodbathThreshold", 30),
-            RPR_VariantCure = new("RPRVariantCure", 50);
+            RPR_VariantCure = new("RPRVariantCure", 50),
+            RPR_Burst_HoldFrom = new("RPR_Burst_HoldFrom", 40),
+            RPR_Burst_BurstAt = new("RPR_Burst_BurstAt", 15);
 
         public static UserBool
             RPR_ST_TrueNorthDynamic_HoldCharge = new("RPR_ST_TrueNorthDynamic_HoldCharge"),
-            RPR_ST_RangedFillerHarvestMoon = new("RPR_ST_RangedFillerHarvestMoon");
+            RPR_ST_RangedFillerHarvestMoon = new("RPR_ST_RangedFillerHarvestMoon"),
+            RPR_Burst_Participate = new("RPR_Burst_Participate", true);
 
         public static UserBoolArray
-            RPR_SoulsowOptions = new("RPR_SoulsowOptions");
+            RPR_SoulsowOptions = new("RPR_SoulsowOptions"),
+            RPR_Burst_Hold = new("RPR_Burst_Hold", BurstJobKit.DefaultMask(RprBurstPolicy.Profile));
 
         #endregion
     }
