@@ -171,7 +171,8 @@ internal partial class MNK : Melee
                         return Brotherhood;
 
                     if (IsEnabled(CustomComboPreset.MNK_STUseROF) &&
-                        UseRoF() &&
+                        UseRoF(!IsEnabled(CustomComboPreset.MNK_STUseBrotherhood) ||
+                               MNK_ST_Brotherhood_SubOption == 1 && !InBossEncounter()) &&
                         (MNK_ST_RiddleOfFire_SubOption == 0 || InBossEncounter()))
                         return RiddleOfFire;
 
@@ -255,14 +256,17 @@ internal partial class MNK : Melee
             if (actionID is not (ArmOfTheDestroyer or ShadowOfTheDestroyer))
                 return actionID;
 
-            if (LevelChecked(InspiritedMeditation) &&
+            // 空鳴鬥氣 40 級才學；之前用鐵山鬥氣，鬥氣才不會卡在 5 階。
+            uint meditation = LevelChecked(InspiritedMeditation) ? InspiritedMeditation : SteeledMeditation;
+
+            if (LevelChecked(meditation) &&
                 (!InCombat() || !InMeleeRange()) &&
                 Chakra < 5 &&
                 IsOriginal(MasterfulBlitz) &&
                 !HasStatusEffect(Buffs.RiddleOfFire) &&
                 !HasStatusEffect(Buffs.WindsRumination) &&
                 !HasStatusEffect(Buffs.FiresRumination))
-                return OriginalHook(InspiritedMeditation);
+                return OriginalHook(meditation);
 
             if (LevelChecked(FormShift) && !InCombat() &&
                 !HasStatusEffect(Buffs.FormlessFist) &&
@@ -308,11 +312,11 @@ internal partial class MNK : Melee
                     return Role.Bloodbath;
 
                 if (Chakra >= 5 &&
-                    LevelChecked(InspiritedMeditation) &&
+                    LevelChecked(meditation) &&
                     HasBattleTarget() && InCombat() &&
                     !JustUsed(Brotherhood) && !JustUsed(RiddleOfFire) &&
-                    InActionRange(OriginalHook(InspiritedMeditation)))
-                    return OriginalHook(InspiritedMeditation);
+                    InActionRange(OriginalHook(meditation)))
+                    return OriginalHook(meditation);
             }
 
             // Masterful Blitz
@@ -337,6 +341,10 @@ internal partial class MNK : Melee
             // Perfect Balance
             if (DoPerfectBalanceComboAoE(ref actionID))
                 return actionID;
+
+            // 破壞神衝 26 級才學：之前打單體身形連擊。
+            if (!LevelChecked(ArmOfTheDestroyer))
+                return DetermineCoreAbility(OriginalHook(Bootshine), false);
 
             // Monk Rotation
             if (HasStatusEffect(Buffs.OpoOpoForm))
@@ -411,7 +419,8 @@ internal partial class MNK : Melee
                         return Brotherhood;
 
                     if (IsEnabled(CustomComboPreset.MNK_AoEUseROF) &&
-                        UseRoF() &&
+                        UseRoF(!IsEnabled(CustomComboPreset.MNK_AoEUseBrotherhood) ||
+                               GetTargetHPPercent() < MNK_AoE_Brotherhood_HP) &&
                         GetTargetHPPercent() >= MNK_AoE_RiddleOfFire_HP)
                         return RiddleOfFire;
 

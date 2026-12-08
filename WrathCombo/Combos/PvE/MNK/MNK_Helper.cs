@@ -30,7 +30,9 @@ internal partial class MNK
         if (HasStatusEffect(Buffs.RaptorForm))
             return Raptor is 0 && LevelChecked(TwinSnakes)
                 ? TwinSnakes
-                : OriginalHook(TrueStrike);
+                : LevelChecked(TrueStrike)
+                    ? OriginalHook(TrueStrike)
+                    : OriginalHook(Bootshine); // 正拳 4 級才學：連擊照樣可用，盜龍形不會白白過期
 
         if (HasStatusEffect(Buffs.CoeurlForm))
         {
@@ -79,12 +81,14 @@ internal partial class MNK
     #region Buffs
 
     //RoF
-    internal static bool UseRoF() =>
+    // brotherhoodBlocked：義結金蘭被選項或內容擋住、這場不會放＝當成沒學，紅蓮不等它。
+    internal static bool UseRoF(bool brotherhoodBlocked = false) =>
         ActionReady(RiddleOfFire) &&
         !HasStatusEffect(Buffs.FiresRumination) &&
         (JustUsed(Brotherhood, GCD) ||
          (GetCooldownRemainingTime(Brotherhood) is > 50 and < 65) ||
          !LevelChecked(Brotherhood) ||
+         brotherhoodBlocked ||
          HasStatusEffect(Buffs.Brotherhood));
 
     //Brotherhood
@@ -103,7 +107,9 @@ internal partial class MNK
 
     internal static bool UsePerfectBalanceST()
     {
-        if (ActionReady(PerfectBalance) && !HasStatusEffect(Buffs.PerfectBalance) && !HasStatusEffect(Buffs.FormlessFist))
+        // 60 級前沒有必殺技：震腳只換來三發不帶身形效果的魔猿系，脈輪還會擋下一次震腳。
+        if (ActionReady(PerfectBalance) && LevelChecked(MasterfulBlitz) &&
+            !HasStatusEffect(Buffs.PerfectBalance) && !HasStatusEffect(Buffs.FormlessFist))
         {
             // Odd window
             if ((JustUsed(OriginalHook(Bootshine)) || JustUsed(DragonKick)) &&
@@ -129,7 +135,9 @@ internal partial class MNK
 
     internal static bool UsePerfectBalanceAoE()
     {
-        if (ActionReady(PerfectBalance) && !HasStatusEffect(Buffs.PerfectBalance) && !HasStatusEffect(Buffs.FormlessFist))
+        // 60 級前沒有必殺技：震腳只換來三發不帶身形效果的魔猿系，脈輪還會擋下一次震腳。
+        if (ActionReady(PerfectBalance) && LevelChecked(MasterfulBlitz) &&
+            !HasStatusEffect(Buffs.PerfectBalance) && !HasStatusEffect(Buffs.FormlessFist))
         {
             //Initial/Failsafe
             if (GetRemainingCharges(PerfectBalance) == GetMaxCharges(PerfectBalance))
@@ -405,7 +413,7 @@ internal partial class MNK
 
     internal static Nadi Nadi => Gauge.Nadi;
 
-    internal static bool BothNadisOpen => Nadi.ToString() == "Lunar, Solar";
+    internal static bool BothNadisOpen => Nadi == (Nadi.Lunar | Nadi.Solar);
 
     internal static bool SolarNadi => Nadi is Nadi.Solar;
 
