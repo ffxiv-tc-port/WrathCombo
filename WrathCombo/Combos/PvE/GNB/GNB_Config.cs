@@ -112,9 +112,9 @@ internal partial class GNB
 
                 case CustomComboPreset.GNB_ST_NoMercy:
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_NoMercy_SubOption,
-                        "All content", "Uses ?? regardless of content".Loc(CustomComboFunctions.GetActionName(NoMercy)), 0);
+                        "一律看血量", $"不論是不是首領戰，目標血量低於下方設定值就不開{CustomComboFunctions.GetActionName(NoMercy)}。", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_NoMercy_SubOption,
-                        "Boss encounters Only", "Only uses ?? when in Boss encounters".Loc(CustomComboFunctions.GetActionName(NoMercy)), 1);
+                        "首領戰不看血量", $"首領戰照冷卻開{CustomComboFunctions.GetActionName(NoMercy)}；首領戰以外才看下方的血量設定。", 1);
                     
                     UserConfig.DrawSliderInt(0, 75, GNB_ST_NoMercyStop,
                         " 若目標HP%低於設定值則停止使用。\n  設為0以禁用此功能");
