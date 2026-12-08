@@ -100,7 +100,20 @@ namespace WrathCombo.AutoRotation
             }
         }
 
-        private static bool _ninjaLockedAoE;
+        private static AoeLockPolicy.MudraOwner _ninjaMudraOwner;
+        private static long _ninjaMudraSignAt;
+
+        private static void SetNinjaMudraOwner(AoeLockPolicy.MudraOwner owner)
+        {
+            _ninjaMudraOwner = owner;
+            if (owner != AoeLockPolicy.MudraOwner.None)
+                _ninjaMudraSignAt = Environment.TickCount64;
+        }
+
+        private static bool NinjaMudraHeldByAoE => _ninjaMudraOwner == AoeLockPolicy.MudraOwner.AoE;
+
+        // 送出紀錄（SendAction）在印送出當下就成立；身上的結印狀態補送出紀錄沒更新到的情況。
+        private static bool NinjaInMudra => NIN.InMudra || HasStatusEffect(NIN.Buffs.Mudra);
 
         // 0＝連段沒給技能；等級與習得任務都要過（同步時看同步後的等級）。
         internal static bool ActionLearnedNow(uint actionId) =>
@@ -788,7 +801,7 @@ namespace WrathCombo.AutoRotation
             {
                 LockedAoE = false;
                 LockedST = false;
-                _ninjaLockedAoE = false;
+                _ninjaMudraOwner = AoeLockPolicy.MudraOwner.None;
             }
 
             ProcessAutoActions(autoActions, ref _, canHeal, false);
@@ -860,6 +873,10 @@ namespace WrathCombo.AutoRotation
 
         private static bool ProcessAutoActions(Dictionary<CustomComboPreset, bool> autoActions, ref uint _, bool canHeal, bool stOnly)
         {
+            if (_ninjaMudraOwner != AoeLockPolicy.MudraOwner.None)
+                _ninjaMudraOwner = AoeLockPolicy.HeldMudraOwner(_ninjaMudraOwner, NinjaInMudra,
+                    Environment.TickCount64 - _ninjaMudraSignAt);
+
             // 兩輪走訪＝原本的穩定排序（先 AoE、再單體，各自照字典順序），不配置；本體不改 autoActions。
             for (var aoePass = 1; aoePass >= 0; aoePass--)
             foreach (var pair in autoActions)
@@ -893,6 +910,17 @@ namespace WrathCombo.AutoRotation
                 {
                     if (!action.IsHeal)
                         _diagDpsPvpBlocked++;
+                    continue;
+                }
+
+                // 不動範圍鎖：同職業另一個範圍預設可能已經合法上鎖。
+                if (AoeLockPolicy.SkipForUnlearnedTrigger(action.IsAoE, action.IsHeal, ActionLearnedNow(gameAct)))
+                    continue;
+
+                // 單體開始結的印由單體結完；這一職業的範圍預設全都讓位，所以鎖可以直接放。
+                if (action.IsAoE && !action.IsHeal && AoeLockPolicy.YieldsToMudraOwner(_ninjaMudraOwner, true))
+                {
+                    LockedAoE = false;
                     continue;
                 }
 
@@ -1471,7 +1499,7 @@ namespace WrathCombo.AutoRotation
                         return DiagCombatGate(true, target);
 
                     var numEnemies = DeepDungeonAoeSpare.ThresholdCount(OriginalHook(gameAct), target);
-                    if (!_ninjaLockedAoE)
+                    if (!NinjaMudraHeldByAoE)
                     {
                         // 生效值可能來自 IPC 租約／目前職業的覆寫／全域設定
                         // (解析在 DPSSettingsIPCWrapper.ResolveAoETargets)。
@@ -1515,7 +1543,12 @@ namespace WrathCombo.AutoRotation
                     var castTime = ActionManager.GetAdjustedCastTime(ActionType.Action, outAct);
                     bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                     if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
+                    {
+                        // 範圍預設多半沒有移動段：不放鎖＝單體裡的瞬發被擋到 3 秒沒出招為止。
+                        if (AoeLockPolicy.ReleaseForMovingCast(true, NinjaMudraHeldByAoE))
+                            LockedAoE = false;
                         return DiagMovingCaster(mode is DPSRotationMode, outAct, preset);
+                    }
 
                     // 深層迷宮會開打不安全的敵人 ⇒ 這一招不放、解除 AoE 鎖，讓單體預設（會改挑已在戰鬥中的目標）接手。
                     if (mode is DPSRotationMode && !DeepDungeonPullSafety.AllowsAction(outAct, actTarget, mustTarget))
@@ -1525,7 +1558,7 @@ namespace WrathCombo.AutoRotation
                     }
 
                     // 深層迷宮裡會順手打到目標以外還沒開打的敵人 ⇒ 同上。忍術印到一半不擋：擋了會斷在半途。
-                    if (mode is DPSRotationMode && !_ninjaLockedAoE && !DeepDungeonAoeSpare.AllowsAction(outAct, actTarget))
+                    if (mode is DPSRotationMode && !NinjaMudraHeldByAoE && !DeepDungeonAoeSpare.AllowsAction(outAct, actTarget))
                     {
                         LockedAoE = false;
                         return false;
@@ -1557,10 +1590,7 @@ namespace WrathCombo.AutoRotation
                         Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct,
                         (mustTarget && actTarget != null) || switched ? actTarget.GameObjectId : Player.Object.GameObjectId);
 
-                    if (outAct is NIN.Ten or NIN.Chi or NIN.Jin or NIN.TenCombo or NIN.ChiCombo or NIN.JinCombo && ActionAccepted(ret))
-                        _ninjaLockedAoE = true;
-                    else
-                        _ninjaLockedAoE = false;
+                    SetNinjaMudraOwner(AoeLockPolicy.OwnerAfterSend(true, NIN.MudraSigns.Contains(outAct), ActionAccepted(ret)));
 
                     if (ActionAccepted(ret))
                     {
@@ -1578,7 +1608,7 @@ namespace WrathCombo.AutoRotation
             public static bool ExecuteST(Enum mode, CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
             {
                 var diag = mode is DPSRotationMode;
-                if (_ninjaLockedAoE) return DiagSt(diag, NoActStOutcome.Transient);
+                if (AoeLockPolicy.YieldsToMudraOwner(_ninjaMudraOwner, false)) return DiagSt(diag, NoActStOutcome.Transient);
                 var target = GetSingleTarget(mode);
                 var pullBlocked = false;
                 if (mode is DPSRotationMode dpsMode && !DeepDungeonPullSafety.AllowsTarget(target))
@@ -1658,6 +1688,8 @@ namespace WrathCombo.AutoRotation
                 {
                     var ret = ActionManager.Instance()->UseAction(ActionType.Action, Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct, canUseTarget || areaTargeted ? actTarget.GameObjectId : Player.Object.GameObjectId);
                     var accepted = ActionAccepted(ret);
+                    if (mode is DPSRotationMode)
+                        SetNinjaMudraOwner(AoeLockPolicy.OwnerAfterSend(false, NIN.MudraSigns.Contains(outAct), accepted));
                     if (mode is HealerRotationMode && accepted)
                         LastHealAt = Environment.TickCount64 + castTime;
 
