@@ -25,6 +25,15 @@ internal partial class DNC : PhysicalRanged
         {
             if (actionID is not Cascade) return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool techHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.TechnicalStep);
+            bool devilmentHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Devilment);
+            bool flourishHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Flourish);
+            bool featherHeld = FeatherHeld(burst, hold);
+            bool saberHeld = SaberHeld(burst, hold);
+            bool lastDanceHeld = LastDanceHeld(burst, hold);
+
             #region Variables
 
             var flow = HasStatusEffect(Buffs.SilkenFlow) ||
@@ -55,7 +64,7 @@ internal partial class DNC : PhysicalRanged
                 longAlignmentThreshold && // Up or about to be (some anti-drift)
                 !HasStatusEffect(Buffs.StandardStep) && // After Standard
                 IsOnCooldown(StandardStep) &&
-                GetTargetHPPercent() > targetHpThresholdTechnical && // HP% check
+                GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, targetHpThresholdTechnical) && // HP% check
                 LevelChecked(TechnicalStep);
 
             var needToStandardOrFinish =
@@ -179,9 +188,11 @@ internal partial class DNC : PhysicalRanged
                 CanWeave() &&
                 LevelChecked(Devilment) &&
                 GetCooldownRemainingTime(Devilment) < GCD/2 &&
-                (HasStatusEffect(Buffs.TechnicalFinish) ||
-                 WasLastAction(TechnicalFinish4) ||
-                 !LevelChecked(TechnicalStep)))
+                DevilmentAligned(burst,
+                    HasStatusEffect(Buffs.TechnicalFinish) ||
+                    WasLastAction(TechnicalFinish4) ||
+                    !LevelChecked(TechnicalStep), techHeld) &&
+                !devilmentHeld)
                 return Devilment;
 
             // ST Flourish
@@ -189,10 +200,12 @@ internal partial class DNC : PhysicalRanged
                 CanWeave() &&
                 ActionReady(Flourish) &&
                 !WasLastWeaponskill(TechnicalFinish4) &&
-                IsOnCooldown(Devilment) &&
-                (GetCooldownRemainingTime(Devilment) > 50 ||
-                 (HasStatusEffect(Buffs.Devilment) &&
-                  GetStatusEffectRemainingTime(Buffs.Devilment) < 19)) &&
+                DncBurstPolicy.FlourishAligned(burst,
+                    IsOnCooldown(Devilment) &&
+                    (GetCooldownRemainingTime(Devilment) > 50 ||
+                     (HasStatusEffect(Buffs.Devilment) &&
+                      GetStatusEffectRemainingTime(Buffs.Devilment) < 19)), devilmentHeld) &&
+                !flourishHeld &&
                 !HasStatusEffect(Buffs.ThreeFoldFanDance) &&
                 !HasStatusEffect(Buffs.FourFoldFanDance) &&
                 !HasStatusEffect(Buffs.FlourishingSymmetry) &&
@@ -262,14 +275,14 @@ internal partial class DNC : PhysicalRanged
                 {
                     // FD1 HP% Dump
                     if (GetTargetHPPercent() <= targetHpThresholdFeather &&
-                        Gauge.Feathers > 0)
+                        Gauge.Feathers > 0 && !featherHeld)
                         return FanDance1;
 
                     if (LevelChecked(TechnicalStep))
                     {
                         // Burst FD1
-                        if (HasStatusEffect(Buffs.TechnicalFinish) &&
-                            Gauge.Feathers > 0)
+                        if (DncBurstPolicy.FeatherBurstWindow(burst, HasStatusEffect(Buffs.TechnicalFinish)) &&
+                            Gauge.Feathers > 0 && !featherHeld)
                             return FanDance1;
 
                         // FD1 Pooling
@@ -282,7 +295,7 @@ internal partial class DNC : PhysicalRanged
                     }
 
                     // FD1 Non-pooling & under burst level
-                    if (!LevelChecked(TechnicalStep) && Gauge.Feathers > 0)
+                    if (!LevelChecked(TechnicalStep) && Gauge.Feathers > 0 && !featherHeld)
                         return FanDance1;
                 }
 
@@ -312,12 +325,12 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // ST Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish))
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
                 return TechnicalStep;
 
             // ST Last Dance
             if (IsEnabled(Preset.DNC_ST_Adv_LD) && // Enabled
-                HasStatusEffect(Buffs.LastDanceReady) && // Ready
+                HasStatusEffect(Buffs.LastDanceReady) && !lastDanceHeld && // Ready
                 (HasStatusEffect(Buffs.TechnicalFinish) || // Has Tech
                  !(IsOnCooldown(TechnicalStep) && // Or can't hold it for tech
                    GetCooldownRemainingTime(TechnicalStep) < 20 &&
@@ -343,7 +356,7 @@ internal partial class DNC : PhysicalRanged
             // ST Dance of the Dawn
             if (IsEnabled(Preset.DNC_ST_Adv_DawnDance) &&
                 HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
-                ActionReady(DanceOfTheDawn) &&
+                ActionReady(DanceOfTheDawn) && !saberHeld &&
                 (GetCooldownRemainingTime(TechnicalStep) > 5 ||
                  IsOffCooldown(TechnicalStep)) && // Tech is up
                 (Gauge.Esprit >=
@@ -357,7 +370,7 @@ internal partial class DNC : PhysicalRanged
 
             // ST Saber Dance (Emergency Use)
             if (IsEnabled(Preset.DNC_ST_Adv_SaberDance) &&
-                ActionReady(SaberDance) &&
+                ActionReady(SaberDance) && !saberHeld &&
                 (Gauge.Esprit >= Config.DNC_ST_Adv_SaberThreshold || // above esprit threshold use
                  (HasStatusEffect(Buffs.TechnicalFinish) && // will overcap with Tillana if not used
                   !tillanaDriftProtectionActive && Gauge.Esprit >= 50)))
@@ -376,8 +389,8 @@ internal partial class DNC : PhysicalRanged
                 return Tillana;
 
             // ST Saber Dance
-            if (DncPolicy.AdvancedSaberDance(IsEnabled(Preset.DNC_ST_Adv_SaberDance), ActionReady(SaberDance),
-                    Gauge.Esprit, Config.DNC_ST_Adv_SaberThreshold, HasStatusEffect(Buffs.TechnicalFinish),
+            if (DncPolicy.AdvancedSaberDance(IsEnabled(Preset.DNC_ST_Adv_SaberDance), ActionReady(SaberDance) && !saberHeld,
+                    Gauge.Esprit, DncBurstPolicy.SaberThreshold(burst, Config.DNC_ST_Adv_SaberThreshold), HasStatusEffect(Buffs.TechnicalFinish),
                     GetCooldownRemainingTime(TechnicalStep), IsOffCooldown(TechnicalStep)))
                 return SaberDance;
 
@@ -410,6 +423,15 @@ internal partial class DNC : PhysicalRanged
         {
             if (actionID is not Cascade) return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool techHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.TechnicalStep);
+            bool devilmentHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Devilment);
+            bool flourishHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Flourish);
+            bool featherHeld = FeatherHeld(burst, hold);
+            bool saberHeld = SaberHeld(burst, hold);
+            bool lastDanceHeld = LastDanceHeld(burst, hold);
+
             #region Variables
 
             var flow = HasStatusEffect(Buffs.SilkenFlow) ||
@@ -429,7 +451,7 @@ internal partial class DNC : PhysicalRanged
                 longAlignmentThreshold && // Up or about to be (some anti-drift)
                 !HasStatusEffect(Buffs.StandardStep) && // After Standard
                 IsOnCooldown(StandardStep) &&
-                GetTargetHPPercent() > targetHpThresholdTechnical && // HP% check
+                GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, targetHpThresholdTechnical) && // HP% check
                 LevelChecked(TechnicalStep);
 
             var needToStandardOrFinish =
@@ -507,19 +529,23 @@ internal partial class DNC : PhysicalRanged
             if (CanWeave() &&
                 LevelChecked(Devilment) &&
                 GetCooldownRemainingTime(Devilment) < 0.05 &&
-                (HasStatusEffect(Buffs.TechnicalFinish) ||
-                 WasLastAction(TechnicalFinish4) ||
-                 !LevelChecked(TechnicalStep)))
+                DevilmentAligned(burst,
+                    HasStatusEffect(Buffs.TechnicalFinish) ||
+                    WasLastAction(TechnicalFinish4) ||
+                    !LevelChecked(TechnicalStep), techHeld) &&
+                !devilmentHeld)
                 return Devilment;
 
             // ST Flourish
             if (CanWeave() &&
                 ActionReady(Flourish) &&
                 !WasLastWeaponskill(TechnicalFinish4) &&
-                IsOnCooldown(Devilment) &&
-                (GetCooldownRemainingTime(Devilment) > 50 ||
-                 (HasStatusEffect(Buffs.Devilment) &&
-                  GetStatusEffectRemainingTime(Buffs.Devilment) < 19)) &&
+                DncBurstPolicy.FlourishAligned(burst,
+                    IsOnCooldown(Devilment) &&
+                    (GetCooldownRemainingTime(Devilment) > 50 ||
+                     (HasStatusEffect(Buffs.Devilment) &&
+                      GetStatusEffectRemainingTime(Buffs.Devilment) < 19)), devilmentHeld) &&
+                !flourishHeld &&
                 !HasStatusEffect(Buffs.ThreeFoldFanDance) &&
                 !HasStatusEffect(Buffs.FourFoldFanDance) &&
                 !HasStatusEffect(Buffs.FlourishingSymmetry) &&
@@ -578,14 +604,14 @@ internal partial class DNC : PhysicalRanged
                 {
                     // FD1 HP% Dump
                     if (GetTargetHPPercent() <= targetHpThresholdFeather &&
-                        Gauge.Feathers > 0)
+                        Gauge.Feathers > 0 && !featherHeld)
                         return FanDance1;
 
                     if (LevelChecked(TechnicalStep))
                     {
                         // Burst FD1
-                        if (HasStatusEffect(Buffs.TechnicalFinish) &&
-                            Gauge.Feathers > 0)
+                        if (DncBurstPolicy.FeatherBurstWindow(burst, HasStatusEffect(Buffs.TechnicalFinish)) &&
+                            Gauge.Feathers > 0 && !featherHeld)
                             return FanDance1;
 
                         // FD1 Pooling
@@ -596,7 +622,7 @@ internal partial class DNC : PhysicalRanged
                     }
 
                     // FD1 Non-pooling & under burst level
-                    if (!LevelChecked(TechnicalStep) && Gauge.Feathers > 0)
+                    if (!LevelChecked(TechnicalStep) && Gauge.Feathers > 0 && !featherHeld)
                         return FanDance1;
                 }
 
@@ -611,11 +637,11 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // ST Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish))
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
                 return TechnicalStep;
 
             // ST Last Dance
-            if (HasStatusEffect(Buffs.LastDanceReady) && // Ready
+            if (HasStatusEffect(Buffs.LastDanceReady) && !lastDanceHeld && // Ready
                 (HasStatusEffect(Buffs.TechnicalFinish) || // Has Tech
                  !(IsOnCooldown(TechnicalStep) && // Or can't hold it for tech
                    GetCooldownRemainingTime(TechnicalStep) < 20 &&
@@ -644,7 +670,7 @@ internal partial class DNC : PhysicalRanged
 
             // ST Dance of the Dawn
             if (HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
-                ActionReady(DanceOfTheDawn) &&
+                ActionReady(DanceOfTheDawn) && !saberHeld &&
                 (GetCooldownRemainingTime(TechnicalStep) > 5 ||
                  IsOffCooldown(TechnicalStep)) && // Tech is up
                 (Gauge.Esprit >=
@@ -658,7 +684,7 @@ internal partial class DNC : PhysicalRanged
 
             // ST Saber Dance
             if (ActionReady(SaberDance) &&
-                Gauge.Esprit >= 50)
+                Gauge.Esprit >= 50 && !saberHeld)
                 return LevelChecked(DanceOfTheDawn) &&
                        HasStatusEffect(Buffs.DanceOfTheDawnReady)
                     ? OriginalHook(DanceOfTheDawn)
@@ -701,6 +727,15 @@ internal partial class DNC : PhysicalRanged
         {
             if (actionID is not Windmill) return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool techHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.TechnicalStep);
+            bool devilmentHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Devilment);
+            bool flourishHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Flourish);
+            bool featherHeld = FeatherHeld(burst, hold);
+            bool saberHeld = SaberHeld(burst, hold);
+            bool lastDanceHeld = LastDanceHeld(burst, hold);
+
             #region Variables
 
             bool flow = HasStatusEffect(Buffs.SilkenFlow) ||
@@ -716,7 +751,7 @@ internal partial class DNC : PhysicalRanged
                 ActionReady(TechnicalStep) && // Up
                 !HasStatusEffect(Buffs.StandardStep) && // After Standard
                 IsOnCooldown(StandardStep) &&
-                GetTargetHPPercent() > targetHpThresholdTechnical && // HP% check
+                GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, targetHpThresholdTechnical) && // HP% check
                 LevelChecked(TechnicalStep);
 
             var needToStandardOrFinish =
@@ -784,9 +819,11 @@ internal partial class DNC : PhysicalRanged
                 CanWeave() &&
                 LevelChecked(Devilment) &&
                 GetCooldownRemainingTime(Devilment) < 0.05 &&
-                (HasStatusEffect(Buffs.TechnicalFinish) ||
-                 WasLastAction(TechnicalFinish4) ||
-                 !LevelChecked(TechnicalStep)))
+                DevilmentAligned(burst,
+                    HasStatusEffect(Buffs.TechnicalFinish) ||
+                    WasLastAction(TechnicalFinish4) ||
+                    !LevelChecked(TechnicalStep), techHeld) &&
+                !devilmentHeld)
                 return Devilment;
 
             // AoE Flourish
@@ -794,10 +831,12 @@ internal partial class DNC : PhysicalRanged
                 CanWeave() &&
                 ActionReady(Flourish) &&
                 !WasLastWeaponskill(TechnicalFinish4) &&
-                IsOnCooldown(Devilment) &&
-                (GetCooldownRemainingTime(Devilment) > 50 ||
-                 (HasStatusEffect(Buffs.Devilment) &&
-                  GetStatusEffectRemainingTime(Buffs.Devilment) < 19)) &&
+                DncBurstPolicy.FlourishAligned(burst,
+                    IsOnCooldown(Devilment) &&
+                    (GetCooldownRemainingTime(Devilment) > 50 ||
+                     (HasStatusEffect(Buffs.Devilment) &&
+                      GetStatusEffectRemainingTime(Buffs.Devilment) < 19)), devilmentHeld) &&
+                !flourishHeld &&
                 !HasStatusEffect(Buffs.ThreeFoldFanDance) &&
                 !HasStatusEffect(Buffs.FourFoldFanDance) &&
                 !HasStatusEffect(Buffs.FlourishingSymmetry) &&
@@ -833,8 +872,8 @@ internal partial class DNC : PhysicalRanged
                         if (LevelChecked(TechnicalStep))
                         {
                             // Burst FD2
-                            if (HasStatusEffect(Buffs.TechnicalFinish) &&
-                                Gauge.Feathers > 0)
+                            if (DncBurstPolicy.FeatherBurstWindow(burst, HasStatusEffect(Buffs.TechnicalFinish)) &&
+                                Gauge.Feathers > 0 && !featherHeld)
                                 return FanDance2;
 
                             // FD2 Pooling
@@ -846,13 +885,13 @@ internal partial class DNC : PhysicalRanged
 
                         // FD2 Non-pooling & under burst level
                         if (!LevelChecked(TechnicalStep) &&
-                            Gauge.Feathers > 0)
+                            Gauge.Feathers > 0 && !featherHeld)
                             return FanDance2;
                     }
 
                     // FD1 Replacement for Lv.30-49
                     if (!LevelChecked(FanDance2) &&
-                        Gauge.Feathers > 0)
+                        Gauge.Feathers > 0 && !featherHeld)
                         return FanDance1;
                 }
 
@@ -888,12 +927,12 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // AoE Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish))
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
                 return TechnicalStep;
 
             // AoE Last Dance
             if (IsEnabled(Preset.DNC_AoE_Adv_LD) && // Enabled
-                HasStatusEffect(Buffs.LastDanceReady) && // Ready
+                HasStatusEffect(Buffs.LastDanceReady) && !lastDanceHeld && // Ready
                 (HasStatusEffect(Buffs.TechnicalFinish) || // Has Tech
                  !(IsOnCooldown(TechnicalStep) && // Or can't hold it for tech
                    GetCooldownRemainingTime(TechnicalStep) < 20 &&
@@ -919,7 +958,7 @@ internal partial class DNC : PhysicalRanged
             // AoE Dance of the Dawn
             if (IsEnabled(Preset.DNC_AoE_Adv_DawnDance) &&
                 HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
-                ActionReady(DanceOfTheDawn) &&
+                ActionReady(DanceOfTheDawn) && !saberHeld &&
                 (GetCooldownRemainingTime(TechnicalStep) > 5 ||
                  IsOffCooldown(TechnicalStep)) && // Tech is up
                 (Gauge.Esprit >=
@@ -933,7 +972,7 @@ internal partial class DNC : PhysicalRanged
 
             // AoE Saber Dance (Emergency Use)
             if (IsEnabled(Preset.DNC_AoE_Adv_SaberDance) &&
-                ActionReady(SaberDance) &&
+                ActionReady(SaberDance) && !saberHeld &&
                 (Gauge.Esprit >=
                  Config
                      .DNC_AoE_Adv_SaberThreshold || // above esprit threshold use
@@ -952,8 +991,8 @@ internal partial class DNC : PhysicalRanged
                 return Tillana;
 
             // AoE Saber Dance
-            if (DncPolicy.AdvancedSaberDance(IsEnabled(Preset.DNC_AoE_Adv_SaberDance), ActionReady(SaberDance),
-                    Gauge.Esprit, Config.DNC_AoE_Adv_SaberThreshold, HasStatusEffect(Buffs.TechnicalFinish),
+            if (DncPolicy.AdvancedSaberDance(IsEnabled(Preset.DNC_AoE_Adv_SaberDance), ActionReady(SaberDance) && !saberHeld,
+                    Gauge.Esprit, DncBurstPolicy.SaberThreshold(burst, Config.DNC_AoE_Adv_SaberThreshold), HasStatusEffect(Buffs.TechnicalFinish),
                     GetCooldownRemainingTime(TechnicalStep), IsOffCooldown(TechnicalStep)))
                 return SaberDance;
 
@@ -986,6 +1025,15 @@ internal partial class DNC : PhysicalRanged
         {
             if (actionID is not Windmill) return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool techHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.TechnicalStep);
+            bool devilmentHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Devilment);
+            bool flourishHeld = SlotHeld(burst, hold, DncBurstPolicy.Slot.Flourish);
+            bool featherHeld = FeatherHeld(burst, hold);
+            bool saberHeld = SaberHeld(burst, hold);
+            bool lastDanceHeld = LastDanceHeld(burst, hold);
+
             #region Variables
 
             bool flow = HasStatusEffect(Buffs.SilkenFlow) ||
@@ -999,7 +1047,7 @@ internal partial class DNC : PhysicalRanged
                 ActionReady(TechnicalStep) && // Up
                 !HasStatusEffect(Buffs.StandardStep) && // After Standard
                 IsOnCooldown(StandardStep) &&
-                GetTargetHPPercent() > targetHpThresholdTechnical && // HP% check
+                GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, targetHpThresholdTechnical) && // HP% check
                 LevelChecked(TechnicalStep);
 
             var needToStandardOrFinish =
@@ -1060,19 +1108,23 @@ internal partial class DNC : PhysicalRanged
             if (CanWeave() &&
                 LevelChecked(Devilment) &&
                 GetCooldownRemainingTime(Devilment) < 0.05 &&
-                (HasStatusEffect(Buffs.TechnicalFinish) ||
-                 WasLastAction(TechnicalFinish4) ||
-                 !LevelChecked(TechnicalStep)))
+                DevilmentAligned(burst,
+                    HasStatusEffect(Buffs.TechnicalFinish) ||
+                    WasLastAction(TechnicalFinish4) ||
+                    !LevelChecked(TechnicalStep), techHeld) &&
+                !devilmentHeld)
                 return Devilment;
 
             // AoE Flourish
             if (CanWeave() &&
                 ActionReady(Flourish) &&
                 !WasLastWeaponskill(TechnicalFinish4) &&
-                IsOnCooldown(Devilment) &&
-                (GetCooldownRemainingTime(Devilment) > 50 ||
-                 (HasStatusEffect(Buffs.Devilment) &&
-                  GetStatusEffectRemainingTime(Buffs.Devilment) < 19)) &&
+                DncBurstPolicy.FlourishAligned(burst,
+                    IsOnCooldown(Devilment) &&
+                    (GetCooldownRemainingTime(Devilment) > 50 ||
+                     (HasStatusEffect(Buffs.Devilment) &&
+                      GetStatusEffectRemainingTime(Buffs.Devilment) < 19)), devilmentHeld) &&
+                !flourishHeld &&
                 !HasStatusEffect(Buffs.ThreeFoldFanDance) &&
                 !HasStatusEffect(Buffs.FourFoldFanDance) &&
                 !HasStatusEffect(Buffs.FlourishingSymmetry) &&
@@ -1105,8 +1157,8 @@ internal partial class DNC : PhysicalRanged
                         if (LevelChecked(TechnicalStep))
                         {
                             // Burst FD2
-                            if (HasStatusEffect(Buffs.TechnicalFinish) &&
-                                Gauge.Feathers > 0)
+                            if (DncBurstPolicy.FeatherBurstWindow(burst, HasStatusEffect(Buffs.TechnicalFinish)) &&
+                                Gauge.Feathers > 0 && !featherHeld)
                                 return FanDance2;
 
                             // FD2 Pooling
@@ -1118,13 +1170,13 @@ internal partial class DNC : PhysicalRanged
 
                         // FD2 Non-pooling & under burst level
                         if (!LevelChecked(TechnicalStep) &&
-                            Gauge.Feathers > 0)
+                            Gauge.Feathers > 0 && !featherHeld)
                             return FanDance2;
                     }
 
                     // FD1 Replacement for Lv.30-49
                     if (!LevelChecked(FanDance2) &&
-                        Gauge.Feathers > 0)
+                        Gauge.Feathers > 0 && !featherHeld)
                         return FanDance1;
                 }
 
@@ -1141,11 +1193,11 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // AoE Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish))
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
                 return TechnicalStep;
 
             // AoE Last Dance
-            if (HasStatusEffect(Buffs.LastDanceReady) && // Ready
+            if (HasStatusEffect(Buffs.LastDanceReady) && !lastDanceHeld && // Ready
                 (HasStatusEffect(Buffs.TechnicalFinish) || // Has Tech
                  !(IsOnCooldown(TechnicalStep) && // Or can't hold it for tech
                    GetCooldownRemainingTime(TechnicalStep) < 20 &&
@@ -1174,7 +1226,7 @@ internal partial class DNC : PhysicalRanged
 
             // AoE Dance of the Dawn
             if (HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
-                ActionReady(DanceOfTheDawn) &&
+                ActionReady(DanceOfTheDawn) && !saberHeld &&
                 (GetCooldownRemainingTime(TechnicalStep) > 5 ||
                  IsOffCooldown(TechnicalStep)) && // Tech is up
                 (Gauge.Esprit >= 50))
@@ -1182,7 +1234,7 @@ internal partial class DNC : PhysicalRanged
 
             // AoE Saber Dance
             if (ActionReady(SaberDance) &&
-                Gauge.Esprit >= 50)
+                Gauge.Esprit >= 50 && !saberHeld)
                 return SaberDance;
 
             if (HasStatusEffect(Buffs.FlourishingStarfall))

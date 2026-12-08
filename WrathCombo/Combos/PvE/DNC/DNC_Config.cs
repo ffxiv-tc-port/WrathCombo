@@ -115,6 +115,10 @@ internal partial class DNC
         {
             switch (preset)
             {
+                case Preset.DNC_ST_AdvancedMode:
+                    DrawBurstOptions();
+                    break;
+
                 case Preset.DNC_CustomDanceSteps:
                     ImGui.Indent(35f.Scale());
 
@@ -473,6 +477,37 @@ internal partial class DNC
 
             }
         }
+
+        public static UserInt
+            DNC_Burst_HoldFrom = new("DNC_Burst_HoldFrom", 40),
+            DNC_Burst_BurstAt = new("DNC_Burst_BurstAt", 15);
+
+        public static UserBool
+            DNC_Burst_Participate = new("DNC_Burst_Participate", true);
+
+        public static UserBoolArray
+            DNC_Burst_Hold = new("DNC_Burst_Hold", BurstJobKit.DefaultMask(DncBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(DNC_Burst_Participate, DNC_Burst_HoldFrom, DNC_Burst_BurstAt, DNC_Burst_Hold,
+                DncBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)DncBurstPolicy.Slot.Feathers, $"{FanDance1.ActionName()}／{FanDance2.ActionName()}",
+                        "幻扇存到 4 根；4 根而且身上有會再給幻扇的觸發時照放一根，不會溢出。爆發時有就倒。"),
+                    new((int)DncBurstPolicy.Slot.TechnicalStep, TechnicalStep.ActionName(),
+                        "只擋「開始跳」：已經在跳的舞步與結束動作照常完成。爆發時不套「目標血量低於多少不跳」。"),
+                    new((int)DncBurstPolicy.Slot.Devilment, Devilment.ActionName(),
+                        "整段扣住。爆發時技巧舞步 5 秒內轉好就等它跳完再放，否則直接放。"),
+                    new((int)DncBurstPolicy.Slot.Flourish, Flourish.ActionName(),
+                        "整段扣住。扣住進攻之探戈時不再等探戈；觸發技沒用完不放照舊。"),
+                    new((int)DncBurstPolicy.Slot.SaberDance, SaberDance.ActionName(),
+                        "伶俐存到 85，到了照放一發；拂曉舞預備剩 5 秒內照放。爆發時伶俐 ≥ 50 就放（進階門檻設得更低照舊）。"),
+                    new((int)DncBurstPolicy.Slot.LastDance, LastDance.ActionName(),
+                        "落幕舞預備留到剩 4 秒內才放（92 級起）。"),
+                ],
+                "舞者：標準舞步、提拉納、流星舞、扇舞・急／終與各觸發技照常（30 秒內會過期）；舞步一旦開始就照常跳完。\n" +
+                "死者宮殿 51 層以上同步 60 級：技巧舞步、進攻之探戈、百花爭艷都學不到，能扣的只有幻扇。\n" +
+                "簡易模式照各項預設勾選。");
 
         #region Constants
 

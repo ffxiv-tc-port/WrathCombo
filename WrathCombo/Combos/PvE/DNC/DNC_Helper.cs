@@ -11,6 +11,7 @@ using ECommons.GameHelpers;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Services;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
@@ -1050,6 +1051,66 @@ internal partial class DNC
     }
 
     #endregion
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 舞者接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new DncBurstJob();
+
+    private sealed class DncBurstJob : IBurstJob
+    {
+        public string JobName => "舞者";
+
+        public BurstProfile Profile => DncBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.DNC_Burst_Participate, row, Config.DNC_Burst_HoldFrom, Config.DNC_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"幻扇 {(LevelChecked(FanDance1) ? $"{Gauge.Feathers} 根" : "未學")}｜伶俐 {(LevelChecked(SaberDance) ? Gauge.Esprit.ToString() : "未學")}｜" +
+            $"{TechnicalStep.ActionName()}冷卻 {(LevelChecked(TechnicalStep) ? $"{GetCooldownRemainingTime(TechnicalStep):F1} 秒" : "未學")}｜" +
+            $"{Devilment.ActionName()}冷卻 {(LevelChecked(Devilment) ? $"{GetCooldownRemainingTime(Devilment):F1} 秒" : "未學")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>DNC_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(DncBurstPolicy.Profile) : Config.DNC_Burst_Hold;
+
+    /// <summary> 整段扣住的槽（技巧舞步的「開始」、進攻之探戈、百花爭艷）。 </summary>
+    internal static bool SlotHeld(in BurstContext ctx, bool[] on, DncBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)slot, default);
+
+    internal static bool FeatherHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)DncBurstPolicy.Slot.Feathers,
+            DncBurstPolicy.FeatherFacts(Gauge.Feathers,
+                HasStatusEffect(Buffs.SilkenSymmetry) || HasStatusEffect(Buffs.SilkenFlow) ||
+                HasStatusEffect(Buffs.FlourishingSymmetry) || HasStatusEffect(Buffs.FlourishingFlow)));
+
+    internal static bool SaberHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)DncBurstPolicy.Slot.SaberDance,
+            DncBurstPolicy.SaberFacts(Gauge.Esprit, StatusLeft(Buffs.DanceOfTheDawnReady)));
+
+    internal static bool LastDanceHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)DncBurstPolicy.Slot.LastDance,
+            HoldFacts.ForStatus(StatusLeft(Buffs.LastDanceReady)));
+
+    /// <summary> 見 <see cref="DncBurstPolicy.DevilmentAligned" />；<paramref name="legacy" />＝現行的對齊條件。 </summary>
+    internal static bool DevilmentAligned(in BurstContext ctx, bool legacy, bool techHeld) =>
+        DncBurstPolicy.DevilmentAligned(ctx, legacy, techHeld, LevelChecked(TechnicalStep),
+            GetCooldownRemainingTime(TechnicalStep));
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
 
     #endregion
 
