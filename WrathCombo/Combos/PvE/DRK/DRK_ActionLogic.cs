@@ -337,7 +337,8 @@ internal partial class DRK
                 (flags.HasFlag(Combo.Simple) ||
                  IsEnabled(Preset.DRK_AoE_CD_Drain)) &&
                 ActionReady(AbyssalDrain) &&
-                PlayerHealthPercentageHp() <= drainHPThreshold)
+                DrkPolicy.AbyssalDrainDue(NumberOfEnemiesInRange(AbyssalDrain, Target(flags)),
+                    PlayerHealthPercentageHp(), drainHPThreshold))
                 return (action = AbyssalDrain) != 0;
 
             #endregion
@@ -927,10 +928,12 @@ internal partial class DRK
         {
             var comboRunning = ComboTimer > 0;
             var lastComboAction = ComboAction;
+            var aoeFallback = flags.HasFlag(Combo.AoE) &&
+                              DrkPolicy.AoEFallsBackToSingle(LevelChecked(Unleash));
 
             #region Single-Target 1-2-3 Combo
 
-            if (flags.HasFlag(Combo.ST))
+            if (flags.HasFlag(Combo.ST) || aoeFallback)
                 if (!comboRunning)
                     return (action = HardSlash) != 0;
                 else if (lastComboAction == HardSlash &&
@@ -939,6 +942,8 @@ internal partial class DRK
                 else if (lastComboAction == SyphonStrike &&
                          LevelChecked(Souleater))
                     return (action = Souleater) != 0;
+                else if (aoeFallback)
+                    return (action = HardSlash) != 0;
 
             #endregion
 
@@ -1183,6 +1188,32 @@ internal partial class DRK
     private interface IActionProvider
     {
         bool TryGetAction(Combo flags, ref uint action, bool? extraParam = null);
+    }
+
+    /// <summary>
+    ///     近戰外的那一招（傷殘，或射程內的掠影的蔑視）。呼叫端排在減傷之後。
+    /// </summary>
+    private static bool TryGetRangedAction(Combo flags, ref uint action)
+    {
+        if (InMeleeRange() || !HasBattleTarget())
+            return false;
+
+        var disesteemReady =
+            (flags.HasFlag(Combo.Simple) || IsSTEnabled(flags, Preset.DRK_ST_CD_Disesteem)) &&
+            TraitLevelChecked(Traits.EnhancedShadowIII) &&
+            HasStatusEffect(Buffs.Scorn) &&
+            ActionReady(Disesteem) &&
+            InActionRange(Disesteem);
+
+        switch (DrkPolicy.OutOfMelee(false, true, ActionReady(Unmend), disesteemReady))
+        {
+            case DrkPolicy.RangedChoice.Disesteem:
+                return (action = OriginalHook(Disesteem)) != 0;
+            case DrkPolicy.RangedChoice.Unmend:
+                return (action = Unmend) != 0;
+            default:
+                return false;
+        }
     }
 
     /// <summary>

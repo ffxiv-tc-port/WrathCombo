@@ -89,13 +89,6 @@ internal partial class DRK : Tank
                 return HardSlash;
             }
 
-            // Unmend Option for Uptime
-            if (IsEnabled(Preset.DRK_ST_RangedUptime) &&
-                ActionReady(Unmend) &&
-                !InMeleeRange() &&
-                HasBattleTarget())
-                return Unmend;
-
             if (TryGetAction<VariantAction>(comboFlags, ref newAction))
                 return newAction;
 
@@ -108,6 +101,11 @@ internal partial class DRK : Tank
             if (IsEnabled(Preset.DRK_ST_Mitigation) &&
                 inMitigationContent &&
                 TryGetAction<Mitigation>(comboFlags, ref newAction))
+                return newAction;
+
+            // Unmend Option for Uptime
+            if (IsEnabled(Preset.DRK_ST_RangedUptime) &&
+                TryGetRangedAction(comboFlags, ref newAction))
                 return newAction;
 
             var specialManaOnly = true;
@@ -149,8 +147,9 @@ internal partial class DRK : Tank
             var newAction = HardSlash;
             _ = IsBursting;
 
-            // Unmend Option
-            if (ActionReady(Unmend) &&
+            // Unmend Option（開怪）
+            if (!InCombat() &&
+                ActionReady(Unmend) &&
                 !InMeleeRange() &&
                 HasBattleTarget())
                 return Unmend;
@@ -170,6 +169,9 @@ internal partial class DRK : Tank
                 return newAction;
 
             if (TryGetAction<Mitigation>(comboFlags, ref newAction))
+                return newAction;
+
+            if (TryGetRangedAction(comboFlags, ref newAction))
                 return newAction;
 
             if (TryGetAction<Cooldown>(comboFlags, ref newAction, true))

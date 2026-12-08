@@ -267,6 +267,8 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(20, 100, DRK_AoE_DrainThreshold,
                         startUsingAtDescriptionPlusDisable,
                         itemWidth: bigger, sliderIncrement: SliderIncrements.Fives);
+                    ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey,
+                        "目標周圍有 3 隻以上敵人時不看這個血量，直接當輸出技用。");
 
                     break;
 
