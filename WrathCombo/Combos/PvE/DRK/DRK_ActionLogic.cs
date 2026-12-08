@@ -234,10 +234,10 @@ internal partial class DRK
 
             #region Delirium (/Blood Weapon)
 
-            // 68 級前血亂沒學會時直接送嗜血，不靠遊戲把血亂換回嗜血。
             if (DeliriumDue(flags) &&
                 IsOffCooldown(BloodWeapon))
-                return (action = LevelChecked(Delirium) ? OriginalHook(Delirium) : BloodWeapon) != 0;
+                return (action = DrkPolicy.DeliriumOrBloodWeapon(LevelChecked(Delirium),
+                    OriginalHook(Delirium), BloodWeapon)) != 0;
 
             #endregion
 
@@ -630,7 +630,7 @@ internal partial class DRK
             if ((flags.HasFlag(Combo.Simple) ||
                  IsSTEnabled(flags, Preset.DRK_ST_Mit_Vigil) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Vigil)) &&
-                ActionReady(ShadowedVigil) &&
+                ActionReady(OriginalHook(ShadowWall)) &&
                 PlayerHealthPercentageHp() <= vigilHealthThreshold)
                 return (action = OriginalHook(ShadowWall)) != 0;
 
@@ -978,7 +978,7 @@ internal partial class DRK
         JustUsed(DarkMissionary, (InSavagePlus ? 0f : 5f)) ||
         JustUsed(Role.Rampart, 6f) ||
         JustUsed(Role.ArmsLength, (InSavagePlus ? 0f : 4f)) ||
-        JustUsed(ShadowedVigil, (InSavagePlus ? 11f : 6f)) ||
+        JustUsed(OriginalHook(ShadowWall), (InSavagePlus ? 11f : 6f)) ||
         JustUsed(LivingDead, (InSavagePlus ? 13f : 7f));
 
     #endregion

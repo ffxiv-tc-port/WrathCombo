@@ -293,7 +293,7 @@ internal partial class DRK : Tank
 
             if (IsEnabled(Preset.DRK_oGCD_Delirium) &&
                 ActionReady(BloodWeapon))
-                return OriginalHook(Delirium);
+                return DrkPolicy.DeliriumOrBloodWeapon(LevelChecked(Delirium), OriginalHook(Delirium), BloodWeapon);
 
             if (IsEnabled(Preset.DRK_oGCD_Shadow) &&
                 IsOffCooldown(LivingShadow) &&

@@ -47,6 +47,10 @@ internal static class DrkPolicy
     internal static bool DeliriumDue(bool enabled, bool targetHpOk, bool learned, float cooldownRemaining, float gcd) =>
         enabled && targetHpOk && learned && cooldownRemaining < gcd * 1.5f;
 
+    /// <summary> 血亂沒學會（68 級前）時直接送嗜血，不靠遊戲把血亂換回嗜血。 </summary>
+    internal static uint DeliriumOrBloodWeapon(bool deliriumLearned, uint deliriumHooked, uint bloodWeapon) =>
+        deliriumLearned ? deliriumHooked : bloodWeapon;
+
     internal enum RangedChoice
     {
         None,
