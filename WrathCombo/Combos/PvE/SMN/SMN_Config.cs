@@ -2,6 +2,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Components;
 using ECommons.LanguageHelpers;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Window.Functions;
 using static WrathCombo.Window.Functions.UserConfig;
@@ -31,17 +32,22 @@ internal partial class SMN
             SMN_AoE_Burst_Delay = new("SMN_AoE_Burst_Delay", 0),
             
             SMN_VariantCure = new("SMN_VariantCure"),
-            SMN_Balance_Content = new("SMN_Balance_Content", 1);
+            SMN_Balance_Content = new("SMN_Balance_Content", 1),
+
+            SMN_Burst_HoldFrom = new("SMN_Burst_HoldFrom", 40),
+            SMN_Burst_BurstAt = new("SMN_Burst_BurstAt", 15);
 
         public static UserBoolArray
             SMN_ST_Egi_AstralFlow = new("SMN_ST_Egi_AstralFlow"),
-            SMN_AoE_Egi_AstralFlow = new("SMN_AoE_Egi_AstralFlow");
+            SMN_AoE_Egi_AstralFlow = new("SMN_AoE_Egi_AstralFlow"),
+            SMN_Burst_Hold = new("SMN_Burst_Hold", BurstJobKit.DefaultMask(SmnBurstPolicy.Profile));
 
         public static UserBool
             SMN_ST_Searing_Any = new("SMN_ST_Searing_Any"),
             SMN_AoE_Searing_Any = new("SMN_AoE_Searing_Any"),
             SMN_ST_SwiftcastHoldForRaise = new("SMN_ST_SwiftcastHoldForRaise"),
-            SMN_AoE_SwiftcastHoldForRaise = new("SMN_AoE_SwiftcastHoldForRaise");
+            SMN_AoE_SwiftcastHoldForRaise = new("SMN_AoE_SwiftcastHoldForRaise"),
+            SMN_Burst_Participate = new("SMN_Burst_Participate", true);
 
         internal static UserIntArray
             SMN_ST_Egi_Priority = new("SMN_ST_Egi_Priority"),
@@ -60,6 +66,23 @@ internal partial class SMN
             "72 級起（寶石耀變為之儀）這個選項不再生效。\n" +
             "要不要關掉由你決定，插件不會自動更改。";
 
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(SMN_Burst_Participate, SMN_Burst_HoldFrom, SMN_Burst_BurstAt, SMN_Burst_Hold,
+                SmnBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)SmnBurstPolicy.Slot.SearingLight, SearingLight.ActionName(),
+                        "整段扣住，爆發時立刻放（不等亞靈神）。\n扣住期間吸取能量、潰爛爆發、亞靈神能力技不再等它，照一般循環放。"),
+                    new((int)SmnBurstPolicy.Slot.SearingFlash, SearingFlash.ActionName(),
+                        "灼熱之閃預備剩 10 秒內照放，不扣到過期。"),
+                    new((int)SmnBurstPolicy.Slot.Fester, $"{Fester.ActionName()}／{Painflare.ActionName()}",
+                        "留住乙太超流層數到爆發；吸取能量一個 GCD 內就轉好時先放掉，免得吸取能量被拖延。"),
+                    new((int)SmnBurstPolicy.Slot.Demi, $"{Aethercharge.ActionName()}（亞靈神）",
+                        "預設不勾：亞靈神是三神的唯一來源（固定 60 秒節奏），扣住會讓之後每一輪都往後延，\n" +
+                        "保留 100 秒約少 1～2 整輪。只建議配合短時間的 /wrath burstmode hold 使用。"),
+                ],
+                "召喚：死者宮殿 51 層以上同步 60 級，學不到灼熱之光與灼熱之閃，能扣的只有潰爛爆發。\n" +
+                "秘術師沿用召喚的設定；簡易模式照各項預設勾選。");
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -77,6 +100,7 @@ internal partial class SMN
                 case CustomComboPreset.SMN_ST_Advanced_Combo:
                     DrawRadioButton(SMN_ST_Advanced_Combo_AltMode, "On Ruin 1, 2, and 3", "", 0);
                     DrawRadioButton(SMN_ST_Advanced_Combo_AltMode, "On Ruin 1 and 2 Only", "Alternative DPS Mode. Leaves Ruin 3 alone for pure DPS.", 1);
+                    DrawBurstOptions();
                     break;
 
                 case CustomComboPreset.SMN_ST_Advanced_Combo_Balance_Opener:

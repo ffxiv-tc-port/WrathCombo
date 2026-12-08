@@ -4,6 +4,7 @@ using WrathCombo.Combos.PvE.Content;
 using WrathCombo.Core;
 using WrathCombo.Extensions;
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 
 namespace WrathCombo.Combos.PvE;
 
@@ -194,7 +195,10 @@ internal partial class SMN : Caster
 
             #region Variables
             var dontWaitForSearing = SearingCD > (Gauge.SummonTimerRemaining / 1000f) + GCDTotal;
-            var searingPlanned = SearingPlanned(true);
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool searingHeld = SearingHeld(burst, hold);
+            var searingPlanned = SmnBurstPolicy.SearingPlanned(SearingPlanned(true), searingHeld);
             #endregion
 
             #region Special Content
@@ -222,24 +226,25 @@ internal partial class SMN : Caster
             if (SummonerWeave)
             {
                 // Searing Light
-                if (ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true))
+                if (ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) && !searingHeld)
                 {
                     if (TraitLevelChecked(Traits.EnhancedDreadwyrmTrance))
                     {
-                        if (DemiExists)
+                        if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, DemiExists))
                             return SearingLight;
                     }
-                    else if (!ActionReady(OriginalHook(Aethercharge)))
+                    else if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, !ActionReady(OriginalHook(Aethercharge))))
                         return SearingLight;
                 }
 
                 // Energy Drain
                 if (!Gauge.HasAetherflowStacks && ActionReady(EnergyDrain) &&
-                    SmnPolicy.EnergyDrainAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.EnergyDrainAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight))))
                     return OriginalHook(EnergyDrain);
 
                 // Demi Nuke
-                if (DemiExists && SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing) && (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(Fester)))
+                if (DemiExists && BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) && (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(Fester)))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
                         return OriginalHook(EnkindleBahamut);
@@ -249,12 +254,13 @@ internal partial class SMN : Caster
                 }
 
                 // Fester Logic
-                if (ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    SmnPolicy.FesterAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true)))
+                if (ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) && !FesterHeld(burst, hold) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.FesterAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true))))
                     return OriginalHook(Fester);
 
                 // Searing Flash
-                if (HasStatusEffect(Buffs.RubysGlimmer))
+                if (HasStatusEffect(Buffs.RubysGlimmer) && !SearingFlashHeld(burst, hold))
                     return SearingFlash;
 
                 // Lux Solaris
@@ -274,8 +280,8 @@ internal partial class SMN : Caster
             #endregion
 
             #region Demi Summon
-            if (PartyInCombat() && ActionReady(OriginalHook(Aethercharge)))
-                return SearingBurstDriftCheck
+            if (PartyInCombat() && ActionReady(OriginalHook(Aethercharge)) && !DemiHeld(burst, hold))
+                return SmnBurstPolicy.DemiDriftWait(burst, SearingBurstDriftCheck, searingHeld)
                     ? OriginalHook(Ruin)
                     : OriginalHook(Aethercharge);
             #endregion
@@ -323,7 +329,7 @@ internal partial class SMN : Caster
 
             #region Egi Priority
             // Egi Order
-            if (!ActionReady(OriginalHook(Aethercharge)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
+            if ((!ActionReady(OriginalHook(Aethercharge)) || DemiHeld(burst, hold)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
             {               
                 if (Gauge.IsTitanReady)
                     return OriginalHook(SummonTopaz);
@@ -360,7 +366,10 @@ internal partial class SMN : Caster
 
             #region Variables
             var dontWaitForSearing = SearingCD > (Gauge.SummonTimerRemaining / 1000f) + GCDTotal;
-            var searingPlanned = SearingPlanned(true);
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool searingHeld = SearingHeld(burst, hold);
+            var searingPlanned = SmnBurstPolicy.SearingPlanned(SearingPlanned(true), searingHeld);
             #endregion
 
             #region Special Content
@@ -388,21 +397,21 @@ internal partial class SMN : Caster
             if (SummonerWeave)
             {
                 // Searing Light
-                if (ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true))
+                if (ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) && !searingHeld)
                 {
                     if (TraitLevelChecked(Traits.EnhancedDreadwyrmTrance))
                     {
-                        if (DemiExists)
+                        if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, DemiExists))
                             return SearingLight;
                     }
-                    else if (!ActionReady(OriginalHook(Aethercharge)))
+                    else if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, !ActionReady(OriginalHook(Aethercharge))))
                         return SearingLight;
                 }
 
                 // Energy Drain
                 if (!Gauge.HasAetherflowStacks && ActionReady(EnergyDrain))
                 {
-                    if (searingPlanned)
+                    if (searingPlanned && burst.Mode != BurstMode.Burst)
                     {
                         if (HasStatusEffect(Buffs.SearingLight, anyOwner: true) || SearingCD > 30)
                             return OriginalHook(EnergySiphon);
@@ -413,7 +422,7 @@ internal partial class SMN : Caster
 
                 // Demi Nuke
                 if (DemiExists &&
-                    SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
                     (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(OriginalHook(Painflare))))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
@@ -424,9 +433,9 @@ internal partial class SMN : Caster
                 }
 
                 // Fester Logic
-                if (ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor))
+                if (ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor) && !FesterHeld(burst, hold))
                 {
-                    if (searingPlanned)
+                    if (searingPlanned && burst.Mode != BurstMode.Burst)
                     {
                         if (HasStatusEffect(Buffs.SearingLight, anyOwner: true))
                             return OriginalHook(Painflare);
@@ -436,7 +445,7 @@ internal partial class SMN : Caster
                 }
 
                 // Searing Flash
-                if (HasStatusEffect(Buffs.RubysGlimmer))
+                if (HasStatusEffect(Buffs.RubysGlimmer) && !SearingFlashHeld(burst, hold))
                     return SearingFlash;
 
                 // Lux Solaris
@@ -457,8 +466,8 @@ internal partial class SMN : Caster
 
             #region Demi Summon
             // Demi
-            if (PartyInCombat() && ActionReady(OriginalHook(Aethercharge)))
-                return SearingBurstDriftCheck
+            if (PartyInCombat() && ActionReady(OriginalHook(Aethercharge)) && !DemiHeld(burst, hold))
+                return SmnBurstPolicy.DemiDriftWait(burst, SearingBurstDriftCheck, searingHeld)
                     ? OriginalHook(Outburst)
                     : OriginalHook(Aethercharge);
             #endregion
@@ -505,7 +514,7 @@ internal partial class SMN : Caster
             #endregion
 
             // Egi Order 
-            if (!ActionReady(OriginalHook(Aethercharge)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
+            if ((!ActionReady(OriginalHook(Aethercharge)) || DemiHeld(burst, hold)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
             {
                 if (Gauge.IsTitanReady)
                     return OriginalHook(SummonTopaz);
@@ -550,7 +559,10 @@ internal partial class SMN : Caster
             bool IfritAstralFlowStrike = IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_Egi_AstralFlow) && Config.SMN_ST_Egi_AstralFlow[3];
             bool GarudaAstralFlow = IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_Egi_AstralFlow) && Config.SMN_ST_Egi_AstralFlow[2];
             var dontWaitForSearing = SearingCD > (Gauge.SummonTimerRemaining / 1000f) + GCDTotal;
-            var searingPlanned = SearingPlanned(IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight));
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool searingHeld = SearingHeld(burst, hold);
+            var searingPlanned = SmnBurstPolicy.SearingPlanned(SearingPlanned(IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight)), searingHeld);
             var replacedActions = allRuins ? AllRuinsList.ToArray() : NotRuin3List.ToArray();
             #endregion
 
@@ -583,26 +595,28 @@ internal partial class SMN : Caster
             if (SummonerWeave)
             {
                 // Searing Light
-                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight) && ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true))
+                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight) && ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) &&
+                    !searingHeld)
                 {
                     if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight_Burst) && TraitLevelChecked(Traits.EnhancedDreadwyrmTrance))
                     {
-                        if (DemiExists)
+                        if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, DemiExists))
                             return SearingLight;
                     }
-                    else if (!ActionReady(OriginalHook(Aethercharge)))
+                    else if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, !ActionReady(OriginalHook(Aethercharge))))
                         return SearingLight;
                 }
 
                 // Energy Drain
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_EDFester) && !Gauge.HasAetherflowStacks && ActionReady(EnergyDrain) &&
-                    SmnPolicy.EnergyDrainAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_oGCDPooling),
-                        HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.EnergyDrainAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_oGCDPooling),
+                            HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight))))
                     return OriginalHook(EnergyDrain);
 
                 // Demi Nuke
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiSummons_Attacks) && DemiExists &&
-                    SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
                     (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(Fester)))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
@@ -628,12 +642,15 @@ internal partial class SMN : Caster
 
                 // Fester Logic
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_EDFester) && ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_oGCDPooling),
-                        HasStatusEffect(Buffs.SearingLight, anyOwner: true)))
+                    !FesterHeld(burst, hold) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_oGCDPooling),
+                            HasStatusEffect(Buffs.SearingLight, anyOwner: true))))
                     return OriginalHook(Fester);
 
                 // Searing Flash
-                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingFlash) && HasStatusEffect(Buffs.RubysGlimmer))
+                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingFlash) && HasStatusEffect(Buffs.RubysGlimmer) &&
+                    !SearingFlashHeld(burst, hold))
                     return SearingFlash;
 
                 // Lux Solaris
@@ -655,8 +672,10 @@ internal partial class SMN : Caster
 
             #region Demi Summon
             // Demi
-            if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiSummons) && PartyInCombat() && ActionReady(OriginalHook(Aethercharge)))
-                return IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight_Burst) && SearingBurstDriftCheck
+            if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiSummons) && PartyInCombat() && ActionReady(OriginalHook(Aethercharge)) &&
+                !DemiHeld(burst, hold))
+                return SmnBurstPolicy.DemiDriftWait(burst,
+                    IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight_Burst) && SearingBurstDriftCheck, searingHeld)
                     ? OriginalHook(Ruin)
                     : OriginalHook(Aethercharge);
             #endregion
@@ -731,7 +750,7 @@ internal partial class SMN : Caster
 
                 if (!enabled) continue;
 
-                if (!ActionReady(OriginalHook(Aethercharge)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
+                if ((!ActionReady(OriginalHook(Aethercharge)) || DemiHeld(burst, hold)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
                     return spell;
             }
             #endregion
@@ -765,7 +784,10 @@ internal partial class SMN : Caster
             bool IfritAstralFlowStrike = IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_Egi_AstralFlow) && Config.SMN_AoE_Egi_AstralFlow[3];
             bool GarudaAstralFlow = IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_Egi_AstralFlow) && Config.SMN_AoE_Egi_AstralFlow[2];
             var dontWaitForSearing = SearingCD > (Gauge.SummonTimerRemaining / 1000f) + GCDTotal;
-            var searingPlanned = SearingPlanned(IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight));
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool searingHeld = SearingHeld(burst, hold);
+            var searingPlanned = SmnBurstPolicy.SearingPlanned(SearingPlanned(IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight)), searingHeld);
             #endregion
 
             #region Special Content
@@ -793,26 +815,28 @@ internal partial class SMN : Caster
             if (SummonerWeave)
             {
                 // Searing Light
-                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight) && ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true))
+                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight) && ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) &&
+                    !searingHeld)
                 {
                     if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight_Burst) && TraitLevelChecked(Traits.EnhancedDreadwyrmTrance))
                     {
-                        if (DemiExists)
+                        if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, DemiExists))
                             return SearingLight;
                     }
-                    else if (!ActionReady(OriginalHook(Aethercharge)))
+                    else if (BurstRules.GateOpen(burst, GateKind.AlignmentWait, !ActionReady(OriginalHook(Aethercharge))))
                         return SearingLight;
                 }
 
                 // Energy Drain
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_ESPainflare) && !Gauge.HasAetherflowStacks && ActionReady(EnergyDrain) &&
-                    SmnPolicy.EnergyDrainAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_oGCDPooling),
-                        HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.EnergyDrainAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_oGCDPooling),
+                            HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight))))
                     return LevelChecked(EnergySiphon) ? EnergySiphon : EnergyDrain;
 
                 // Demi Nuke
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiSummons_Attacks) && DemiExists &&
-                    SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
                     (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(OriginalHook(Painflare))))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
@@ -838,13 +862,16 @@ internal partial class SMN : Caster
 
                 // Fester Logic
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_ESPainflare) && ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_oGCDPooling),
-                        HasStatusEffect(Buffs.SearingLight, anyOwner: true)))
+                    !FesterHeld(burst, hold) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_oGCDPooling),
+                            HasStatusEffect(Buffs.SearingLight, anyOwner: true))))
                     return LevelChecked(Painflare) ? OriginalHook(Painflare) : OriginalHook(Fester);
 
 
                 // Searing Flash
-                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingFlash) && HasStatusEffect(Buffs.RubysGlimmer))
+                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingFlash) && HasStatusEffect(Buffs.RubysGlimmer) &&
+                    !SearingFlashHeld(burst, hold))
                     return SearingFlash;
 
                 // Lux Solaris
@@ -866,8 +893,10 @@ internal partial class SMN : Caster
 
             #region Demi Summon
             // Demi
-            if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiSummons) && PartyInCombat() && ActionReady(OriginalHook(Aethercharge)))
-                return IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight_Burst) && SearingBurstDriftCheck
+            if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiSummons) && PartyInCombat() && ActionReady(OriginalHook(Aethercharge)) &&
+                !DemiHeld(burst, hold))
+                return SmnBurstPolicy.DemiDriftWait(burst,
+                    IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight_Burst) && SearingBurstDriftCheck, searingHeld)
                     ? OriginalHook(Outburst)
                     : OriginalHook(Aethercharge);
             #endregion
@@ -937,7 +966,7 @@ internal partial class SMN : Caster
 
                 if (!enabled) continue;
 
-                if (!ActionReady(OriginalHook(Aethercharge)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
+                if ((!ActionReady(OriginalHook(Aethercharge)) || DemiHeld(burst, hold)) && Gauge.SummonTimerRemaining == 0 && Gauge.AttunementTimerRemaining == 0)
                     return spell;
             }
             #endregion

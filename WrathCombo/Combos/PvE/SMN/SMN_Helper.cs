@@ -187,6 +187,57 @@ internal partial class SMN
 
     #endregion
 
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 召喚接爆發控制的轉接物件（秘術師也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new SmnBurstJob();
+
+    private sealed class SmnBurstJob : IBurstJob
+    {
+        public string JobName => "召喚士";
+
+        public BurstProfile Profile => SmnBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.SMN_Burst_Participate, row, Config.SMN_Burst_HoldFrom, Config.SMN_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"灼熱之光冷卻 {(LevelChecked(SearingLight) ? $"{SearingCD:F1} 秒" : "未學")}｜乙太超流 {Gauge.AetherflowStacks} 層｜" +
+            $"吸取能量冷卻 {GetCooldownRemainingTime(EnergyDrain):F1} 秒｜亞靈神冷卻 {GetCooldownRemainingTime(OriginalHook(Aethercharge)):F1} 秒｜" +
+            $"亞靈神{(DemiExists ? "在場" : "不在")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>SMN_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(SmnBurstPolicy.Profile) : Config.SMN_Burst_Hold;
+
+    internal static bool SearingHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.SearingLight, default);
+
+    internal static bool SearingFlashHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.SearingFlash,
+            HoldFacts.ForStatus(StatusLeft(Buffs.RubysGlimmer)));
+
+    internal static bool FesterHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.Fester,
+            SmnBurstPolicy.FesterFacts(Gauge.AetherflowStacks, GetCooldownRemainingTime(EnergyDrain), GCDTotal));
+
+    internal static bool DemiHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.Demi, default);
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
+
+    #endregion
+
     #region Carbuncle Summoner
     private static DateTime SummonTime
     {

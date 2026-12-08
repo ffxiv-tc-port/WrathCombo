@@ -44,6 +44,8 @@ internal static class BurstControl
         [MCH.JobID] = MCH.BurstJob,
         [RDM.JobID] = RDM.BurstJob,
         [SCH.JobID] = SCH.BurstJob,
+        [SMN.JobID] = SMN.BurstJob,
+        [SMN.ClassID] = SMN.BurstJob,
     };
 
     private static ManualBurst _manual;
@@ -64,7 +66,8 @@ internal static class BurstControl
 
     internal static ManualBurst Manual => _manual;
 
-    internal static IEnumerable<IBurstJob> RegisteredJobs => Jobs.Values;
+    /// <summary> 不重複（職業與基礎職業登記同一份）。 </summary>
+    internal static IEnumerable<IBurstJob> RegisteredJobs => BurstJobKit.Unique(Jobs.Values);
 
     /// <summary> 每幀一次（框架執行緒、自動循環之前）。整段 try/catch：同一插件的 Framework.Update 共用一個 catch。 </summary>
     internal static void Tick()
