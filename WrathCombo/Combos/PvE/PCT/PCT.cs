@@ -156,7 +156,7 @@ internal partial class PCT : Caster
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (ActionReady(OriginalHook(HammerStamp)) && ScenicCD > 10)
+            if (ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
                 return OriginalHook(HammerStamp);
 
             // LandscapeMotif
@@ -373,7 +373,7 @@ internal partial class PCT : Caster
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && ScenicCD > 10)
+            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
                 return OriginalHook(HammerStamp);
             
             // LandscapeMotif
@@ -554,7 +554,7 @@ internal partial class PCT : Caster
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (ActionReady(OriginalHook(HammerStamp)) && ScenicCD > 10)
+            if (ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
                 return OriginalHook(HammerStamp);
 
             // LandscapeMotif
@@ -760,7 +760,7 @@ internal partial class PCT : Caster
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && ScenicCD > 10)
+            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
                 return OriginalHook(HammerStamp);
 
             // LandscapeMotif
