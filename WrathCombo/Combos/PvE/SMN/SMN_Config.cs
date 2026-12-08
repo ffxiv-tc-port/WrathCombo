@@ -1,4 +1,5 @@
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Components;
 using ECommons.LanguageHelpers;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Extensions;
@@ -38,11 +39,26 @@ internal partial class SMN
 
         public static UserBool
             SMN_ST_Searing_Any = new("SMN_ST_Searing_Any"),
-            SMN_AoE_Searing_Any = new("SMN_AoE_Searing_Any");
+            SMN_AoE_Searing_Any = new("SMN_AoE_Searing_Any"),
+            SMN_ST_SwiftcastHoldForRaise = new("SMN_ST_SwiftcastHoldForRaise"),
+            SMN_AoE_SwiftcastHoldForRaise = new("SMN_AoE_SwiftcastHoldForRaise");
 
         internal static UserIntArray
             SMN_ST_Egi_Priority = new("SMN_ST_Egi_Priority"),
             SMN_AoE_Egi_Priority = new("SMN_AoE_Egi_Priority");
+
+        private const string SwiftcastHoldForRaiseLabel = "有可復活的隊友時先留給復活";
+
+        private const string SwiftcastHoldForRaiseDescription =
+            "彈性模式下，復活集合挑得到倒地的隊友時，三神期間不放即刻詠唱，留給復生。\n" +
+            "沒有人倒地時照舊用在第一個可用的三神。";
+
+        private const string Ruin3EmeraldTooltip =
+            "台服 7.30 的威力：大毀滅 300（複唱 2.5 秒）、綠寶石大毀滅 180（複唱 1.5 秒），每秒輸出相同。\n" +
+            "開著時風神期間站著會一直打大毀滅，綠寶石的層數用不掉，\n" +
+            "要等風神附加的 30 秒跑完才能召喚下一隻；推算 54～71 級每輪召喚會晚約 24 秒。\n" +
+            "72 級起（寶石耀變為之儀）這個選項不再生效。\n" +
+            "要不要關掉由你決定，插件不會自動更改。";
 
         internal static void Draw(CustomComboPreset preset)
         {
@@ -115,6 +131,9 @@ internal partial class SMN
                     DrawHorizontalRadioButton(SMN_ST_SwiftcastPhase, "Flexible (SpS) Option",
                         "Swiftcasts the first available Egi when Swiftcast is ready.", 3);
 
+                    if (SMN_ST_SwiftcastPhase == 3)
+                        DrawAdditionalBoolChoice(SMN_ST_SwiftcastHoldForRaise, SwiftcastHoldForRaiseLabel, SwiftcastHoldForRaiseDescription);
+
                     break;
 
                 case CustomComboPreset.SMN_AoE_Advanced_Combo_DemiEgiMenu_SwiftcastEgi:
@@ -126,6 +145,17 @@ internal partial class SMN
                     DrawHorizontalRadioButton(SMN_AoE_SwiftcastPhase, "Flexible (SpS) Option",
                         "Swiftcasts the first available Egi when Swiftcast is ready.", 3);
 
+                    if (SMN_AoE_SwiftcastPhase == 3)
+                        DrawAdditionalBoolChoice(SMN_AoE_SwiftcastHoldForRaise, SwiftcastHoldForRaiseLabel, SwiftcastHoldForRaiseDescription);
+
+                    break;
+
+                case CustomComboPreset.SMN_ST_Ruin3_Emerald_Ruin3:
+                    ImGui.Indent();
+                    ImGui.TextDisabled("台服 7.30：這個選項沒有輸出收益（滑鼠移到問號看說明）");
+                    ImGui.SameLine();
+                    ImGuiComponents.HelpMarker(Ruin3EmeraldTooltip);
+                    ImGui.Unindent();
                     break;
 
                 case CustomComboPreset.SMN_ST_Advanced_Combo_Lucid:

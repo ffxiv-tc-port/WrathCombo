@@ -677,7 +677,8 @@ internal partial class SMN : Caster
             {               
                 if (GarudaAstralFlow && HasStatusEffect(Buffs.GarudasFavor))
                 {
-                    if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 1 or 3 && Role.CanSwiftcast()) // Forced Swiftcast option
+                    if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 1 or 3 && Role.CanSwiftcast() &&
+                        !HoldSwiftcastForRaise(swiftcastPhase, Config.SMN_ST_SwiftcastHoldForRaise)) // Forced Swiftcast option
                         return Role.Swiftcast;
                     
                     if (!IsMoving() || HasStatusEffect(Role.Buffs.Swiftcast))
@@ -702,7 +703,8 @@ internal partial class SMN : Caster
             #region Ifrit Phase
             if (IsIfritAttuned || OriginalHook(AstralFlow) is CrimsonCyclone or CrimsonStrike)
             {
-                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 2 or 3 && Role.CanSwiftcast())
+                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 2 or 3 && Role.CanSwiftcast() &&
+                    !HoldSwiftcastForRaise(swiftcastPhase, Config.SMN_ST_SwiftcastHoldForRaise))
                     return Role.Swiftcast;
 
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_EgiSummons_Attacks) && GemshineReady && 
@@ -887,7 +889,8 @@ internal partial class SMN : Caster
             {
                 if (GarudaAstralFlow && HasStatusEffect(Buffs.GarudasFavor))
                 {
-                    if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 1 or 3 && Role.CanSwiftcast()) // Forced Swiftcast option
+                    if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 1 or 3 && Role.CanSwiftcast() &&
+                        !HoldSwiftcastForRaise(swiftcastPhase, Config.SMN_AoE_SwiftcastHoldForRaise)) // Forced Swiftcast option
                         return Role.Swiftcast;
                    
                     if (!IsMoving() || HasStatusEffect(Role.Buffs.Swiftcast))
@@ -906,7 +909,8 @@ internal partial class SMN : Caster
             #region Ifrit Phase
             if (IsIfritAttuned || OriginalHook(AstralFlow) is CrimsonCyclone or CrimsonStrike)
             {
-                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 2 or 3 && (Role.CanSwiftcast()))
+                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiEgiMenu_SwiftcastEgi) && swiftcastPhase is 2 or 3 && (Role.CanSwiftcast()) &&
+                    !HoldSwiftcastForRaise(swiftcastPhase, Config.SMN_AoE_SwiftcastHoldForRaise))
                     return Role.Swiftcast;
 
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_EgiSummons_Attacks) && GemshineReady && 

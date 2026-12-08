@@ -181,6 +181,10 @@ internal partial class SMN
     internal static bool SearingPlanned(bool optionOn) =>
         SmnPolicy.SearingPlanned(optionOn, LevelChecked(SearingLight), LocalPlayer?.ClassJob.RowId == JobID);
 
+    /// <summary> 見 <see cref="SmnPolicy.HoldSwiftcastForRaise" />；復活集合要整串走一遍，前兩個條件成立才查。 </summary>
+    internal static bool HoldSwiftcastForRaise(int swiftcastPhase, bool optionOn) =>
+        SmnPolicy.HoldSwiftcastForRaise(swiftcastPhase, optionOn, true) && SimpleTarget.Stack.AllyToRaise is not null;
+
     #endregion
 
     #region Carbuncle Summoner

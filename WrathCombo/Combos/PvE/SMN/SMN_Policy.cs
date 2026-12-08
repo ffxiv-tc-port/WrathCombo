@@ -32,4 +32,12 @@ internal static class SmnPolicy
         !searingPlanned || !pooling || hasSearing;
 
     #endregion
+
+    #region Swiftcast
+
+    /// <summary> 彈性即刻詠唱（階段 3）且選項開著時，有可復活的隊友就先不放，留給復活。 </summary>
+    internal static bool HoldSwiftcastForRaise(int swiftcastPhase, bool optionOn, bool raiseTargetExists) =>
+        swiftcastPhase == 3 && optionOn && raiseTargetExists;
+
+    #endregion
 }
