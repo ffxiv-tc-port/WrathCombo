@@ -1,4 +1,5 @@
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Window.Functions;
 
@@ -29,9 +30,41 @@ internal partial class NIN
             NIN_VariantCure = new("NIN_VariantCure"),
             NIN_Adv_Opener_Selection = new("NIN_Adv_Opener_Selection", 0),
             NIN_Balance_Content = new("NIN_Balance_Content", 1),
-            Advanced_TrueNorth = new("Advanced_TrueNorth");
+            Advanced_TrueNorth = new("Advanced_TrueNorth"),
+            NIN_Burst_HoldFrom = new("NIN_Burst_HoldFrom", 40),
+            NIN_Burst_BurstAt = new("NIN_Burst_BurstAt", 15);
         public static UserBool
-            Advanced_ChargePool = new("Advanced_ChargePool");
+            Advanced_ChargePool = new("Advanced_ChargePool"),
+            NIN_Burst_Participate = new("NIN_Burst_Participate", true);
+
+        public static UserBoolArray
+            NIN_Burst_Hold = new("NIN_Burst_Hold", BurstJobKit.DefaultMask(NinBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(NIN_Burst_Participate, NIN_Burst_HoldFrom, NIN_Burst_BurstAt, NIN_Burst_Hold,
+                NinBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)NinBurstPolicy.Slot.TrickAttack, $"{TrickAttack.ActionName()}／{KunaisBane.ActionName()}",
+                        "連同準備用的水遁／風遁一起扣（不開始那次結印）；身上已有忍隱、剩 6 秒內照放。\n" +
+                        "扣住期間雷遁不再為它存層數（滿層照放）、夢幻三段等不再等它，忍氣快滿照放。"),
+                    new((int)NinBurstPolicy.Slot.Mug, $"{Mug.ActionName()}／{Dokumori.ActionName()}",
+                        "整段扣住，爆發時立刻放，不等攻其不備。"),
+                    new((int)NinBurstPolicy.Slot.Kassatsu, Kassatsu.ActionName(),
+                        "整段扣住。保留開始前就有的活殺自在照樣用掉，不讓它過期。"),
+                    new((int)NinBurstPolicy.Slot.Assassinate, $"{Assassinate.ActionName()}／{DreamWithinADream.ActionName()}",
+                        "整段扣住。"),
+                    new((int)NinBurstPolicy.Slot.TenChiJin, TenChiJin.ActionName(),
+                        "整段扣住（只擋開始，已開始的天地人照打完）。"),
+                    new((int)NinBurstPolicy.Slot.Bunshin, Bunshin.ActionName(),
+                        "整段扣住；殘影鐮鼬預備永不保留。"),
+                    new((int)NinBurstPolicy.Slot.Meisui, Meisui.ActionName(),
+                        "整段扣住（命水會吃掉忍隱）。"),
+                    new((int)NinBurstPolicy.Slot.Ninki, $"{Bhavacakra.ActionName()}／{Hellfrog.ActionName()}（忍氣）",
+                        "忍氣存著，到 85 照放一發免得溢出。"),
+                ],
+                "忍者：結印一旦開始（含忍術、天地人的後續）一律照打完，保留只擋開始。\n" +
+                "死者宮殿 51 層以上同步 60 級：天地人 70、分身之術 80、命水 72、忍氣 62 級起才有，180 層會扣攻其不備（含水遁）、奪取、活殺自在、夢幻三段。\n" +
+                "簡易模式照各項預設勾選。");
 
         internal static void Draw(CustomComboPreset preset)
         {
@@ -62,6 +95,7 @@ internal partial class NIN
 
                 case CustomComboPreset.NIN_ST_AdvancedMode:
                     UserConfig.DrawSliderInt(0, 10, BurnKazematoi, "Target HP% to dump all pooled Kazematoi below");
+                    DrawBurstOptions();
 
                     break;
 

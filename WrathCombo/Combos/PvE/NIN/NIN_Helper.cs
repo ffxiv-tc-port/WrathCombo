@@ -1,4 +1,6 @@
 ﻿using Dalamud.Game.ClientState.Statuses;
+using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
@@ -118,6 +120,78 @@ internal partial class NIN
     #endregion
 
     internal static bool InMudra = false;
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 忍者接爆發控制的轉接物件（雙劍師也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new NinBurstJob();
+
+    private sealed class NinBurstJob : IBurstJob
+    {
+        public string JobName => "忍者";
+
+        public BurstProfile Profile => NinBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.NIN_Burst_Participate, row, Config.NIN_Burst_HoldFrom, Config.NIN_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"忍術 {(LevelChecked(Ten) ? $"{GetRemainingCharges(Ten)}/{GetMaxCharges(Ten)} 層" : "未學")}｜" +
+            $"{OriginalHook(TrickAttack).ActionName()}冷卻 {CdText(OriginalHook(TrickAttack))}｜{OriginalHook(Mug).ActionName()}冷卻 {CdText(Mug)}｜" +
+            $"活殺自在冷卻 {CdText(Kassatsu)}｜忍隱 {GetStatusEffectRemainingTime(Buffs.ShadowWalker):F1} 秒｜忍氣 {GetJobGauge<NINGauge>().Ninki}";
+
+        private static string CdText(uint id) => LevelChecked(id) ? $"{GetCooldownRemainingTime(id):F1} 秒" : "未學";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>NIN_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(NinBurstPolicy.Profile) : Config.NIN_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, NinBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, NinBurstPolicy.Profile, (int)slot, facts);
+
+    // 結印中一律不扣、窗口判斷照舊：已開始的印與忍術不被保留打斷。
+    private static bool Signing => InMudra || HasStatusEffect(Buffs.Mudra);
+
+    /// <summary> 攻其不備／百雷銃（連同準備用的水遁、風遁）此刻扣住；45 級前戰鬥中拿不到忍隱，不扣。 </summary>
+    internal static bool TrickHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && Suiton.LevelChecked() && !Signing &&
+        BurstHeld(ctx, on, NinBurstPolicy.Slot.TrickAttack, HoldFacts.ForStatus(StatusLeft(Buffs.ShadowWalker)));
+
+    internal static bool MugHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.Mug, default);
+
+    internal static bool KassatsuHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.Kassatsu, default);
+
+    internal static bool AssassinateHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.Assassinate, default);
+
+    internal static bool TenChiJinHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.TenChiJin, default);
+
+    internal static bool BunshinHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.Bunshin, default);
+
+    internal static bool MeisuiHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.Meisui, default);
+
+    internal static bool NinkiHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, NinBurstPolicy.Slot.Ninki,
+            NinBurstPolicy.NinkiFacts(GetJobGauge<NINGauge>().Ninki));
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? System.Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
+
+    #endregion
     internal static NINOpenerMaxLevel4thGCDKunai Opener1 = new();
     internal static NINOpenerMaxLevel3rdGCDDokumori Opener2 = new();
     internal static NINOpenerMaxLevel3rdGCDKunai Opener3 = new();
