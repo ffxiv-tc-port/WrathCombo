@@ -54,7 +54,7 @@ internal partial class BLM : Caster
                         ActionReady(Transpose))
                         return Transpose;
 
-                    if (LevelChecked(Blizzard3) && UmbralIceStacks < 3 &&
+                    if (ActionReady(Blizzard3) && UmbralIceStacks < 3 &&
                         ActionReady(Role.Swiftcast) && !HasStatusEffect(Buffs.Triplecast))
                         return Role.Swiftcast;
                 }
@@ -139,7 +139,7 @@ internal partial class BLM : Caster
                 if (ActionReady(Despair))
                     return Despair;
 
-                if (LevelChecked(Blizzard3) &&
+                if (ActionReady(Blizzard3) &&
                     !HasStatusEffect(Role.Buffs.Swiftcast) && !HasStatusEffect(Buffs.Triplecast))
                     return Blizzard3;
 
@@ -147,6 +147,9 @@ internal partial class BLM : Caster
                     !LevelChecked(Fire3) &&
                     CurMp < MP.FireI)
                     return Transpose;
+
+                if (BlmPolicy.FireOutOfMpToBlizzard(LevelChecked(Transpose), ActionReady(FireSpam)))
+                    return OriginalHook(Blizzard);
             }
 
             if (IcePhase)
@@ -163,9 +166,12 @@ internal partial class BLM : Caster
 
                     if (ActionReady(Transpose) && !LevelChecked(Blizzard3))
                         return Transpose;
+
+                    if (BlmPolicy.IceFullToFire(LevelChecked(Fire3), LevelChecked(Transpose)))
+                        return Fire;
                 }
 
-                if (LevelChecked(Blizzard3) && UmbralIceStacks < 3 &&
+                if (ActionReady(Blizzard3) && UmbralIceStacks < 3 &&
                     (HasStatusEffect(Role.Buffs.Swiftcast) ||
                      HasStatusEffect(Buffs.Triplecast) ||
                      JustUsed(Freeze, 10f)))
@@ -175,12 +181,13 @@ internal partial class BLM : Caster
                     return BlizzardSpam;
             }
 
-            if (LevelChecked(Fire3))
-                return CurMp >= 7500
-                    ? Fire3
-                    : Blizzard3;
-
-            return actionID;
+            return BlmPolicy.FallbackGcd(LevelChecked(Fire3), ActionReady(Blizzard3), CurMp) switch
+            {
+                BlmPolicy.FallbackPick.Fire3 => Fire3,
+                BlmPolicy.FallbackPick.Blizzard3 => Blizzard3,
+                BlmPolicy.FallbackPick.Blizzard => OriginalHook(Blizzard),
+                _ => actionID,
+            };
         }
     }
 
@@ -251,7 +258,7 @@ internal partial class BLM : Caster
                         ActionReady(Transpose))
                         return Transpose;
 
-                    if (LevelChecked(Blizzard3) && UmbralIceStacks < 3)
+                    if (ActionReady(Blizzard3) && UmbralIceStacks < 3)
                     {
                         if (IsEnabled(CustomComboPreset.BLM_ST_Swiftcast) &&
                             ActionReady(Role.Swiftcast) && !HasStatusEffect(Buffs.Triplecast))
@@ -350,7 +357,7 @@ internal partial class BLM : Caster
                     ActionReady(Despair))
                     return Despair;
 
-                if (LevelChecked(Blizzard3) &&
+                if (ActionReady(Blizzard3) &&
                     !HasStatusEffect(Role.Buffs.Swiftcast) && !HasStatusEffect(Buffs.Triplecast))
                     return Blizzard3;
 
@@ -359,6 +366,9 @@ internal partial class BLM : Caster
                     !LevelChecked(Fire3) &&
                     CurMp < MP.FireI)
                     return Transpose;
+
+                if (BlmPolicy.FireOutOfMpToBlizzard(LevelChecked(Transpose), ActionReady(FireSpam)))
+                    return OriginalHook(Blizzard);
             }
 
             if (IcePhase)
@@ -377,9 +387,12 @@ internal partial class BLM : Caster
                         ActionReady(Transpose) &&
                         !LevelChecked(Blizzard3))
                         return Transpose;
+
+                    if (BlmPolicy.IceFullToFire(LevelChecked(Fire3), LevelChecked(Transpose)))
+                        return Fire;
                 }
 
-                if (LevelChecked(Blizzard3) && UmbralIceStacks < 3 &&
+                if (ActionReady(Blizzard3) && UmbralIceStacks < 3 &&
                     (HasStatusEffect(Role.Buffs.Swiftcast) ||
                      HasStatusEffect(Buffs.Triplecast) ||
                      JustUsed(Freeze, 10f)))
@@ -389,12 +402,13 @@ internal partial class BLM : Caster
                     return BlizzardSpam;
             }
 
-            if (LevelChecked(Fire3))
-                return CurMp >= 7500
-                    ? Fire3
-                    : Blizzard3;
-
-            return actionID;
+            return BlmPolicy.FallbackGcd(LevelChecked(Fire3), ActionReady(Blizzard3), CurMp) switch
+            {
+                BlmPolicy.FallbackPick.Fire3 => Fire3,
+                BlmPolicy.FallbackPick.Blizzard3 => Blizzard3,
+                BlmPolicy.FallbackPick.Blizzard => OriginalHook(Blizzard),
+                _ => actionID,
+            };
         }
     }
 
