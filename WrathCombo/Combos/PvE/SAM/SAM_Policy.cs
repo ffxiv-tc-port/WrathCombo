@@ -84,4 +84,18 @@ internal static class SamPolicy
     /// <summary> 葉隱：範圍分支上 3 閃都在（雪月花或 100 級的天道雪月花）時把閃換成劍氣。 </summary>
     internal static bool HagakureReady(uint iaijutsuHook, uint midare, uint tendoMidare) =>
         iaijutsuHook == midare || iaijutsuHook == tendoMidare;
+
+    /// <summary>
+    ///     居合術子項（4 格：彼岸花、天下五劍、雪月花、燕回返）新鍵的首次初值。
+    ///     舊鍵有任何一格勾著＝使用者選過，照抄（缺的補 false）；舊鍵是空或全空＝沒選過（開設定頁會被補成全 false），回 null＝用新鍵預設（全勾）。
+    /// </summary>
+    internal static bool[]? MigrateIaijutsuOption(bool[]? old)
+    {
+        if (old is null || System.Array.IndexOf(old, true) < 0)
+            return null;
+
+        var v = new bool[4];
+        System.Array.Copy(old, v, System.Math.Min(4, old.Length));
+        return v;
+    }
 }

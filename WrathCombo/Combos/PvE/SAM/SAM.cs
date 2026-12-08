@@ -356,7 +356,7 @@ internal partial class SAM : Melee
             if (IsEnabled(CustomComboPreset.SAM_ST_Damage))
             {
                 if (IsEnabled(CustomComboPreset.SAM_ST_CDs_Iaijutsu) &&
-                    SAM_ST_CDs_IaijutsuOption[3] && UseTsubame)
+                    SAM_ST_CDs_IaijutsuOption_v2[3] && UseTsubame)
                     return OriginalHook(TsubameGaeshi);
 
                 //Ogi Namikiri Features

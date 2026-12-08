@@ -1,7 +1,9 @@
 using Dalamud.Bindings.ImGui;
 using ECommons.LanguageHelpers;
+using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Extensions;
+using WrathCombo.Services;
 using WrathCombo.Window.Functions;
 using static WrathCombo.Window.Functions.UserConfig;
 namespace WrathCombo.Combos.PvE;
@@ -22,12 +24,12 @@ internal partial class SAM
                     break;
 
                 case CustomComboPreset.SAM_ST_CDs_Iaijutsu:
-                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption, $"Add {Higanbana.ActionName()}", "Will use Higanbana depending on suboptions.", 4, 0);
-                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption, $"Add {TenkaGoken.ActionName()}", "Will Use Tenka Goken when lvlsynched below lvl 50.", 4, 1);
-                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption, $"Use {MidareSetsugekka.ActionName()}", "Will use Midare Setsugekka and Tendo Setsugekka.", 4, 2);
-                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption, $"Use {TsubameGaeshi.ActionName()}", "Will use Tsubame-gaeshi and Tendo Kaeshi Setsugekka.", 4, 3);
+                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption_v2, $"Add {Higanbana.ActionName()}", "Will use Higanbana depending on suboptions.", 4, 0);
+                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption_v2, $"Add {TenkaGoken.ActionName()}", "Will Use Tenka Goken when lvlsynched below lvl 50.", 4, 1);
+                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption_v2, $"Use {MidareSetsugekka.ActionName()}", "Will use Midare Setsugekka and Tendo Setsugekka.", 4, 2);
+                    DrawHorizontalMultiChoice(SAM_ST_CDs_IaijutsuOption_v2, $"Use {TsubameGaeshi.ActionName()}", "Will use Tsubame-gaeshi and Tendo Kaeshi Setsugekka.", 4, 3);
 
-                    if (SAM_ST_CDs_IaijutsuOption[0])
+                    if (SAM_ST_CDs_IaijutsuOption_v2[0])
                     {
                         ImGui.Indent();
                         DrawHorizontalRadioButton(SAM_ST_Higanbana_Suboption,
@@ -176,8 +178,24 @@ internal partial class SAM
             SAM_Oka_KenkiOvercap = new("SAM_Oka_KenkiOvercap"),
             SAM_Mangetsu_KenkiOvercap = new("SAM_Mangetsu_KenkiOvercap");
 
+        // 舊鍵沒有預設值＝沒勾過的人居合術、燕回返全不放；只留著給新鍵搬值，不再讀。
         public static UserBoolArray
-            SAM_ST_CDs_IaijutsuOption = new("SAM_ST_CDs_IaijutsuOption");
+            SAM_ST_CDs_IaijutsuOption = new("SAM_ST_CDs_IaijutsuOption"),
+            SAM_ST_CDs_IaijutsuOption_v2 = NewIaijutsuOptionV2();
+
+        private static UserBoolArray NewIaijutsuOptionV2()
+        {
+            const string key = "SAM_ST_CDs_IaijutsuOption_v2";
+            if (!PluginConfiguration.CustomBoolArrayValues.ContainsKey(key) &&
+                PluginConfiguration.CustomBoolArrayValues.TryGetValue("SAM_ST_CDs_IaijutsuOption", out var old) &&
+                SamPolicy.MigrateIaijutsuOption(old) is { } migrated)
+            {
+                PluginConfiguration.SetCustomBoolArrayValue(key, migrated);
+                Service.Configuration.Save();
+            }
+
+            return new(key, [true, true, true, true]);
+        }
 
         #endregion
     }
