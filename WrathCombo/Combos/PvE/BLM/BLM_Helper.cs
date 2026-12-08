@@ -57,6 +57,22 @@ internal partial class BLM
     internal static bool HasPolyglotStacks() =>
         PolyglotStacks > 0;
 
+    internal static bool PolyglotCastableNow =>
+        BlmPolicy.PolyglotCastable(TraitLevelChecked(Traits.EnhancedFoul), IsMoving());
+
+    /// <summary> 66 級前移動中的崩潰，星極火中先換成其他瞬發；0＝沒有可放的。 </summary>
+    internal static uint ScatheMovementAction(uint thunderAction) =>
+        BlmPolicy.ScatheFiller(FirePhase,
+            LevelChecked(Fire3) && HasStatusEffect(Buffs.Firestarter),
+            LevelChecked(thunderAction) && HasStatusEffect(Buffs.Thunderhead),
+            ActionReady(Scathe)) switch
+        {
+            BlmPolicy.MoveFill.Fire3 => Fire3,
+            BlmPolicy.MoveFill.Thunder => OriginalHook(thunderAction),
+            BlmPolicy.MoveFill.Scathe => Scathe,
+            _ => 0,
+        };
+
     #region Movement Prio
 
     private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)

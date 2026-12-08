@@ -63,10 +63,7 @@ internal partial class BLM : Caster
                     return Manaward;
             }
 
-            if (IsMoving() && !LevelChecked(Triplecast))
-                return Scathe;
-
-            if (HasMaxPolyglotStacks && PolyglotTimer <= 5000)
+            if (HasMaxPolyglotStacks && PolyglotTimer <= 5000 && PolyglotCastableNow)
                 return LevelChecked(Xenoglossy)
                     ? Xenoglossy
                     : Foul;
@@ -102,7 +99,7 @@ internal partial class BLM : Caster
                 if (ActionReady(Role.Swiftcast) && !HasStatusEffect(Buffs.Triplecast))
                     return Role.Swiftcast;
 
-                if (HasPolyglotStacks() &&
+                if (HasPolyglotStacks() && PolyglotCastableNow &&
                     !HasStatusEffect(Buffs.Triplecast) &&
                     !HasStatusEffect(Role.Buffs.Swiftcast))
                     return LevelChecked(Xenoglossy)
@@ -110,10 +107,14 @@ internal partial class BLM : Caster
                         : Foul;
             }
 
+            if (IsMoving() && !LevelChecked(Triplecast) &&
+                ScatheMovementAction(Thunder) is var moveFill and not 0)
+                return moveFill;
+
             if (FirePhase)
             {
                 // TODO: Revisit when Raid Buff checks are in place
-                if ((PolyglotStacks > 1))
+                if (PolyglotStacks > 1 && PolyglotCastableNow)
                     return LevelChecked(Xenoglossy)
                         ? Xenoglossy
                         : Foul;
@@ -279,13 +280,9 @@ internal partial class BLM : Caster
                     return Manaward;
             }
 
-            if (IsEnabled(CustomComboPreset.BLM_ST_UseScathe) &&
-                IsMoving() && !LevelChecked(Triplecast))
-                return Scathe;
-
             //Overcap protection
             if (IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) &&
-                HasMaxPolyglotStacks && PolyglotTimer <= 5000)
+                HasMaxPolyglotStacks && PolyglotTimer <= 5000 && PolyglotCastableNow)
                 return LevelChecked(Xenoglossy)
                     ? Xenoglossy
                     : Foul;
@@ -321,10 +318,15 @@ internal partial class BLM : Caster
                 }
             }
 
+            if (IsEnabled(CustomComboPreset.BLM_ST_UseScathe) &&
+                IsMoving() && !LevelChecked(Triplecast) &&
+                ScatheMovementAction(Thunder) is var moveFill and not 0)
+                return moveFill;
+
             if (FirePhase)
             {
                 // TODO: Revisit when Raid Buff checks are in place
-                if (IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) &&
+                if (IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) && PolyglotCastableNow &&
                     ((BLM_ST_MovementOption[3] &&
                       PolyglotStacks > BLM_ST_Polyglot_Movement &&
                       PolyglotStacks > BLM_ST_Polyglot_Save) ||
@@ -450,7 +452,7 @@ internal partial class BLM : Caster
             }
 
             if ((EndOfFirePhase || EndOfIcePhase || EndOfIcePhaseAoEMaxLevel) &&
-                HasPolyglotStacks())
+                HasPolyglotStacks() && PolyglotCastableNow)
                 return Foul;
 
             if (HasStatusEffect(Buffs.Thunderhead) && LevelChecked(Thunder2) &&
@@ -550,7 +552,7 @@ internal partial class BLM : Caster
 
             if (IsEnabled(CustomComboPreset.BLM_AoE_UsePolyglot) &&
                 (EndOfFirePhase || EndOfIcePhase || EndOfIcePhaseAoEMaxLevel) &&
-                HasPolyglotStacks())
+                HasPolyglotStacks() && PolyglotCastableNow)
                 return Foul;
 
             if (IsEnabled(CustomComboPreset.BLM_AoE_Thunder) &&

@@ -53,4 +53,35 @@ internal static class BlmPolicy
     /// </summary>
     internal static bool AoEIceExit(bool heartTraitLearned, int hearts, uint mp, bool flareReady) =>
         hearts == 3 || !heartTraitLearned && flareReady && mp >= 5000 || mp >= MaxMp;
+
+    /// <summary>
+    ///     通曉技（異言／穢濁）現在放不放得出來：80 級前穢濁要詠唱 2 秒，移動中回傳它＝這一輪什麼都不放，
+    ///     溢出保護那層照樣作廢。80 級起穢濁瞬發、異言也學會了。
+    /// </summary>
+    internal static bool PolyglotCastable(bool foulInstant, bool moving) => foulInstant || !moving;
+
+    internal enum MoveFill
+    {
+        None,
+        Fire3,
+        Thunder,
+        Scathe,
+    }
+
+    /// <summary>
+    ///     66 級前移動中最後的退路：星極火中先用火苗（大火焰瞬發、免費）或雲砧（雷電瞬發，換屬性時會再給），
+    ///     都沒有才崩潰（每發 800 MP，星極火中 MP 不會回）。其他屬性直接崩潰。崩潰沒學會時回傳 None。
+    /// </summary>
+    internal static MoveFill ScatheFiller(bool astralFire, bool firestarterUsable, bool thunderheadUsable, bool scatheReady)
+    {
+        if (astralFire)
+        {
+            if (firestarterUsable)
+                return MoveFill.Fire3;
+            if (thunderheadUsable)
+                return MoveFill.Thunder;
+        }
+
+        return scatheReady ? MoveFill.Scathe : MoveFill.None;
+    }
 }
