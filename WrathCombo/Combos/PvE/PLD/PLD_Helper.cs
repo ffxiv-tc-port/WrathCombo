@@ -1,8 +1,10 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
 
@@ -151,6 +153,47 @@ internal partial class PLD
             GetRemainingCharges(Intervene) >= 2 &&
             IsOffCooldown(GoringBlade);
     }
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 騎士接爆發控制的轉接物件（劍術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new PldBurstJob();
+
+    private sealed class PldBurstJob : IBurstJob
+    {
+        public string JobName => "騎士";
+
+        public BurstProfile Profile => PldBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.PLD_Burst_Participate, row, Config.PLD_Burst_HoldFrom, Config.PLD_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"MP {LocalPlayer.CurrentMp}｜戰逃反應冷卻 {GetCooldownRemainingTime(FightOrFlight):F1} 秒｜" +
+            $"{OriginalHook(Requiescat).ActionName()} {(LevelChecked(Requiescat) ? $"冷卻 {GetCooldownRemainingTime(Requiescat):F1} 秒" : "未學")}｜" +
+            $"調停 {(LevelChecked(Intervene) ? $"{GetRemainingCharges(Intervene)}/{GetMaxCharges(Intervene)} 次" : "未學")}｜" +
+            $"忠義 {Gauge.OathGauge}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>PLD_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(PldBurstPolicy.Profile) : Config.PLD_Burst_Hold;
+
+    /// <summary> 這一槽此刻要扣（保留階段、有勾、規則說要扣）；不在保留時恆為 false、不讀遊戲狀態。 </summary>
+    internal static bool BurstHeld(in BurstContext ctx, bool[] on, PldBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, PldBurstPolicy.Profile, (int)slot,
+            slot == PldBurstPolicy.Slot.Intervene
+                ? HoldFacts.ForCharges(GetRemainingCharges(Intervene), GetMaxCharges(Intervene))
+                : default);
 
     #endregion
 

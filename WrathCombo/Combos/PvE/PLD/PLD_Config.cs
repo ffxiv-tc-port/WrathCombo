@@ -3,6 +3,7 @@ using ECommons.ImGuiMethods;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using WrathCombo.Window.Functions;
 using BossAvoidance = WrathCombo.Combos.PvE.All.Enums.BossAvoidance;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
@@ -64,11 +65,14 @@ internal partial class PLD
             PLD_Mit_ArmsLength_EnemyCount = new("PLD_Mit_ArmsLength_EnemyCount", 0),
             PLD_Mit_Bulwark_Health = new("PLD_Mit_Bulwark_Health", 50),
             PLD_Mit_HallowedGround_Health = new("PLD_Mit_HallowedGround_Health", 35),
-            PLD_Mit_Clemency_Health = new("PLD_Mit_Clemency_Health", 40);
+            PLD_Mit_Clemency_Health = new("PLD_Mit_Clemency_Health", 40),
+            PLD_Burst_HoldFrom = new("PLD_Burst_HoldFrom", 40),
+            PLD_Burst_BurstAt = new("PLD_Burst_BurstAt", 15);
 
 
         public static UserBool
-            PLD_RetargetStunLockout = new("PLD_RetargetStunLockout");
+            PLD_RetargetStunLockout = new("PLD_RetargetStunLockout"),
+            PLD_Burst_Participate = new("PLD_Burst_Participate", true);
 
         public static UserIntArray
             PLD_Mit_Priorities = new("PLD_Mit_Priorities");
@@ -79,16 +83,41 @@ internal partial class PLD
                 [true, true]),
             PLD_Mit_HallowedGround_Difficulty = new(
                 "PLD_Mit_HallowedGround_Difficulty",
-                [true, false]);
+                [true, false]),
+            PLD_Burst_Hold = new("PLD_Burst_Hold", BurstJobKit.DefaultMask(PldBurstPolicy.Profile));
 
         public static readonly ContentCheck.ListSet
             PLD_Mit_HallowedGround_Max_DifficultyListSet = ContentCheck.ListSet.Halved,
             PLD_Mit_HallowedGround_DifficultyListSet = ContentCheck.ListSet.Halved;
 
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(PLD_Burst_Participate, PLD_Burst_HoldFrom, PLD_Burst_BurstAt, PLD_Burst_Hold,
+                PldBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)PldBurstPolicy.Slot.FightOrFlight, FightOrFlight.ActionName(),
+                        "整段扣住，爆發時在近戰內立刻插：不等連擊位置與王權劍，也不套「目標血量低於多少不開」。"),
+                    new((int)PldBurstPolicy.Slot.Requiescat, $"{Requiescat.ActionName()}／{Imperator.ActionName()}",
+                        "整段扣住，爆發時接在戰逃反應之後放。\n" +
+                        "沒勾而戰逃反應扣著時照冷卻放；爆發時戰逃反應不再等它轉好。"),
+                    new((int)PldBurstPolicy.Slot.Intervene, Intervene.ActionName(),
+                        "只有進階模式會用。次數存到滿；滿了照放一次。爆發時不留保留次數、不等戰逃反應。"),
+                    new((int)PldBurstPolicy.Slot.CircleOfScorn, CircleOfScorn.ActionName(),
+                        "預設不勾：冷卻 30 秒，保留 100 秒約少放 3 次，划不來。\n" +
+                        "沒勾時，戰逃反應扣著的期間照冷卻放（不再等戰逃反應）。"),
+                    new((int)PldBurstPolicy.Slot.SpiritsWithin, $"{SpiritsWithin.ActionName()}／{Expiacion.ActionName()}",
+                        "預設不勾，理由同上。"),
+                ],
+                "騎士：死者宮殿 51 層以上同步 60 級，預設會扣的只有戰逃反應（安魂祈禱 68 級、調停 62 級學不到）。\n" +
+                "減傷、下踢的首領防護、位移落點判定在爆發時照常生效。劍術士沿用騎士的設定；簡易模式照各項預設勾選。");
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
+                case CustomComboPreset.PLD_ST_AdvancedMode:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.PLD_ST_AdvancedMode_BalanceOpener:
                     UserConfig.DrawBossOnlyChoice(PLD_Balance_Content);
                     break;
