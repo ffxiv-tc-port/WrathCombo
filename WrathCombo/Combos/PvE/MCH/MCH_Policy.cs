@@ -1,3 +1,5 @@
+using WrathCombo.Data;
+
 namespace WrathCombo.Combos.PvE;
 
 /// <summary>
@@ -40,4 +42,59 @@ internal static class MchPolicy
     internal static bool QueenHeldForWildfire(bool wildfireLearned, float wildfireRemaining, float gcd,
         System.Func<bool> wildfireAllowed) =>
         wildfireLearned && wildfireRemaining <= gcd && wildfireAllowed();
+
+    /// <summary>
+    ///     首領血量窗「保留」時要扣住的技能（設定 <c>MCH_DD180_Hold</c> 的索引）。
+    ///     新項目只能加在尾端：設定檔存的是依索引排列的布林陣列。
+    /// </summary>
+    internal enum HoldSlot
+    {
+        Wildfire = 0,
+        Hypercharge = 1,
+        Reassemble = 2,
+        Drill = 3,
+        HotShotAirAnchor = 4,
+        ChainsawExcavator = 5,
+        GaussRicochet = 6,
+        Queen = 7,
+        BarrelStabilizer = 8,
+    }
+
+    internal const int HoldSlotCount = 9;
+
+    internal static bool Holds(BossHpPhase phase, bool holdOption) =>
+        phase == BossHpPhase.Hold && holdOption;
+
+    /// <summary> 槍管加熱給的「超荷預備」有時效，扣著＝白白過期，所以身上有就照放。 </summary>
+    internal static bool HyperchargeHeld(BossHpPhase phase, bool holdOption, bool hyperchargedBuff) =>
+        Holds(phase, holdOption) && !hyperchargedBuff;
+
+    /// <summary> 整備只扣住最後一層：多出來的層數扣著也只是停止充能。 </summary>
+    internal static bool ReassembleHeld(BossHpPhase phase, bool holdOption, uint charges) =>
+        Holds(phase, holdOption) && charges <= 1;
+
+    /// <summary> 過熱中照放：熱衝擊每發縮短冷卻，扣著會讓縮短的時間溢出。 </summary>
+    internal static bool GaussHeld(BossHpPhase phase, bool holdOption, bool overheated) =>
+        Holds(phase, holdOption) && !overheated;
+
+    /// <summary>
+    ///     既有閘門（目標血量門檻、只對首領、電能快滿、鑽頭讓野火等）在爆發窗一律放行；其他階段照閘門原本的答案。
+    /// </summary>
+    internal static bool GateOpen(BossHpPhase phase, bool legacyGateAllows) =>
+        phase == BossHpPhase.Burst || legacyGateAllows;
+
+    /// <summary> 爆發時不留「手動用」的層數。 </summary>
+    internal static int ChargePool(BossHpPhase phase, int configuredPool) =>
+        phase == BossHpPhase.Burst ? 0 : configuredPool;
+
+    /// <summary>
+    ///     爆發中什麼時候開超荷。<paramref name="order" />：0＝熱量夠就先開（配野火、熱衝擊最早打出去）；
+    ///     1＝鑽頭可用時先打鑽頭（配整備），鑽頭進冷卻後才開。
+    /// </summary>
+    internal static bool BurstHyperchargeNow(int order, bool drillLearned, bool drillReady) =>
+        order != 1 || !(drillLearned && drillReady);
+
+    /// <summary> 爆發中浮游砲塔電能夠就叫：砲塔的傷害是持續打出來的，越早叫打得越多。 </summary>
+    internal static bool BurstQueenNow(bool queenReady, bool robotActive, int battery) =>
+        queenReady && !robotActive && battery >= 50;
 }

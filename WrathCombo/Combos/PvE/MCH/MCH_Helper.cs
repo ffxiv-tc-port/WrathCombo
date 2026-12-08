@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Linq;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.MCH.Config;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using static WrathCombo.Data.ActionWatching;
@@ -33,7 +34,8 @@ internal partial class MCH
 
     #region Queen
 
-    internal static bool UseQueen()
+    /// <param name="wildfireHeld"> 野火被首領血量窗扣住時不讓路，否則砲塔會等一個不會來的野火。 </param>
+    internal static bool UseQueen(bool wildfireHeld = false)
     {
         if (!HasStatusEffect(Buffs.Wildfire) &&
             !JustUsed(OriginalHook(Heatblast)) && ActionReady(RookAutoturret) &&
@@ -41,8 +43,9 @@ internal partial class MCH
         {
             if ((MCH_ST_Adv_Turret_SubOption == 0 || InBossEncounter() ||
                  IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) && InBossEncounter()) &&
-                !MchPolicy.QueenHeldForWildfire(LevelChecked(Wildfire), GetCooldownRemainingTime(Wildfire), GCD,
-                    WildfireGateAllowsCheck))
+                (wildfireHeld ||
+                 !MchPolicy.QueenHeldForWildfire(LevelChecked(Wildfire), GetCooldownRemainingTime(Wildfire), GCD,
+                     WildfireGateAllowsCheck)))
             {
                 if (LevelChecked(BarrelStabilizer))
                 {
@@ -127,7 +130,7 @@ internal partial class MCH
         !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_ST_ReassemblePool ||
         !IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble);
 
-    internal static bool Reassembled()
+    internal static bool Reassembled(BossHpPhase phase = BossHpPhase.None)
     {
         if (!JustUsed(OriginalHook(Heatblast)) && !HasStatusEffect(Buffs.Reassembled) &&
             ActionReady(Reassemble) && !JustUsed(OriginalHook(Heatblast)))
@@ -136,7 +139,8 @@ internal partial class MCH
                  IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[0] &&
                  (MCH_ST_Adv_Excavator_SubOption == 1 && !InBossEncounter() ||
                   IsNotEnabled(CustomComboPreset.MCH_ST_Adv_TurretQueen))) &&
-                LevelChecked(Excavator) && HasStatusEffect(Buffs.ExcavatorReady))
+                LevelChecked(Excavator) && HasStatusEffect(Buffs.ExcavatorReady) &&
+                !HeldByBossWindow(phase, MchPolicy.HoldSlot.ChainsawExcavator))
                 return true;
 
             if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) && InBossEncounter() ||
@@ -149,19 +153,22 @@ internal partial class MCH
                  BSUsed % 3 is 2 && Battery <= 40 ||
                  BSUsed % 3 is 0 && Battery <= 50 ||
                  BSUsed % 3 is 1 && Battery <= 60 ||
-                 GetStatusEffectRemainingTime(Buffs.ExcavatorReady) <= 6))
+                 GetStatusEffectRemainingTime(Buffs.ExcavatorReady) <= 6) &&
+                !HeldByBossWindow(phase, MchPolicy.HoldSlot.ChainsawExcavator))
                 return true;
 
             if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
                  IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[1]) &&
-                !LevelChecked(Excavator) && !MaxBattery && LevelChecked(Chainsaw) &&
-                GetCooldownRemainingTime(Chainsaw) <= GCD)
+                !LevelChecked(Excavator) && MchPolicy.GateOpen(phase, !MaxBattery) && LevelChecked(Chainsaw) &&
+                GetCooldownRemainingTime(Chainsaw) <= GCD &&
+                !HeldByBossWindow(phase, MchPolicy.HoldSlot.ChainsawExcavator))
                 return true;
 
             if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
                  IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[2]) &&
-                !MaxBattery && LevelChecked(AirAnchor) &&
-                GetCooldownRemainingTime(AirAnchor) <= GCD)
+                MchPolicy.GateOpen(phase, !MaxBattery) && LevelChecked(AirAnchor) &&
+                GetCooldownRemainingTime(AirAnchor) <= GCD &&
+                !HeldByBossWindow(phase, MchPolicy.HoldSlot.HotShotAirAnchor))
                 return true;
 
             if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
@@ -170,12 +177,70 @@ internal partial class MCH
                 (!LevelChecked(AirAnchor) && MCH_ST_Reassembled[2] || !MCH_ST_Reassembled[2]) &&
                 ActionReady(Drill) &&
                 // 與 Tools 的鑽頭同一道野火保留；不然整備放了、鑽頭卻被扣住，整備落到連擊上。
-                !MchPolicy.DrillHeldForWildfire(GetCooldownRemainingTime(Wildfire), RemainingGCD, 0.5f))
+                MchPolicy.GateOpen(phase, !MchPolicy.DrillHeldForWildfire(GetCooldownRemainingTime(Wildfire), RemainingGCD, 0.5f)) &&
+                !HeldByBossWindow(phase, MchPolicy.HoldSlot.Drill))
                 return true;
         }
 
         return false;
     }
+
+    #endregion
+
+    #region 首領血量窗（死者宮殿 180 層）
+
+    // 先判階段再讀設定與遊戲狀態：不在保留窗時每次呼叫只多一個比較。
+    private static bool HoldOption(MchPolicy.HoldSlot slot) => MCH_DD180_Hold[(int)slot];
+
+    internal static bool HeldByBossWindow(BossHpPhase phase, MchPolicy.HoldSlot slot) =>
+        phase == BossHpPhase.Hold && MchPolicy.Holds(phase, HoldOption(slot));
+
+    internal static bool HyperchargeHeldByBossWindow(BossHpPhase phase) =>
+        phase == BossHpPhase.Hold &&
+        MchPolicy.HyperchargeHeld(phase, HoldOption(MchPolicy.HoldSlot.Hypercharge), HasStatusEffect(Buffs.Hypercharged));
+
+    internal static bool ReassembleHeldByBossWindow(BossHpPhase phase) =>
+        phase == BossHpPhase.Hold &&
+        MchPolicy.ReassembleHeld(phase, HoldOption(MchPolicy.HoldSlot.Reassemble), GetRemainingCharges(Reassemble));
+
+    internal static bool GaussHeldByBossWindow(BossHpPhase phase) =>
+        phase == BossHpPhase.Hold &&
+        MchPolicy.GaussHeld(phase, HoldOption(MchPolicy.HoldSlot.GaussRicochet), IsOverheated);
+
+    private static BossHpPhase _lastBossPhase;
+
+    /// <summary> 目前目標落在哪個血量窗；每次呼叫都重查目標，不保存物件。階段改變時記一行 Information。 </summary>
+    internal static BossHpPhase StBossPhase()
+    {
+        BossHpPhase phase = BossHpPhase.None;
+        float hp = 0f;
+        if (MCH_DD180_Enabled && CurrentTarget is IBattleChara target && BossHpWindow.IsListedBoss(target.BaseId))
+        {
+            hp = GetTargetHPPercent(target);
+            phase = BossHpWindow.Classify(true, hp, MCH_DD180_HoldFrom, MCH_DD180_BurstAt);
+        }
+
+        if (phase != _lastBossPhase)
+        {
+            BossHpPhase from = _lastBossPhase;
+            _lastBossPhase = phase;
+            Svc.Log.Information(
+                $"[MCH][死者宮殿180] {PhaseName(from)}→{PhaseName(phase)}｜首領 HP {(hp > 0f ? $"{hp:F1}%" : "?（目標不是該首領或已倒）")}｜" +
+                $"野火冷卻 {GetCooldownRemainingTime(Wildfire):F1} 秒｜熱量 {Heat}｜電能 {Battery}｜" +
+                $"整備 {GetRemainingCharges(Reassemble)} 層｜鑽頭冷卻 {GetCooldownRemainingTime(Drill):F1} 秒｜" +
+                $"虹吸彈 {GetRemainingCharges(OriginalHook(GaussRound))}／跳彈射擊 {GetRemainingCharges(OriginalHook(Ricochet))} 層｜" +
+                $"砲塔{(RobotActive ? "在場" : "未叫")}");
+        }
+
+        return phase;
+    }
+
+    private static string PhaseName(BossHpPhase phase) => phase switch
+    {
+        BossHpPhase.Hold => "保留",
+        BossHpPhase.Burst => "爆發",
+        _ => "一般",
+    };
 
     #endregion
 
@@ -194,13 +259,15 @@ internal partial class MCH
         !LevelChecked(Chainsaw) ||
         LevelChecked(Chainsaw) && GetCooldownRemainingTime(Chainsaw) >= 9;
 
-    internal static bool Tools(ref uint actionID)
+    /// <summary> <paramref name="phase" /> 只有進階單體循環會傳；簡易模式用預設值＝行為不變。 </summary>
+    internal static bool Tools(ref uint actionID, BossHpPhase phase = BossHpPhase.None)
     {
         if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) && !InBossEncounter() ||
              IsEnabled(CustomComboPreset.MCH_ST_Adv_Excavator) && ReassembledExcavatorST &&
              (MCH_ST_Adv_Excavator_SubOption == 1 && !InBossEncounter() ||
               IsNotEnabled(CustomComboPreset.MCH_ST_Adv_TurretQueen))) &&
-            LevelChecked(Excavator) && HasStatusEffect(Buffs.ExcavatorReady))
+            LevelChecked(Excavator) && HasStatusEffect(Buffs.ExcavatorReady) &&
+            !HeldByBossWindow(phase, MchPolicy.HoldSlot.ChainsawExcavator))
         {
             actionID = Excavator;
 
@@ -216,7 +283,8 @@ internal partial class MCH
              BSUsed % 3 is 2 && Battery <= 40 ||
              BSUsed % 3 is 0 && Battery <= 50 ||
              BSUsed % 3 is 1 && Battery <= 60 ||
-             GetStatusEffectRemainingTime(Buffs.ExcavatorReady) <= 6))
+             GetStatusEffectRemainingTime(Buffs.ExcavatorReady) <= 6) &&
+            !HeldByBossWindow(phase, MchPolicy.HoldSlot.ChainsawExcavator))
         {
             actionID = Excavator;
 
@@ -225,8 +293,9 @@ internal partial class MCH
 
         if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
              IsEnabled(CustomComboPreset.MCH_ST_Adv_Chainsaw) && ReassembledChainsawST) &&
-            !MaxBattery && !HasStatusEffect(Buffs.ExcavatorReady) && LevelChecked(Chainsaw) &&
-            GetCooldownRemainingTime(Chainsaw) <= GCD / 2)
+            MchPolicy.GateOpen(phase, !MaxBattery) && !HasStatusEffect(Buffs.ExcavatorReady) && LevelChecked(Chainsaw) &&
+            GetCooldownRemainingTime(Chainsaw) <= GCD / 2 &&
+            !HeldByBossWindow(phase, MchPolicy.HoldSlot.ChainsawExcavator))
         {
             actionID = Chainsaw;
 
@@ -235,8 +304,9 @@ internal partial class MCH
 
         if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
              IsEnabled(CustomComboPreset.MCH_ST_Adv_AirAnchor) && ReassembledAnchorST) &&
-            !MaxBattery && LevelChecked(AirAnchor) &&
-            GetCooldownRemainingTime(AirAnchor) <= GCD / 2)
+            MchPolicy.GateOpen(phase, !MaxBattery) && LevelChecked(AirAnchor) &&
+            GetCooldownRemainingTime(AirAnchor) <= GCD / 2 &&
+            !HeldByBossWindow(phase, MchPolicy.HoldSlot.HotShotAirAnchor))
         {
             actionID = AirAnchor;
 
@@ -246,7 +316,8 @@ internal partial class MCH
         if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
              IsEnabled(CustomComboPreset.MCH_ST_Adv_Drill) && ReassembledDrillST) &&
             !JustUsed(Drill) &&
-            ActionReady(Drill) && !MchPolicy.DrillHeldForWildfire(GetCooldownRemainingTime(Wildfire)))
+            ActionReady(Drill) && MchPolicy.GateOpen(phase, !MchPolicy.DrillHeldForWildfire(GetCooldownRemainingTime(Wildfire))) &&
+            !HeldByBossWindow(phase, MchPolicy.HoldSlot.Drill))
         {
             actionID = Drill;
 
@@ -255,8 +326,9 @@ internal partial class MCH
 
         if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
              IsEnabled(CustomComboPreset.MCH_ST_Adv_AirAnchor)) &&
-            LevelChecked(HotShot) && !LevelChecked(AirAnchor) && !MaxBattery &&
-            GetCooldownRemainingTime(HotShot) <= GCD / 2)
+            LevelChecked(HotShot) && !LevelChecked(AirAnchor) && MchPolicy.GateOpen(phase, !MaxBattery) &&
+            GetCooldownRemainingTime(HotShot) <= GCD / 2 &&
+            !HeldByBossWindow(phase, MchPolicy.HoldSlot.HotShotAirAnchor))
         {
             actionID = HotShot;
 
