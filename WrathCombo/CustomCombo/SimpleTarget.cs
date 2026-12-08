@@ -478,16 +478,21 @@ internal static class SimpleTarget
         int maxNumberOfEnemiesInRange = 3)
     {
         var action = ActionSheet[dotAction];
+        // 擴散只挑已開打的怪（換目標發生在送出那一刻，不經過深宮開怪檢查）；目前目標照舊算，它已由自動循環的開怪檢查問過。
+        ulong mainId = CustomComboFunctions.CurrentTarget?.GameObjectId ?? 0;
         var numberOfEnemiesInRange = Svc.Objects
             .OfType<IBattleChara>()
-            .Count(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange(15f));
+            .Count(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange(15f) &&
+                        (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)));
 
         if (numberOfEnemiesInRange > maxNumberOfEnemiesInRange)
             return null;
 
         return Svc.Objects
             .OfType<IBattleChara>()
-            .Where(x => x.IsHostile() && x.IsTargetable && x.CanUseOn(dotAction) &&
+            .Where(x => x.IsHostile() && x.IsTargetable &&
+                        (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)) &&
+                        x.CanUseOn(dotAction) &&
                         x.MaxHp > 0 && x.CurrentHp * 100f / x.MaxHp > minHPPercent &&
                         !CustomComboFunctions.JustUsedOn(dotAction, x) &&
                         CustomComboFunctions.GetStatusEffectRemainingTime

@@ -87,7 +87,8 @@ internal static class DeepDungeonPullSafety
         return true;
     }
 
-    private static unsafe bool IsEngaged(IGameObject o) => o is IBattleChara c && c.Struct()->InCombat;
+    /// <summary> 已開打（敵人自己的戰鬥中旗標）；DoT 擴散選目標也用這一條，判準只寫在這裡。當下讀、不保存。 </summary>
+    internal static unsafe bool IsEngaged(IGameObject o) => o is IBattleChara c && c.Struct()->InCombat;
 
     internal static bool InEffectArea(in Lumina.Excel.Sheets.Action row, IGameObject o, IGameObject? target, IGameObject player)
     {
