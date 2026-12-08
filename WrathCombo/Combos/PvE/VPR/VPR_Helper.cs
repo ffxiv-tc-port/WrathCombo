@@ -44,6 +44,55 @@ internal partial class VPR
         !HasStatusEffect(Buffs.HindsbaneVenom) &&
         !HasStatusEffect(Buffs.HindstungVenom);
 
+    /// <summary> 單體連擊第一段之後該接的第二段；0＝第二段還沒學會。 </summary>
+    internal static uint SecondStepST() =>
+        VprPolicy.SecondStepST(LevelChecked(HuntersSting), LevelChecked(SwiftskinsSting), LevelChecked(FlankstingStrike),
+                HasHindVenom(), HasFlankVenom(),
+                HasStatusEffect(Buffs.HuntersInstinct), GetStatusEffectRemainingTime(Buffs.HuntersInstinct),
+                HasStatusEffect(Buffs.Swiftscaled), GetStatusEffectRemainingTime(Buffs.Swiftscaled)) switch
+            {
+                VprPolicy.SecondStep.Swiftskin => OriginalHook(ReavingFangs),
+                VprPolicy.SecondStep.Hunters => OriginalHook(SteelFangs),
+                _ => 0,
+            };
+
+    /// <summary> 範圍連擊第一段之後該接的第二段；0＝第二段還沒學會。 </summary>
+    internal static uint SecondStepAoE() =>
+        VprPolicy.SecondStepAoE(LevelChecked(HuntersBite), LevelChecked(SwiftskinsBite), LevelChecked(JaggedMaw),
+                HasStatusEffect(Buffs.GrimhuntersVenom), HasStatusEffect(Buffs.GrimskinsVenom),
+                HasStatusEffect(Buffs.HuntersInstinct), GetStatusEffectRemainingTime(Buffs.HuntersInstinct),
+                HasStatusEffect(Buffs.Swiftscaled), GetStatusEffectRemainingTime(Buffs.Swiftscaled)) switch
+            {
+                VprPolicy.SecondStep.Swiftskin => OriginalHook(ReavingMaw),
+                VprPolicy.SecondStep.Hunters => OriginalHook(SteelMaw),
+                _ => 0,
+            };
+
+    /// <summary>
+    ///     範圍技（壹之大牙，25 級）還沒學會時範圍預設改打單體 1-2 連擊；否則範圍預設回傳未學會的技能、自動循環整輪不出招。
+    /// </summary>
+    internal static uint LowLevelSTFallback()
+    {
+        if (ComboTimer > 0 && ComboAction is ReavingFangs or SteelFangs && SecondStepST() is var next and not 0)
+            return next;
+
+        if (LevelChecked(ReavingFangs) &&
+            (HasStatusEffect(Buffs.HonedReavers) || !HasStatusEffect(Buffs.HonedSteel)))
+            return OriginalHook(ReavingFangs);
+
+        return SteelFangs;
+    }
+
+    /// <summary> 壹之蛇前的真北：只在兩發貳之蛇都站不到時開。 </summary>
+    internal static bool TrueNorthBeforeVicewinder() =>
+        Role.CanTrueNorth() &&
+        VprPolicy.TrueNorthBeforeVicewinder(TargetNeedsPositionals(), OnTargetsFlank(), OnTargetsRear());
+
+    /// <summary> 第二發貳之蛇（<paramref name="nextCoil" />）站錯方向而且真北可用。 </summary>
+    internal static bool TrueNorthForSecondCoil(uint nextCoil) =>
+        Role.CanTrueNorth() &&
+        VprPolicy.SecondCoilWrongSide(TargetNeedsPositionals(), nextCoil == SwiftskinsCoil, OnTargetsFlank(), OnTargetsRear());
+
     #region Reawaken
 
     internal static bool UseReawaken()

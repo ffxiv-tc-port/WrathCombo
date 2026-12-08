@@ -15,15 +15,8 @@ internal partial class VPR : Melee
 
             if (ComboTimer > 0 && !HasStatusEffect(Buffs.Reawakened))
             {
-                if (ComboAction is ReavingFangs or SteelFangs)
-                {
-                    if (LevelChecked(SwiftskinsSting) &&
-                        (HasHindVenom() || NoSwiftscaled() || NoVenom()))
-                        return OriginalHook(ReavingFangs);
-
-                    if (LevelChecked(HuntersSting) && (HasFlankVenom() || NoHuntersInstinct()))
-                        return OriginalHook(SteelFangs);
-                }
+                if (ComboAction is ReavingFangs or SteelFangs && SecondStepST() is var secondStep and not 0)
+                    return secondStep;
 
                 if (ComboAction is HuntersSting or SwiftskinsSting)
                 {
@@ -172,15 +165,8 @@ internal partial class VPR : Melee
             //1-2-3 (4-5-6) Combo
             if (ComboTimer > 0 && !HasStatusEffect(Buffs.Reawakened))
             {
-                if (ComboAction is ReavingFangs or SteelFangs)
-                {
-                    if (LevelChecked(SwiftskinsSting) &&
-                        (HasHindVenom() || NoSwiftscaled() || NoVenom()))
-                        return OriginalHook(ReavingFangs);
-
-                    if (LevelChecked(HuntersSting) && (HasFlankVenom() || NoHuntersInstinct()))
-                        return OriginalHook(SteelFangs);
-                }
+                if (ComboAction is ReavingFangs or SteelFangs && SecondStepST() is var secondStep and not 0)
+                    return secondStep;
 
                 if (ComboAction is HuntersSting or SwiftskinsSting)
                 {
@@ -364,15 +350,8 @@ internal partial class VPR : Melee
             //1-2-3 (4-5-6) Combo
             if (ComboTimer > 0 && !HasStatusEffect(Buffs.Reawakened))
             {
-                if (ComboAction is ReavingFangs or SteelFangs)
-                {
-                    if (LevelChecked(SwiftskinsSting) &&
-                        (HasHindVenom() || NoSwiftscaled() || NoVenom()))
-                        return OriginalHook(ReavingFangs);
-
-                    if (LevelChecked(HuntersSting) && (HasFlankVenom() || NoHuntersInstinct()))
-                        return OriginalHook(SteelFangs);
-                }
+                if (ComboAction is ReavingFangs or SteelFangs && SecondStepST() is var secondStep and not 0)
+                    return secondStep;
 
 
                 if (ComboAction is HuntersSting or SwiftskinsSting)
@@ -420,6 +399,9 @@ internal partial class VPR : Melee
         {
             if (actionID is not SteelMaw)
                 return actionID;
+
+            if (!LevelChecked(SteelMaw))
+                return LowLevelSTFallback();
 
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.VPR_Variant_Cure, VPR_VariantCure))
@@ -524,17 +506,8 @@ internal partial class VPR : Melee
             //1-2-3 (4-5-6) Combo
             if (ComboTimer > 0 && !HasStatusEffect(Buffs.Reawakened))
             {
-                if (ComboAction is ReavingMaw or SteelMaw)
-                {
-                    if (LevelChecked(HuntersBite) &&
-                        HasStatusEffect(Buffs.GrimhuntersVenom))
-                        return OriginalHook(SteelMaw);
-
-                    if (LevelChecked(SwiftskinsBite) &&
-                        (HasStatusEffect(Buffs.GrimskinsVenom) ||
-                         !HasStatusEffect(Buffs.Swiftscaled) && !HasStatusEffect(Buffs.HuntersInstinct)))
-                        return OriginalHook(ReavingMaw);
-                }
+                if (ComboAction is ReavingMaw or SteelMaw && SecondStepAoE() is var secondStep and not 0)
+                    return secondStep;
 
                 if (ComboAction is HuntersBite or SwiftskinsBite)
                 {
@@ -569,6 +542,9 @@ internal partial class VPR : Melee
         {
             if (actionID is not SteelMaw)
                 return actionID;
+
+            if (!LevelChecked(SteelMaw))
+                return LowLevelSTFallback();
 
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.VPR_Variant_Cure, VPR_VariantCure))
@@ -693,17 +669,8 @@ internal partial class VPR : Melee
             //1-2-3 (4-5-6) Combo
             if (ComboTimer > 0 && !HasStatusEffect(Buffs.Reawakened))
             {
-                if (ComboAction is ReavingMaw or SteelMaw)
-                {
-                    if (LevelChecked(HuntersBite) &&
-                        HasStatusEffect(Buffs.GrimhuntersVenom))
-                        return OriginalHook(SteelMaw);
-
-                    if (LevelChecked(SwiftskinsBite) &&
-                        (HasStatusEffect(Buffs.GrimskinsVenom) ||
-                         !HasStatusEffect(Buffs.Swiftscaled) && !HasStatusEffect(Buffs.HuntersInstinct)))
-                        return OriginalHook(ReavingMaw);
-                }
+                if (ComboAction is ReavingMaw or SteelMaw && SecondStepAoE() is var secondStep and not 0)
+                    return secondStep;
 
                 if (ComboAction is HuntersBite or SwiftskinsBite)
                 {
