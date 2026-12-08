@@ -102,6 +102,10 @@ namespace WrathCombo.AutoRotation
 
         private static bool _ninjaLockedAoE;
 
+        // 0＝連段沒給技能；等級與習得任務都要過（同步時看同步後的等級）。
+        internal static bool ActionLearnedNow(uint actionId) =>
+            actionId != 0 && LocalPlayer is not null && LevelChecked(actionId);
+
         /// <summary>
         ///     BossMod(Reborn) 的手動動作佇列是不是正在接管我們送出的技能。
         /// </summary>
@@ -843,7 +847,12 @@ namespace WrathCombo.AutoRotation
 
                 var outAct = OriginalHook(AutoRotationHelper.InvokeCombo(preset, attributes, ref _));
                 if (!CanQueue(outAct) && outAct is not All.SavageBlade)
+                {
+                    // 上一輪留下的範圍鎖會把下面的單體整輪擋掉，直到 3 秒沒出招才解。
+                    if (AoeLockPolicy.ReleaseForUnlearned(action.IsAoE, action.IsHeal, false, ActionLearnedNow(outAct)))
+                        LockedAoE = false;
                     continue;
+                }
 
                 if (action.IsHeal)
                 {
@@ -1431,9 +1440,13 @@ namespace WrathCombo.AutoRotation
 
                     uint outAct = OriginalHook(InvokeCombo(preset, attributes, ref gameAct));
                     if (outAct is All.SavageBlade) return true;
-                    if (!CanQueue(outAct)) return false;
-                    if (!ActionReady(outAct, true, true))
+                    // 上面已先上鎖：送不出去的若是還沒學會的技能，鎖要放掉，否則單體被擋到 3 秒沒出招為止。
+                    if (!CanQueue(outAct) || !ActionReady(outAct, true, true))
+                    {
+                        if (AoeLockPolicy.ReleaseForUnlearned(true, false, false, ActionLearnedNow(outAct)))
+                            LockedAoE = false;
                         return false;
+                    }
 
                     if (!StatusAllowsSend(outAct) || !InQueueWindow(outAct))
                         return false;
