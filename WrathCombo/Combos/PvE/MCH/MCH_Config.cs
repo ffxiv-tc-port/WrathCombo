@@ -237,9 +237,9 @@ internal partial class MCH
             DrawHoldRow(MchPolicy.HoldSlot.Reassemble, Reassemble.ActionName(), "只扣住最後一層，留給爆發時的鑽頭。");
             DrawHoldRow(MchPolicy.HoldSlot.Queen, RookAutoturret.ActionName(), "從這裡起不叫砲塔，電能在爆發時是 100。");
             DrawHoldRow(MchPolicy.HoldSlot.HotShotAirAnchor, $"{HotShot.ActionName()}／{AirAnchor.ActionName()}", "冷卻短，接近爆發才扣。");
-            DrawHoldRow(MchPolicy.HoldSlot.Drill, Drill.ActionName(), "冷卻短，接近爆發才扣。");
-            DrawHoldRow(MchPolicy.HoldSlot.GaussRicochet, $"{GaussRound.ActionName()}／{Ricochet.ActionName()}", "接近爆發才扣、層數留滿；超荷過熱中照放（熱衝擊會縮短它們的冷卻）。");
-            DrawHoldRow(MchPolicy.HoldSlot.ChainsawExcavator, $"{Chainsaw.ActionName()}／{Excavator.ActionName()}", "60 級學不到。");
+            DrawHoldRow(MchPolicy.HoldSlot.Drill, Drill.ActionName(), "冷卻短，接近爆發才扣。94 級起有 2 格時只扣最後一格。");
+            DrawHoldRow(MchPolicy.HoldSlot.GaussRicochet, $"{GaussRound.ActionName()}／{Ricochet.ActionName()}", "接近爆發才扣、層數留滿；滿格時放掉會溢出的那一格，超荷過熱中照放（熱衝擊會縮短它們的冷卻）。");
+            DrawHoldRow(MchPolicy.HoldSlot.ChainsawExcavator, $"{Chainsaw.ActionName()}／{Excavator.ActionName()}", "60 級學不到。96 級起掘地飛輪預備剩 10 秒內照放，不扣到過期。");
             DrawHoldRow(MchPolicy.HoldSlot.BarrelStabilizer, BarrelStabilizer.ActionName(), "60 級學不到。");
             ImGui.TextColored(ImGuiColors.DalamudYellow, "爆發順序：");
             ImGui.Unindent();

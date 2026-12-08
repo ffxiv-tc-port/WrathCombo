@@ -120,6 +120,7 @@ internal static class MchPolicy
     /// <summary>
     ///     機工的保留槽（SlotId＝<see cref="HoldSlot" />，只能追加）。各槽的起始門檻是機工自帶的延伸資料（<see cref="HoldStartDefaults" />）；
     ///     虹吸彈／跳彈射擊「過熱中照放」是機工自己的放行條件，不在規則裡。
+    ///     鑽頭最大 1 格（94 級前）時 KeepLastCharge＝整格扣住；掘地飛輪預備 30 秒，剩 10 秒起放給一般循環，不扣到過期。
     /// </summary>
     internal static BurstProfile Profile => _profile ??= BuildProfile();
 
@@ -128,10 +129,10 @@ internal static class MchPolicy
         new(0, BurstCategory.BurstOgcd, [2878], HoldRule.Always, true),
         new(1, BurstCategory.SelfBuff, [17209], HoldRule.UnlessExpiring, true, ExpireStatus: 3864),
         new(2, BurstCategory.ChargeSkill, [2876], HoldRule.KeepLastCharge, true),
-        new(3, BurstCategory.BurstGcd, [16498], HoldRule.Always, true),
+        new(3, BurstCategory.BurstGcd, [16498], HoldRule.KeepLastCharge, true),
         new(4, BurstCategory.BurstGcd, [2872, 16500], HoldRule.Always, true),
-        new(5, BurstCategory.BurstGcd, [25788, 36981], HoldRule.Always, true),
-        new(6, BurstCategory.ChargeSkill, [2874, 2890, 36979, 36980], HoldRule.Always, true),
+        new(5, BurstCategory.BurstGcd, [25788, 36981], HoldRule.UnlessExpiring, true, ExpireStatus: 3865, ExpireLeadSeconds: 10f),
+        new(6, BurstCategory.ChargeSkill, [2874, 2890, 36979, 36980], HoldRule.SpendAtCap, true),
         new(7, BurstCategory.Summon, [2864, 16501], HoldRule.Always, true),
         new(8, BurstCategory.SelfBuff, [7414], HoldRule.Always, true),
     ]);
