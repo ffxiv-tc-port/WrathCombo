@@ -156,6 +156,10 @@ internal partial class SCH : Healer
             if (actionID is not (ArtOfWar or ArtOfWarII))
                 return actionID;
 
+            // 46 級前破陣法還沒學會：整個範圍預設不出手，能力技交給單體預設。
+            if (!LevelChecked(ArtOfWar))
+                return actionID;
+
             if (NeedToSummon)
                 return SummonEos;
             
@@ -216,6 +220,10 @@ internal partial class SCH : Healer
             #endregion
             
             if (actionID is not (ArtOfWar or ArtOfWarII))
+                return actionID;
+
+            // 46 級前破陣法還沒學會：整個範圍預設不出手，能力技交給單體預設。
+            if (!LevelChecked(ArtOfWar))
                 return actionID;
 
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_FairyReminder) &&
