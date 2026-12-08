@@ -223,7 +223,8 @@ internal partial class BLM : Caster
 
                 if (IsEnabled(CustomComboPreset.BLM_ST_LeyLines) &&
                     ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) &&
-                    PoolAllows(LeyLines, BLM_ST_LeyLinesCharges))
+                    PoolAllows(LeyLines, BLM_ST_LeyLinesCharges) &&
+                    LeyLinesGate(BLM_ST_LeyLines_HPStop, BLM_ST_LeyLines_HPScope, BLM_ST_LeyLines_StillSec))
                     return LeyLines;
 
                 if (EndOfFirePhase)
@@ -554,7 +555,8 @@ internal partial class BLM : Caster
 
                 if (IsEnabled(CustomComboPreset.BLM_AoE_LeyLines) &&
                     ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) &&
-                    PoolAllows(LeyLines, BLM_AoE_LeyLinesCharges))
+                    PoolAllows(LeyLines, BLM_AoE_LeyLinesCharges) &&
+                    LeyLinesGate(BLM_AoE_LeyLines_HPStop, 1, BLM_AoE_LeyLines_StillSec))
                     return LeyLines;
             }
 

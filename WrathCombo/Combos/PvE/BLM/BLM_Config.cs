@@ -10,6 +10,22 @@ internal partial class BLM
 {
     internal static class Config
     {
+        private static void DrawLeyLinesGate(UserInt hpStop, UserInt? hpScope, UserFloat stillSeconds)
+        {
+            DrawSliderInt(0, 50, hpStop,
+                $"目標血量低於此值（%）就不放{LeyLines.ActionName()}（0＝不檢查）");
+            if (hpScope is not null)
+            {
+                ImGui.Indent();
+                DrawHorizontalRadioButton(hpScope, "只對非首領", "首領戰照常放，只在雜兵戰檢查血量。", 0);
+                DrawHorizontalRadioButton(hpScope, "所有敵人", "首領戰也檢查血量。", 1);
+                ImGui.Unindent();
+            }
+
+            DrawSliderFloat(0, 3, stillSeconds,
+                "站定滿幾秒才放（0＝不檢查，移動中也放）", decimals: 1);
+        }
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -30,6 +46,7 @@ internal partial class BLM
                     DrawSliderInt(0, 1, BLM_ST_LeyLinesCharges,
                         "How many charges of ?? to keep ready?".Loc(LeyLines.ActionName()));
                     DrawChargePoolNote(LeyLines, BLM_ST_LeyLinesCharges);
+                    DrawLeyLinesGate(BLM_ST_LeyLines_HPStop, BLM_ST_LeyLines_HPScope, BLM_ST_LeyLines_StillSec);
                     break;
 
                 case CustomComboPreset.BLM_ST_Movement:
@@ -117,6 +134,7 @@ internal partial class BLM
                     DrawSliderInt(0, 1, BLM_AoE_LeyLinesCharges,
                         "How many charges of ?? to keep ready? (0 = Use all)".Loc(LeyLines.ActionName()));
                     DrawChargePoolNote(LeyLines, BLM_AoE_LeyLinesCharges);
+                    DrawLeyLinesGate(BLM_AoE_LeyLines_HPStop, null, BLM_AoE_LeyLines_StillSec);
                     break;
 
                 case CustomComboPreset.BLM_AoE_Triplecast:
@@ -172,7 +190,14 @@ internal partial class BLM
             BLM_AoE_ThunderHP = new("BLM_AoE_ThunderHP", 20),
             BLM_VariantCure = new("BLM_VariantCure", 50),
             BLM_B1to3 = new("BLM_B1to3", 0),
-            BLM_F1to3 = new("BLM_F1to3", 0);
+            BLM_F1to3 = new("BLM_F1to3", 0),
+            BLM_ST_LeyLines_HPStop = new("BLM_ST_LeyLines_HPStop", 0),
+            BLM_ST_LeyLines_HPScope = new("BLM_ST_LeyLines_HPScope", 0),
+            BLM_AoE_LeyLines_HPStop = new("BLM_AoE_LeyLines_HPStop", 0);
+
+        public static UserFloat
+            BLM_ST_LeyLines_StillSec = new("BLM_ST_LeyLines_StillSec", 0f),
+            BLM_AoE_LeyLines_StillSec = new("BLM_AoE_LeyLines_StillSec", 0f);
 
         public static UserBoolArray
             BLM_ST_MovementOption = new("BLM_ST_MovementOption");

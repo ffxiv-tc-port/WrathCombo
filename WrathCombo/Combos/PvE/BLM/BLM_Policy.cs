@@ -60,6 +60,15 @@ internal static class BlmPolicy
     /// </summary>
     internal static bool PolyglotCastable(bool foulInstant, bool moving) => foulInstant || !moving;
 
+    /// <summary>
+    ///     黑魔紋的額外門檻。<paramref name="hpStop" /> ≤ 0＝不看血量；<paramref name="hpAllEnemies" /> 為 false 時首領戰不套用。
+    ///     <paramref name="stillSecondsRequired" /> ≤ 0＝不看移動；否則要沒在移動且已站定滿這麼多秒。
+    /// </summary>
+    internal static bool LeyLinesAllowed(float targetHpPercent, int hpStop, bool hpAllEnemies, bool inBossEncounter,
+        float stillSecondsRequired, bool moving, double stoodStillSeconds) =>
+        (hpStop <= 0 || !hpAllEnemies && inBossEncounter || targetHpPercent > hpStop) &&
+        (stillSecondsRequired <= 0 || !moving && stoodStillSeconds >= stillSecondsRequired);
+
     internal enum MoveFill
     {
         None,

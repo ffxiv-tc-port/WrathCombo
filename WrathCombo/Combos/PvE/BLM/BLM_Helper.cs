@@ -57,6 +57,12 @@ internal partial class BLM
     internal static bool HasPolyglotStacks() =>
         PolyglotStacks > 0;
 
+    // 兩個門檻都是 0 時不碰目標、首領判斷與移動計時。
+    internal static bool LeyLinesGate(int hpStop, int hpScope, float stillSeconds) =>
+        hpStop <= 0 && stillSeconds <= 0 ||
+        BlmPolicy.LeyLinesAllowed(GetTargetHPPercent(), hpStop, hpScope == 1, hpStop > 0 && InBossEncounter(),
+            stillSeconds, IsMoving(), TimeStoodStill.TotalSeconds);
+
     internal static bool PolyglotCastableNow =>
         BlmPolicy.PolyglotCastable(TraitLevelChecked(Traits.EnhancedFoul), IsMoving());
 
