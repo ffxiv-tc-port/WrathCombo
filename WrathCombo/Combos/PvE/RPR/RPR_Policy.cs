@@ -34,4 +34,15 @@ internal static class RprPolicy
     /// </summary>
     internal static bool SpendSoulForSlice(bool legacy, int soul, bool soulSliceCapping) =>
         legacy || soul > 50 && soulSliceCapping;
+
+    /// <summary>
+    ///     <see cref="SpendSoulForSlice" /> 的 legacy 條件。<paramref name="gluttonyAuto" />＝暴食會被自動放（子項開且已學）；
+    ///     為假時不為暴食留靈魂，否則暴食從不放、冷卻恆 0，靈魂只剩「靈魂切片快溢出」一個出口。
+    ///     為真時照原條件：靈魂 100 或暴食還要超過 <paramref name="gcdLead" /> 個 GCD；
+    ///     <paramref name="requireOnCooldown" />（單體）另要暴食已在冷卻。
+    /// </summary>
+    internal static bool SoulFreeFromGluttony(bool gluttonyAuto, bool requireOnCooldown, bool gluttonyOnCooldown,
+        int soul, float gluttonyRemain, float gcd, int gcdLead) =>
+        !gluttonyAuto ||
+        (!requireOnCooldown || gluttonyOnCooldown) && (soul >= 100 || gluttonyRemain > gcd * gcdLead);
 }

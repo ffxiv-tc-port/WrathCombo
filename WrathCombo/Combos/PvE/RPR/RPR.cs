@@ -256,13 +256,15 @@ internal partial class RPR : Melee
                     !HasStatusEffect(Buffs.IdealHost) && !HasStatusEffect(Buffs.PerfectioParata) &&
                     !IsComboExpiring(3))
                 {
-                    if (IsEnabled(CustomComboPreset.RPR_ST_TrueNorthDynamic) &&
+                    bool gluttonyAuto = IsEnabled(CustomComboPreset.RPR_ST_Gluttony) && LevelChecked(Gluttony);
+
+                    // 暴食不會被自動放時，冷卻恆 0＝「快好了」，不為它交真北。
+                    if (IsEnabled(CustomComboPreset.RPR_ST_TrueNorthDynamic) && gluttonyAuto &&
                         GetCooldownRemainingTime(Gluttony) <= GCD && Role.CanTrueNorth())
                         return Role.TrueNorth;
 
                     //Gluttony
-                    if (IsEnabled(CustomComboPreset.RPR_ST_Gluttony) &&
-                        LevelChecked(Gluttony) &&
+                    if (gluttonyAuto &&
                         ActionReady(Gluttony))
                         return Gluttony;
 
@@ -270,9 +272,8 @@ internal partial class RPR : Melee
                     if (IsEnabled(CustomComboPreset.RPR_ST_Bloodstalk) &&
                         LevelChecked(BloodStalk) &&
                         RprPolicy.SpendSoulForSlice(
-                            !LevelChecked(Gluttony) ||
-                            LevelChecked(Gluttony) && IsOnCooldown(Gluttony) &&
-                            (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 4),
+                            RprPolicy.SoulFreeFromGluttony(gluttonyAuto, true, IsOnCooldown(Gluttony),
+                                Soul, GetCooldownRemainingTime(Gluttony), GCD, 4),
                             Soul, IsEnabled(CustomComboPreset.RPR_ST_SoulSlice) && SoulSliceCapping))
                         return OriginalHook(BloodStalk);
                 }
@@ -580,8 +581,9 @@ internal partial class RPR : Melee
                     !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
                     Soul >= 50 &&
                     RprPolicy.SpendSoulForSlice(
-                        !LevelChecked(Gluttony) ||
-                        (LevelChecked(Gluttony) && (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 5)),
+                        RprPolicy.SoulFreeFromGluttony(
+                            IsEnabled(CustomComboPreset.RPR_AoE_Gluttony) && LevelChecked(Gluttony), false, false,
+                            Soul, GetCooldownRemainingTime(Gluttony), GCD, 5),
                         Soul, IsEnabled(CustomComboPreset.RPR_AoE_SoulScythe) && SoulSliceCapping))
                     return GrimSwathe;
 
