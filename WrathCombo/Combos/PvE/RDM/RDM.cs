@@ -33,7 +33,7 @@ internal partial class RDM : Caster
             #region OGCDs
             if (CanWeave())
             {
-                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence) 
+                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
                     return Manafication;
                 
                 if (ActionReady(Embolden) && !HasEmbolden) 
@@ -129,7 +129,7 @@ internal partial class RDM : Caster
             #region OGCDs
             if (CanWeave())
             {
-                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence) 
+                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
                     return Manafication;
                 
                 if (ActionReady(Embolden) && !HasEmbolden) 
@@ -197,7 +197,7 @@ internal partial class RDM : Caster
             if (!CanInstantCast)
                 return UseThunderAeroAoE(actionID);
             
-            return !LevelChecked(Scatter) ? UseInstantCastST(actionID) : actionID;
+            return !LevelChecked(Scatter) ? UseInstantCastST(OriginalHook(Jolt)) : actionID;
             #endregion
         }
     }
@@ -255,7 +255,7 @@ internal partial class RDM : Caster
                     (HasEnoughManaToStart || CanMagickedSwordplay) && DashAllowed(Corpsacorps))
                     return Corpsacorps;
                  
-                if (IsEnabled(CustomComboPreset.RDM_ST_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence) 
+                if (IsEnabled(CustomComboPreset.RDM_ST_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
                     return Manafication;
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_Embolden) && ActionReady(Embolden) && !HasEmbolden) 
@@ -384,7 +384,7 @@ internal partial class RDM : Caster
                     (HasEnoughManaToStart || CanMagickedSwordplay) && DashAllowed(Corpsacorps))
                     return Corpsacorps;
                  
-                if (IsEnabled(CustomComboPreset.RDM_AoE_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence) 
+                if (IsEnabled(CustomComboPreset.RDM_AoE_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
                     return Manafication;
                 
                 if (IsEnabled(CustomComboPreset.RDM_AoE_Embolden) && ActionReady(Embolden) && !HasEmbolden) 
@@ -463,7 +463,7 @@ internal partial class RDM : Caster
             if (IsEnabled(CustomComboPreset.RDM_AoE_ThunderAero) && !CanInstantCast)
                 return UseThunderAeroAoE(actionID);
 
-            return !LevelChecked(Scatter) ? UseInstantCastST(actionID) : actionID;
+            return !LevelChecked(Scatter) ? UseInstantCastST(OriginalHook(Jolt)) : actionID;
             #endregion
         }
     }

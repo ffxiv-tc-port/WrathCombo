@@ -99,9 +99,9 @@ internal partial class RDM
     {
         public const uint
             EnhancedEmbolden = 620,
-            EnhancedManaficationII = 622,
+            EnhancedManaficationII = 486,
             EnhancedManaficationIII = 622,
-            EnhancedAccelerationII = 624;
+            EnhancedAccelerationII = 621;
     }
     #endregion
     #endregion
@@ -116,6 +116,14 @@ internal partial class RDM
         Verflare, Scorch, Moulinet, EnchantedMoulinet, EnchantedMoulinetDeux, EnchantedMoulinetTrois
     ];
     internal static bool InCombo => ComboActionsList.Contains(ComboAction);
+    internal static bool ManaficationWouldBreakCombo
+    {
+        get
+        {
+            uint next = RdmPolicy.NextComboStep(ComboAction);
+            return RdmPolicy.ManaficationBreaksCombo(ComboTimer > 0, next, next != 0 && LevelChecked(next));
+        }
+    }
     
     // Gauge Stuff
     private static RDMGauge Gauge => GetJobGauge<RDMGauge>();
