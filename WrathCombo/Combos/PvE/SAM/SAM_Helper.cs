@@ -61,7 +61,7 @@ internal partial class SAM
 
     internal static bool UseMeikyo()
     {
-        float gcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, Hakaze) / 100f;
+        float gcd = SamPolicy.RecastMsToSeconds(ActionManager.GetAdjustedRecastTime(ActionType.Action, Hakaze));
         int meikyoUsed = CombatActions.Count(x => x == MeikyoShisui);
 
         if (ActionReady(MeikyoShisui) && !HasStatusEffect(Buffs.Tendo) && !HasStatusEffect(Buffs.MeikyoShisui) &&

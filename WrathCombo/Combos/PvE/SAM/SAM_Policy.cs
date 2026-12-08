@@ -14,6 +14,9 @@ internal static class SamPolicy
         Shifu,
     }
 
+    /// <summary> <c>ActionManager.GetAdjustedRecastTime</c> 回的是毫秒，換成明鏡止水判斷用的秒。 </summary>
+    internal static float RecastMsToSeconds(int recastMs) => recastMs / 1000f;
+
     /// <summary> 單體閃的上限＝已學會的月光、花車、雪風個數（50 級前不到 3）。 </summary>
     internal static int SenCap(bool gekkoLearned, bool kashaLearned, bool yukikazeLearned) =>
         (gekkoLearned ? 1 : 0) + (kashaLearned ? 1 : 0) + (yukikazeLearned ? 1 : 0);
