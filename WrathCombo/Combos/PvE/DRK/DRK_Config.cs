@@ -138,7 +138,7 @@ internal partial class DRK
 
                 case CustomComboPreset.DRK_ST_Sp_Edge:
                     UserConfig.DrawSliderInt(0, 3000, DRK_ST_ManaSpenderPooling,
-                        "為黑盾保留的魔力值（0 = 全部使用）",
+                        "為黑盾保留的魔力值（0 = 全部使用；學會至黑之夜前一律不保留）",
                         itemWidth: biggest,
                         sliderIncrement: SliderIncrements.Thousands);
                     UserConfig.DrawDifficultyMultiChoice(
@@ -279,7 +279,7 @@ internal partial class DRK
 
                 case CustomComboPreset.DRK_AoE_Sp_Flood:
                     UserConfig.DrawSliderInt(0, 3000, DRK_AoE_ManaSpenderPooling,
-                        "Mana to save for TBN (0 = Use All)",
+                        "為黑盾保留的魔力值（0 = 全部使用；學會至黑之夜前一律不保留）",
                         itemWidth: biggest,
                         sliderIncrement: SliderIncrements.Thousands);
 
