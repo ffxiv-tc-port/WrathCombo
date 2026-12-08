@@ -511,6 +511,26 @@ internal partial class PLD : Tank
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
+            uint UrgentMitigation()
+            {
+                // Hallowed Ground
+                if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_HallowedGround) && ActionReady(HallowedGround) &&
+                    PlayerHealthPercentageHp() < Config.PLD_ST_HallowedGround_Health && (Config.PLD_ST_HallowedGround_SubOption == 1 ||
+                                                                                         TargetIsBoss() && Config.PLD_ST_HallowedGround_SubOption == 2))
+                    return HallowedGround;
+
+                if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_Sheltron) && TankbusterForecast.PreMitigationDue() &&
+                    ActionReady(OriginalHook(Sheltron)) && Gauge.OathGauge >= Config.PLD_ST_SheltronOption &&
+                    !HasStatusEffect(Buffs.Sheltron) && !HasStatusEffect(Buffs.HolySheltron))
+                    return TankbusterForecast.Use(OriginalHook(Sheltron));
+
+                return 0;
+            }
+
+            if (PldPolicy.UrgentMitigationEarly(Config.PLD_ST_Mit_UrgentEarly, IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_Mitigation),
+                    InCombat(), hasJustUsedMitigation) && UrgentMitigation() is var urgentEarly and not 0)
+                return urgentEarly;
+
             if (HasBattleTarget())
             {
                 // Weavables
@@ -527,7 +547,10 @@ internal partial class PLD : Tank
 
                         // Fight or Flight
                         if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_FoF) && canFightOrFlight &&
-                            GetTargetHPPercent() >= BurstJobKit.HpCutoffOrZero(burst, Config.PLD_ST_FoF_Trigger) && !fofHeld)
+                            GetTargetHPPercent() >= BurstJobKit.HpCutoffOrZero(burst, Config.PLD_ST_FoF_Trigger) &&
+                            BurstRules.GateOpen(burst, GateKind.TargetHpCutoff,
+                                PldPolicy.FightOrFlightTrashGate(InBossEncounter(), GetTargetHPPercent(), Config.PLD_ST_Adv_FoFTrashFloor)) &&
+                            !fofHeld)
                         {
                             if (!LevelChecked(Requiescat))
                             {
@@ -585,16 +608,9 @@ internal partial class PLD : Tank
                     // Mitigation
                     if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_Mitigation) && IsPlayerTargeted() && !hasJustUsedMitigation && InCombat())
                     {
-                        // Hallowed Ground
-                        if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_HallowedGround) && ActionReady(HallowedGround) &&
-                            PlayerHealthPercentageHp() < Config.PLD_ST_HallowedGround_Health && (Config.PLD_ST_HallowedGround_SubOption == 1 ||
-                                                                                                 TargetIsBoss() && Config.PLD_ST_HallowedGround_SubOption == 2))
-                            return HallowedGround;
-
-                        if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_Sheltron) && TankbusterForecast.PreMitigationDue() &&
-                            ActionReady(OriginalHook(Sheltron)) && Gauge.OathGauge >= Config.PLD_ST_SheltronOption &&
-                            !HasStatusEffect(Buffs.Sheltron) && !HasStatusEffect(Buffs.HolySheltron))
-                            return TankbusterForecast.Use(OriginalHook(Sheltron));
+                        // Hallowed Ground / Sheltron (tankbuster forecast)
+                        if (UrgentMitigation() is var urgent and not 0)
+                            return urgent;
 
                         // Sentinel / Guardian
                         if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_Sentinel) && ActionReady(OriginalHook(Sentinel)) &&
@@ -607,6 +623,14 @@ internal partial class PLD : Tank
                             Role.CanRampart(Config.PLD_ST_Rampart_Health) && (Config.PLD_ST_Rampart_SubOption == 1 ||
                                                                               TargetIsBoss() && Config.PLD_ST_Rampart_SubOption == 2))
                             return Role.Rampart;
+
+                        // Reprisal
+                        if (Config.PLD_ST_Mit_Reprisal_Health > 0 && Role.CanReprisal(Config.PLD_ST_Mit_Reprisal_Health))
+                            return Role.Reprisal;
+
+                        // Bulwark
+                        if (ActionReady(Bulwark) && PldPolicy.AdvancedMitHpBelow(Config.PLD_ST_Mit_Bulwark_Health, PlayerHealthPercentageHp()))
+                            return Bulwark;
 
                         // Sheltron
                         if (IsEnabled(CustomComboPreset.PLD_ST_AdvancedMode_Sheltron) && LevelChecked(Sheltron) &&
@@ -742,6 +766,26 @@ internal partial class PLD : Tank
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
+            uint UrgentMitigation()
+            {
+                // Hallowed Ground
+                if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_HallowedGround) && ActionReady(HallowedGround) &&
+                    PlayerHealthPercentageHp() < Config.PLD_AoE_HallowedGround_Health && (Config.PLD_AoE_HallowedGround_SubOption == 1 ||
+                                                                                          TargetIsBoss() && Config.PLD_AoE_HallowedGround_SubOption == 2))
+                    return HallowedGround;
+
+                if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Sheltron) && TankbusterForecast.PreMitigationDue() &&
+                    ActionReady(OriginalHook(Sheltron)) && Gauge.OathGauge >= Config.PLD_AoE_SheltronOption &&
+                    !HasStatusEffect(Buffs.Sheltron) && !HasStatusEffect(Buffs.HolySheltron))
+                    return TankbusterForecast.Use(OriginalHook(Sheltron));
+
+                return 0;
+            }
+
+            if (PldPolicy.UrgentMitigationEarly(Config.PLD_AoE_Mit_UrgentEarly, IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Mitigation),
+                    InCombat(), hasJustUsedMitigation) && UrgentMitigation() is var urgentEarly and not 0)
+                return urgentEarly;
+
             if (HasBattleTarget())
             {
                 // Weavables
@@ -758,7 +802,10 @@ internal partial class PLD : Tank
 
                         // Fight or Flight
                         if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_FoF) && canFightOrFlight &&
-                            GetTargetHPPercent() >= BurstJobKit.HpCutoffOrZero(burst, Config.PLD_AoE_FoF_Trigger) && !fofHeld)
+                            GetTargetHPPercent() >= BurstJobKit.HpCutoffOrZero(burst, Config.PLD_AoE_FoF_Trigger) &&
+                            BurstRules.GateOpen(burst, GateKind.TargetHpCutoff,
+                                PldPolicy.FightOrFlightTrashGate(InBossEncounter(), GetTargetHPPercent(), Config.PLD_AoE_Adv_FoFTrashFloor)) &&
+                            !fofHeld)
                         {
                             if (!LevelChecked(Requiescat))
                                 return OriginalHook(FightOrFlight);
@@ -803,16 +850,9 @@ internal partial class PLD : Tank
                     // Mitigation
                     if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Mitigation) && IsPlayerTargeted() && !hasJustUsedMitigation && InCombat())
                     {
-                        // Hallowed Ground
-                        if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_HallowedGround) && ActionReady(HallowedGround) &&
-                            PlayerHealthPercentageHp() < Config.PLD_AoE_HallowedGround_Health && (Config.PLD_AoE_HallowedGround_SubOption == 1 ||
-                                                                                                  TargetIsBoss() && Config.PLD_AoE_HallowedGround_SubOption == 2))
-                            return HallowedGround;
-
-                        if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Sheltron) && TankbusterForecast.PreMitigationDue() &&
-                            ActionReady(OriginalHook(Sheltron)) && Gauge.OathGauge >= Config.PLD_AoE_SheltronOption &&
-                            !HasStatusEffect(Buffs.Sheltron) && !HasStatusEffect(Buffs.HolySheltron))
-                            return TankbusterForecast.Use(OriginalHook(Sheltron));
+                        // Hallowed Ground / Sheltron (tankbuster forecast)
+                        if (UrgentMitigation() is var urgent and not 0)
+                            return urgent;
 
                         // Sentinel / Guardian
                         if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Sentinel) && ActionReady(OriginalHook(Sentinel)) &&
@@ -825,6 +865,15 @@ internal partial class PLD : Tank
                             Role.CanRampart(Config.PLD_AoE_Rampart_Health) && (Config.PLD_AoE_Rampart_SubOption == 1 ||
                                                                                TargetIsBoss() && Config.PLD_AoE_Rampart_SubOption == 2))
                             return Role.Rampart;
+
+                        // Reprisal
+                        if (Config.PLD_AoE_Mit_Reprisal_Health > 0 &&
+                            Role.CanReprisal(Config.PLD_AoE_Mit_Reprisal_Health, checkTargetForDebuff: false))
+                            return Role.Reprisal;
+
+                        // Bulwark
+                        if (ActionReady(Bulwark) && PldPolicy.AdvancedMitHpBelow(Config.PLD_AoE_Mit_Bulwark_Health, PlayerHealthPercentageHp()))
+                            return Bulwark;
 
                         // Sheltron
                         if (IsEnabled(CustomComboPreset.PLD_AoE_AdvancedMode_Sheltron) && LevelChecked(Sheltron) &&

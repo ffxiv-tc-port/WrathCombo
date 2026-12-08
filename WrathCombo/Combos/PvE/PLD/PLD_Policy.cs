@@ -49,4 +49,15 @@ internal static class PldPolicy
     /// </summary>
     internal static bool AfterRoyalAuthority(bool comboActionIsRoyalAuthority, bool justUsedRoyalAuthority) =>
         comboActionIsRoyalAuthority || justUsedRoyalAuthority;
+
+    /// <summary> 進階減傷裡以血量觸發的項目（壁壘）：<paramref name="threshold" /> ≤ 0＝不放，否則血量低於門檻才放。 </summary>
+    internal static bool AdvancedMitHpBelow(int threshold, float playerHpPercent) =>
+        threshold > 0 && playerHpPercent < threshold;
+
+    /// <summary>
+    ///     進階的神聖領域與死刑預告盾陣提前到「能插能力技＋被鎖定＋有目標」之前判斷（簡易的位置）。
+    ///     選項關掉＝只在減傷區塊裡判斷。
+    /// </summary>
+    internal static bool UrgentMitigationEarly(bool optionOn, bool mitigationOn, bool inCombat, bool justMitigated) =>
+        optionOn && mitigationOn && inCombat && !justMitigated;
 }

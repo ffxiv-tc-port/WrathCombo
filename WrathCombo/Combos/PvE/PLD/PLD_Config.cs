@@ -55,6 +55,12 @@ internal partial class PLD
             PLD_ST_Simple_FoFTrashFloor = new("PLD_ST_Simple_FoFTrashFloor", 25),
             PLD_AoE_Simple_FoFTrashFloor = new("PLD_AoE_Simple_FoFTrashFloor", 25),
             PLD_RetargetShieldBash_Strength = new("PLD_RetargetShieldBash_Strength", 3),
+            PLD_ST_Adv_FoFTrashFloor = new("PLD_ST_Adv_FoFTrashFloor", 25),
+            PLD_AoE_Adv_FoFTrashFloor = new("PLD_AoE_Adv_FoFTrashFloor", 25),
+            PLD_ST_Mit_Reprisal_Health = new("PLD_ST_Mit_Reprisal_Health", 90),
+            PLD_AoE_Mit_Reprisal_Health = new("PLD_AoE_Mit_Reprisal_Health", 90),
+            PLD_ST_Mit_Bulwark_Health = new("PLD_ST_Mit_Bulwark_Health", 70),
+            PLD_AoE_Mit_Bulwark_Health = new("PLD_AoE_Mit_Bulwark_Health", 70),
 
             //One-Button Mitigation
             PLD_Mit_HallowedGround_Max_Health = new("PLD_Mit_HallowedGround_Max_Health", 20),
@@ -72,7 +78,9 @@ internal partial class PLD
 
         public static UserBool
             PLD_RetargetStunLockout = new("PLD_RetargetStunLockout"),
-            PLD_Burst_Participate = new("PLD_Burst_Participate", true);
+            PLD_Burst_Participate = new("PLD_Burst_Participate", true),
+            PLD_ST_Mit_UrgentEarly = new("PLD_ST_Mit_UrgentEarly", true),
+            PLD_AoE_Mit_UrgentEarly = new("PLD_AoE_Mit_UrgentEarly", true);
 
         public static UserIntArray
             PLD_Mit_Priorities = new("PLD_Mit_Priorities");
@@ -110,6 +118,19 @@ internal partial class PLD
                 "騎士：死者宮殿 51 層以上同步 60 級，預設會扣的只有戰逃反應（安魂祈禱 68 級、調停 62 級學不到）。\n" +
                 "減傷、下踢的首領防護、位移落點判定在爆發時照常生效。劍術士沿用騎士的設定；簡易模式照各項預設勾選。");
 
+        private static void DrawAdvancedMitExtras(UserBool urgentEarly, UserInt reprisalHealth, UserInt bulwarkHealth)
+        {
+            UserConfig.DrawAdditionalBoolChoice(urgentEarly,
+                $"{HallowedGround.ActionName()}／死刑預告{Sheltron.ActionName()}不等能力技窗",
+                $"開＝與簡易模式相同：血量低於{HallowedGround.ActionName()}門檻、或 BMR 預告死刑打你時立刻放，" +
+                "不等能插能力技、不看自己是否被鎖定、沒有目標也放（兩者各自的選項仍要勾）。\n" +
+                "關＝只在下方減傷區塊裡判斷（能插能力技＋被鎖定＋有目標）。");
+            UserConfig.DrawSliderInt(0, 100, reprisalHealth,
+                $"被鎖定時血量 ≤ 此值（%）放{Role.Reprisal.ActionName()}。\n設為 0＝不放", 200);
+            UserConfig.DrawSliderInt(0, 100, bulwarkHealth,
+                $"被鎖定時血量 < 此值（%）放{Bulwark.ActionName()}。\n設為 0＝不放", 200);
+        }
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -125,11 +146,23 @@ internal partial class PLD
                 // Fight or Flight
                 case CustomComboPreset.PLD_ST_AdvancedMode_FoF:
                     UserConfig.DrawSliderInt(0, 50, PLD_ST_FoF_Trigger, "Target HP%", 200);
+                    UserConfig.DrawSliderInt(0, 75, PLD_ST_Adv_FoFTrashFloor, FoFTrashFloorLabel);
 
                     break;
 
                 case CustomComboPreset.PLD_AoE_AdvancedMode_FoF:
                     UserConfig.DrawSliderInt(0, 50, PLD_AoE_FoF_Trigger, "Target HP%", 200);
+                    UserConfig.DrawSliderInt(0, 75, PLD_AoE_Adv_FoFTrashFloor, FoFTrashFloorLabel);
+
+                    break;
+
+                case CustomComboPreset.PLD_ST_AdvancedMode_Mitigation:
+                    DrawAdvancedMitExtras(PLD_ST_Mit_UrgentEarly, PLD_ST_Mit_Reprisal_Health, PLD_ST_Mit_Bulwark_Health);
+
+                    break;
+
+                case CustomComboPreset.PLD_AoE_AdvancedMode_Mitigation:
+                    DrawAdvancedMitExtras(PLD_AoE_Mit_UrgentEarly, PLD_AoE_Mit_Reprisal_Health, PLD_AoE_Mit_Bulwark_Health);
 
                     break;
 
