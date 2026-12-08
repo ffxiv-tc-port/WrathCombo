@@ -66,9 +66,11 @@ internal partial class AST : Healer
                     return OriginalHook(AstralDraw);
 
                 //Divination
-                if (IsEnabled(CustomComboPreset.AST_DPS_Divination) && HasBattleTarget() &&
+                // 簡易模式不讀進階子預設（AST_DPS_Divination）：那是進階單體的開關，簡易使用者不會開。
+                if (HasBattleTarget() &&
                     ActionReady(Divination) && !HasDivination &&
                     !HasStatusEffect(Buffs.Divining) &&
+                    AstPolicy.DivinationTargetWorthIt(GetTargetHPPercent(), InBossEncounter()) &&
                     CanWeave() && ActionWatching.NumberOfGcdsUsed >= 3)
                     return Divination;
 
@@ -304,6 +306,10 @@ internal partial class AST : Healer
             if (ActionReady(dotAction) && target != null)
                 return OriginalHook(Combust).Retarget([Gravity, Gravity2], target);
 
+            // 45 級前沒有重力：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Gravity))
+                return OriginalHook(Malefic);
+
             return actionID;
         }
     }
@@ -316,7 +322,7 @@ internal partial class AST : Healer
             #region Variables
             bool cardPooling = IsEnabled(CustomComboPreset.AST_AOE_CardPool);
             bool lordPooling = IsEnabled(CustomComboPreset.AST_AOE_LordPool);
-            int divHPThreshold = Config.AST_ST_DPS_DivinationSubOption == 1 || !InBossEncounter() ? Config.AST_ST_DPS_DivinationOption : 0;
+            int divHPThreshold = AstPolicy.DivinationHpThreshold(Config.AST_AOE_DivinationSubOption, InBossEncounter(), Config.AST_AOE_DivinationOption);
             #endregion
 
             if (!GravityList.Contains(actionID))
@@ -434,6 +440,10 @@ internal partial class AST : Healer
             if (IsEnabled(CustomComboPreset.AST_AOE_DPS_DoT) &&
                 ActionReady(dotAction) && target != null)
                 return OriginalHook(Combust).Retarget([Gravity, Gravity2], target);
+
+            // 45 級前沒有重力：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Gravity))
+                return OriginalHook(Malefic);
 
             return actionID;
         }
