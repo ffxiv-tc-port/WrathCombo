@@ -1,6 +1,7 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Colors;
 using ECommons.LanguageHelpers;
+using System;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Extensions;
@@ -188,12 +189,15 @@ internal partial class MCH
 
         private const string Dd180Tooltip =
             "只對死者宮殿 180 層首領生效，其他首領、其他副本照舊。\n" +
-            "首領血量在兩個門檻之間：照一般循環打，但下面勾的技能先扣住，量表與層數留著。\n" +
-            "首領血量 15% 起會反覆讀條「黃道隕石」（一發約扣八成最大 HP），血量到爆發門檻時把扣住的一口氣打出去：\n" +
-            "叫浮游砲塔、超荷配野火、整備配鑽頭、虹吸彈／跳彈射擊不留層數，\n" +
-            "並無視各技能的「目標血量低於多少不放」「只對首領」「保留給手動的層數」設定。\n" +
-            "保留期間熱量與電能可能溢出，這是刻意的：進爆發時量表是滿的比較重要。\n" +
-            "死者宮殿 51 層以上同步 60 級，學不到的技能勾不勾都一樣。";
+            "首領血量到各項的起始門檻後，照一般循環打但先扣住那一項，讓量表與層數在爆發時是滿的。\n" +
+            "首領血量 15% 起會反覆讀條「黃道隕石」（一發約扣八成最大 HP、減傷無效），血量到爆發門檻時把扣住的一口氣打出去，\n" +
+            "並無視各技能的「目標血量低於多少不放」「只對首領」「保留給手動的層數」與「野火剩 0～40 秒不開超荷」等設定。\n" +
+            "死者宮殿 51 層以上同步 60 級，學不到的技能怎麼設都一樣。";
+
+        private const string Dd180GateTooltip =
+            "首領血量剛到這個門檻時，如果野火、整備、鑽頭、內丹有任一項還沒好，就停手（只會放內丹）等它們好了再推過爆發門檻，最多等指定秒數。\n" +
+            "開始等與結束等都會在聊天欄提示一次。普攻停不了，等待中首領仍會被普攻慢慢削（約每 2.7 秒 0.13%）。\n" +
+            "聖級治療劑沒有列入：道具冷卻在台服的讀法還沒驗證，讀錯會變成永遠不等或每次都等滿。";
 
         private static void DrawDd180Options()
         {
@@ -205,43 +209,50 @@ internal partial class MCH
                 Service.Configuration.Save();
             }
 
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(Dd180Tooltip);
-                ImGui.EndTooltip();
-            }
+            DrawTooltipOnHover(Dd180Tooltip);
             ImGui.Unindent();
 
             if (!on)
                 return;
 
-            DrawSliderInt(0, 100, MCH_DD180_HoldFrom, "首領血量 ≤ 此 % 起保留爆發技能（預設 40）");
             DrawSliderInt(0, 100, MCH_DD180_BurstAt, "首領血量 ≤ 此 % 起一口氣爆發（預設 15）");
 
             ImGui.Indent();
-            ImGui.TextColored(ImGuiColors.DalamudYellow, "保留期間扣住：");
-            ImGui.Unindent();
-            DrawHoldChoice(MchPolicy.HoldSlot.Wildfire, Wildfire.ActionName(), "保留期間不放，留到爆發配超荷。");
-            DrawHoldChoice(MchPolicy.HoldSlot.Hypercharge, Hypercharge.ActionName(), "保留期間不開，熱量存到 100 進爆發＝可以連開兩次。");
-            DrawHoldChoice(MchPolicy.HoldSlot.Reassemble, Reassemble.ActionName(), "只扣住最後一層，留給爆發時的鑽頭。");
-            DrawHoldChoice(MchPolicy.HoldSlot.Drill, Drill.ActionName(), "保留期間不打。");
-            DrawHoldChoice(MchPolicy.HoldSlot.HotShotAirAnchor, $"{HotShot.ActionName()}／{AirAnchor.ActionName()}", "保留期間不打。");
-            DrawHoldChoice(MchPolicy.HoldSlot.ChainsawExcavator, $"{Chainsaw.ActionName()}／{Excavator.ActionName()}", "保留期間不打。");
-            DrawHoldChoice(MchPolicy.HoldSlot.GaussRicochet, $"{GaussRound.ActionName()}／{Ricochet.ActionName()}", "保留期間不放、層數留滿；超荷過熱中照放（熱衝擊會縮短它們的冷卻）。");
-            DrawHoldChoice(MchPolicy.HoldSlot.Queen, RookAutoturret.ActionName(), "保留期間不叫，電能留到爆發。");
-            DrawHoldChoice(MchPolicy.HoldSlot.BarrelStabilizer, BarrelStabilizer.ActionName(), "保留期間不放。");
-
-            ImGui.Indent();
+            ImGui.TextColored(ImGuiColors.DalamudYellow, "保留：勾選的技能從右邊的首領血量 % 起扣住，到爆發才放");
+            DrawHoldRow(MchPolicy.HoldSlot.Wildfire, Wildfire.ActionName(), "冷卻 120 秒，最早扣住，留到爆發配超荷。");
+            DrawHoldRow(MchPolicy.HoldSlot.Hypercharge, Hypercharge.ActionName(), "從這裡起不開超荷，讓熱量在爆發時是 100＝可以連開兩次；太早扣熱量會溢出浪費。");
+            DrawHoldRow(MchPolicy.HoldSlot.Reassemble, Reassemble.ActionName(), "只扣住最後一層，留給爆發時的鑽頭。");
+            DrawHoldRow(MchPolicy.HoldSlot.Queen, RookAutoturret.ActionName(), "從這裡起不叫砲塔，電能在爆發時是 100。");
+            DrawHoldRow(MchPolicy.HoldSlot.HotShotAirAnchor, $"{HotShot.ActionName()}／{AirAnchor.ActionName()}", "冷卻短，接近爆發才扣。");
+            DrawHoldRow(MchPolicy.HoldSlot.Drill, Drill.ActionName(), "冷卻短，接近爆發才扣。");
+            DrawHoldRow(MchPolicy.HoldSlot.GaussRicochet, $"{GaussRound.ActionName()}／{Ricochet.ActionName()}", "接近爆發才扣、層數留滿；超荷過熱中照放（熱衝擊會縮短它們的冷卻）。");
+            DrawHoldRow(MchPolicy.HoldSlot.ChainsawExcavator, $"{Chainsaw.ActionName()}／{Excavator.ActionName()}", "60 級學不到。");
+            DrawHoldRow(MchPolicy.HoldSlot.BarrelStabilizer, BarrelStabilizer.ActionName(), "60 級學不到。");
             ImGui.TextColored(ImGuiColors.DalamudYellow, "爆發順序：");
             ImGui.Unindent();
-            DrawHorizontalRadioButton(MCH_DD180_BurstOrder, $"先{Hypercharge.ActionName()}＋{Wildfire.ActionName()}",
-                "熱量夠就先開超荷配野火，熱衝擊最早打出去；鑽頭在過熱結束後補。", 0);
-            DrawHorizontalRadioButton(MCH_DD180_BurstOrder, $"先{Reassemble.ActionName()}＋{Drill.ActionName()}",
-                "鑽頭可用時先打整備＋鑽頭，鑽頭進冷卻後才開超荷配野火。", 1);
+            DrawHorizontalRadioButton(MCH_DD180_BurstOrderV2, $"先{Reassemble.ActionName()}＋{Drill.ActionName()}（建議）",
+                "整備→鑽頭→野火→超荷→高熱衝擊波×5（之間織虹吸彈／跳彈射擊與砲塔）→熱彈→超荷→高熱衝擊波×5→鑽頭。", 1);
+            DrawHorizontalRadioButton(MCH_DD180_BurstOrderV2, $"先{Wildfire.ActionName()}＋{Hypercharge.ActionName()}",
+                "熱量夠就先開野火＋超荷，熱衝擊最早打出去；整備＋鑽頭在過熱結束後補。", 0);
 
             DrawHoverCheckbox(MCH_DD180_NoEarlyOverdrive, $"爆發時不主動{RookOverdrive.ActionName()}，讓砲塔打滿",
-                "砲塔運轉 9 秒結束時會自動執行超負荷，提早超檔＝丟掉剩下的齊射；只影響這隻首領的爆發窗，其他時候照「超檔」選項的血量設定。");
+                "砲塔運轉 9 秒結束時會自動執行超負荷，提早超檔＝丟掉剩下的齊射；只有「會打死自己的那發黃道隕石」快判定時才照放。只影響這隻首領的爆發窗。");
+
+            DrawHoverCheckbox(MCH_DD180_PreBurstGate, "爆發前閘門：資源沒備齊先別推過爆發門檻", Dd180GateTooltip);
+            if (MCH_DD180_PreBurstGate)
+            {
+                DrawSliderFloat(15f, 25f, MCH_DD180_GateTop, "首領血量 ≤ 此 % 時檢查（預設 16.5）", decimals: 1);
+                DrawSliderInt(5, 60, MCH_DD180_GateMaxSeconds, "最多等幾秒（預設 25）");
+            }
+        }
+
+        private static void DrawTooltipOnHover(string tooltip)
+        {
+            if (!ImGui.IsItemHovered())
+                return;
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(tooltip);
+            ImGui.EndTooltip();
         }
 
         private static void DrawHoverCheckbox(UserBool config, string label, string tooltip)
@@ -254,17 +265,48 @@ internal partial class MCH
                 Service.Configuration.Save();
             }
 
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.TextUnformatted(tooltip);
-                ImGui.EndTooltip();
-            }
+            DrawTooltipOnHover(tooltip);
             ImGui.Unindent();
         }
 
-        private static void DrawHoldChoice(MchPolicy.HoldSlot slot, string name, string tooltip) =>
-            DrawHorizontalMultiChoice(MCH_DD180_Hold, name, tooltip, MchPolicy.HoldSlotCount, (int)slot);
+        // 一列＝勾選框（MCH_DD180_Hold）＋起始門檻滑桿（MCH_DD180_HoldStart）；陣列太短時先補到 HoldSlotCount 再寫。
+        private static void DrawHoldRow(MchPolicy.HoldSlot slot, string name, string tooltip)
+        {
+            int i = (int)slot;
+            float scale = ImGui.GetFontSize() / 16f;
+
+            bool[] options = (bool[])PluginConfiguration.GetCustomBoolArrayValue(MCH_DD180_Hold).Clone();
+            if (options.Length < MchPolicy.HoldSlotCount)
+                Array.Resize(ref options, MchPolicy.HoldSlotCount);
+            if (ImGui.Checkbox($"{name}##MCH_DD180_Hold{i}", ref options[i]))
+            {
+                PluginConfiguration.SetCustomBoolArrayValue(MCH_DD180_Hold, options);
+                Service.Configuration.Save();
+            }
+
+            DrawTooltipOnHover(tooltip);
+
+            int[] starts = (int[])PluginConfiguration.GetCustomIntArrayValue(MCH_DD180_HoldStart).Clone();
+            if (starts.Length < MchPolicy.HoldSlotCount)
+            {
+                int old = starts.Length;
+                Array.Resize(ref starts, MchPolicy.HoldSlotCount);
+                for (int k = old; k < starts.Length; k++)
+                    starts[k] = MchPolicy.HoldStartDefaults[k];
+            }
+
+            int value = starts[i];
+            ImGui.SameLine(260f * scale);
+            ImGui.SetNextItemWidth(140f * scale);
+            if (ImGui.SliderInt($"##MCH_DD180_HoldStart{i}", ref value, 0, 100, "首領 ≤ %d%% 起"))
+            {
+                starts[i] = value;
+                PluginConfiguration.SetCustomIntArrayValue(MCH_DD180_HoldStart, starts);
+                Service.Configuration.Save();
+            }
+
+            DrawTooltipOnHover(tooltip);
+        }
 
         private const string AoEHpCutoffLabel =
             "Stop Using ?? When Target HP% is at or Below (Set to 0 to Disable This Check)";
@@ -336,15 +378,25 @@ internal partial class MCH
         public static UserBool
             MCH_GaussRico_NoIdlePull = new("MCH_GaussRico_NoIdlePull", true);
 
-        // 死者宮殿 180 層首領血量窗。UserData 在鍵不存在時把預設值寫進設定，既有使用者也拿到這組預設。
+        // 死者宮殿 180 層首領血量窗。UserData 只在鍵不存在時寫入預設值，之後改預設對已存鍵的使用者無效；
+        // UserBoolArray 超出已存長度的索引讀到 false。⇒ 已上架的鍵不可改預設值、語意或陣列長度，要改就換新鍵名。
         public static UserBool
             MCH_DD180_Enabled = new("MCH_DD180_Enabled", true),
-            MCH_DD180_NoEarlyOverdrive = new("MCH_DD180_NoEarlyOverdrive", true);
+            MCH_DD180_NoEarlyOverdrive = new("MCH_DD180_NoEarlyOverdrive", true),
+            MCH_DD180_PreBurstGate = new("MCH_DD180_PreBurstGate", true);
 
         public static UserInt
-            MCH_DD180_HoldFrom = new("MCH_DD180_HoldFrom", 40),
             MCH_DD180_BurstAt = new("MCH_DD180_BurstAt", 15),
-            MCH_DD180_BurstOrder = new("MCH_DD180_BurstOrder", 0);
+            MCH_DD180_GateMaxSeconds = new("MCH_DD180_GateMaxSeconds", 25),
+            // 新鍵名：舊鍵（預設 0）已寫進既有設定，沿用舊鍵＝新預設 1 對他們無效。
+            MCH_DD180_BurstOrderV2 = new("MCH_DD180_BurstOrderV2", 1);
+
+        public static UserFloat
+            MCH_DD180_GateTop = new("MCH_DD180_GateTop", 16.5f);
+
+        // 各保留項目的起始血量 %（依 MchPolicy.HoldSlot 順序）；取代單一的保留門檻。
+        public static UserIntArray
+            MCH_DD180_HoldStart = new("MCH_DD180_HoldStart", [.. MchPolicy.HoldStartDefaults]);
 
         public static UserBoolArray
             MCH_DD180_Hold = new("MCH_DD180_Hold", [true, true, true, true, true, true, true, true, true]);

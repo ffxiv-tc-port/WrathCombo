@@ -62,6 +62,31 @@ internal static class MchPolicy
 
     internal const int HoldSlotCount = 9;
 
+    /// <summary>
+    ///     各項從首領血量多少 % 起保留（依 HoldSlot 順序）：野火最早；超荷、整備、砲塔、槍管加熱要在 15% 時存滿量表與層數；
+    ///     熱彈、鑽頭、虹吸彈／跳彈射擊冷卻短，太早扣只是白白少打。
+    /// </summary>
+    internal static readonly int[] HoldStartDefaults = [40, 30, 30, 18, 22, 18, 18, 30, 30];
+
+    /// <summary> 某一項此刻要不要扣：有勾、而且目標血量已到這一項的起始門檻。 </summary>
+    internal static bool SlotActive(bool option, float hpPercent, int startPercent) =>
+        option && hpPercent <= startPercent;
+
+    /// <summary> 保留窗的上緣＝有勾的項目裡最高的起始門檻；全沒勾＝0（沒有保留窗）。 </summary>
+    internal static int HoldWindowStart(System.ReadOnlySpan<bool> options, System.ReadOnlySpan<int> starts)
+    {
+        int max = 0;
+        for (int i = 0; i < HoldSlotCount; i++)
+        {
+            bool on = i < options.Length && options[i];
+            int start = i < starts.Length ? starts[i] : 0;
+            if (on && start > max)
+                max = start;
+        }
+
+        return max;
+    }
+
     internal static bool Holds(BossHpPhase phase, bool holdOption) =>
         phase == BossHpPhase.Hold && holdOption;
 
@@ -95,13 +120,26 @@ internal static class MchPolicy
         order != 1 || !(drillLearned && drillReady);
 
     /// <summary>
-    ///     爆發中不主動超檔：砲塔運轉時間結束時會自動執行超負荷，提早超檔＝丟掉剩下的齊射。
-    ///     其他階段照使用者的超檔設定。
+    ///     爆發中這個織入空檔該開超荷。不看野火冷卻：一般循環「野火剩 0～40 秒不開超荷」在爆發窗會讓超荷整段不放。
     /// </summary>
-    internal static bool QueenOverdriveDeferred(BossHpPhase phase, bool optionOn) =>
-        phase == BossHpPhase.Burst && optionOn;
+    internal static bool BurstHyperchargeDue(BossHpPhase phase, int order, bool heatOk, bool hyperchargeReady,
+        bool drillLearned, bool drillReady) =>
+        phase == BossHpPhase.Burst && heatOk && hyperchargeReady && BurstHyperchargeNow(order, drillLearned, drillReady);
 
-    /// <summary> 爆發中浮游砲塔電能夠就叫：砲塔的傷害是持續打出來的，越早叫打得越多。 </summary>
-    internal static bool BurstQueenNow(bool queenReady, bool robotActive, int battery) =>
-        queenReady && !robotActive && battery >= 50;
+    /// <summary> 野火的時機：一般＝剛開超荷；爆發中另外允許過熱中補上，或超荷就要開時先放（野火排在超荷前）。 </summary>
+    internal static bool WildfireTiming(BossHpPhase phase, bool justUsedHypercharge, bool overheated, bool hyperchargeDue) =>
+        justUsedHypercharge || phase == BossHpPhase.Burst && (overheated || hyperchargeDue);
+
+    /// <summary>
+    ///     爆發中不主動超檔：砲塔運轉時間結束時會自動執行超負荷，提早超檔＝丟掉剩下的齊射。
+    ///     例外：會打死自己的那發黃道隕石即將判定時照放，免得超負荷來不及打出。其他階段照使用者的超檔設定。
+    /// </summary>
+    internal static bool QueenOverdriveDeferred(BossHpPhase phase, bool optionOn, bool lethalMeteorImminent) =>
+        phase == BossHpPhase.Burst && optionOn && !lethalMeteorImminent;
+
+    /// <summary>
+    ///     爆發中浮游砲塔電能夠就叫；但超荷或整備（配鑽頭）此刻要用織入空檔時讓它們先，砲塔改織在高熱衝擊波之間。
+    /// </summary>
+    internal static bool BurstQueenNow(bool queenReady, bool robotActive, int battery, bool higherPriorityDue) =>
+        queenReady && !robotActive && battery >= 50 && !higherPriorityDue;
 }
