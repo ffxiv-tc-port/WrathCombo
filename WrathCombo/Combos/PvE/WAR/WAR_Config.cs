@@ -99,7 +99,8 @@ internal partial class WAR
             WAR_AoE_IRTrashFloor = new("WAR_AoE_IRTrashFloor", 25);
 
         public static UserBool
-            WAR_PrimalRend_LastChance = new("WAR_PrimalRend_LastChance", true);
+            WAR_PrimalRend_LastChance = new("WAR_PrimalRend_LastChance", true),
+            WAR_Onslaught_OvercapGuard = new("WAR_Onslaught_OvercapGuard", true);
 
         public static UserFloat
             WAR_ST_Onslaught_Distance = new("WAR_ST_Ons_Distance", 3.0f),
@@ -127,6 +128,15 @@ internal partial class WAR
 
         private const string IRTrashFloorLabel =
             "非首領戰時，目標血量低於此值（%）就不開原初的解放／狂暴（層數用不完）。\n首領戰不套用；設為 0＝不檢查";
+
+        private static void DrawOnslaughtOvercapGuard()
+        {
+            ImGui.Spacing();
+            UserConfig.DrawAdditionalBoolChoice(WAR_Onslaught_OvercapGuard,
+                "次數滿了就先用一次",
+                "猛攻次數已滿（不會再充能）時不等原初的解放之後那段時間，先用一次。\n" +
+                "距離、「僅在站立時」與保留次數照上面的設定；BossModReborn 判斷落點危險時照樣不放。");
+        }
 
         private static void DrawPrimalRendLastChance()
         {
@@ -176,6 +186,7 @@ internal partial class WAR
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_ST_Onslaught_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
+                    DrawOnslaughtOvercapGuard();
                     break;
 
                 case CustomComboPreset.WAR_ST_Infuriate:
@@ -264,6 +275,7 @@ internal partial class WAR
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_AoE_Onslaught_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
+                    DrawOnslaughtOvercapGuard();
                     break;
 
                 case CustomComboPreset.WAR_AoE_PrimalRend:

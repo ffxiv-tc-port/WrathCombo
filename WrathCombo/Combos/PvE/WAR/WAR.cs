@@ -185,6 +185,10 @@ internal partial class WAR : Tank
                 ShouldUseOnslaught(Config.WAR_ST_Onslaught_Charges, Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_Onslaught_TimeStill))) &&
                 DashAllowed(Onslaught))
                 return Onslaught;
+            if (IsEnabled(CustomComboPreset.WAR_ST_Onslaught) && OnslaughtAtCap &&
+                ShouldUseOnslaught(Config.WAR_ST_Onslaught_Charges, Config.WAR_ST_Onslaught_Distance, Config.WAR_ST_Onslaught_Movement == 1 || (Config.WAR_ST_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_Onslaught_TimeStill))) &&
+                DashAllowed(Onslaught))
+                return Onslaught;
             if (IsEnabled(CustomComboPreset.WAR_ST_PrimalRend) &&
                 (ShouldUsePrimalRend(Config.WAR_ST_PrimalRend_Distance, (Config.WAR_ST_PrimalRend_Movement == 1 || (Config.WAR_ST_PrimalRend_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_ST_PrimalRend_TimeStill)))) &&
                  (Config.WAR_ST_PrimalRend_EarlyLate == 0 || (Config.WAR_ST_PrimalRend_EarlyLate == 1 && (GetStatusEffectRemainingTime(Buffs.PrimalRendReady) <= 15 || (!HasIR.Stacks && !HasBF.Stacks && !HasWrath)))) &&
@@ -370,6 +374,10 @@ internal partial class WAR : Tank
             if (IsEnabled(CustomComboPreset.WAR_AoE_PrimalWrath) && ShouldUsePrimalWrath)
                 return PrimalWrath;
             if (IsEnabled(CustomComboPreset.WAR_AoE_Onslaught) && (!IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) || (IsEnabled(CustomComboPreset.WAR_AoE_InnerRelease) && IR.Cooldown > 40)) &&
+                ShouldUseOnslaught(Config.WAR_AoE_Onslaught_Charges, Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_Onslaught_TimeStill))) &&
+                DashAllowed(Onslaught))
+                return Onslaught;
+            if (IsEnabled(CustomComboPreset.WAR_AoE_Onslaught) && OnslaughtAtCap &&
                 ShouldUseOnslaught(Config.WAR_AoE_Onslaught_Charges, Config.WAR_AoE_Onslaught_Distance, Config.WAR_AoE_Onslaught_Movement == 1 || (Config.WAR_AoE_Onslaught_Movement == 0 && !IsMoving() && TimeStoodStill > TimeSpan.FromSeconds(Config.WAR_AoE_Onslaught_TimeStill))) &&
                 DashAllowed(Onslaught))
                 return Onslaught;

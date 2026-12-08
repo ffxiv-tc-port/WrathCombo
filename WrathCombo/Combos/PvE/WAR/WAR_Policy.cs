@@ -99,6 +99,10 @@ internal static class WarPolicy
     internal static bool InnerReleaseTrashGate(bool inBossEncounter, float targetHpPercent, int floor) =>
         floor <= 0 || inBossEncounter || targetHpPercent >= floor;
 
+    /// <summary> 猛攻次數已滿（停止充能）：不等解放窗，先用一次。距離、靜止、保留次數照使用者設定，由呼叫端判。 </summary>
+    internal static bool OnslaughtAtCap(bool optionOn, uint charges, ushort maxCharges) =>
+        optionOn && maxCharges > 0 && charges >= maxCharges;
+
     /// <summary> 解放層數還在、人在近戰外：用猛攻衝回去（射程 20 米），不出飛斧。 </summary>
     internal static bool DashBackForInnerRelease(bool hasReleaseStacks, bool inMelee, bool onslaughtReady, float distance) =>
         hasReleaseStacks && !inMelee && onslaughtReady && distance <= 20f;

@@ -236,6 +236,11 @@ internal partial class WAR : Tank
     internal static bool InnerReleaseTrashGate(int floor) =>
         WarPolicy.InnerReleaseTrashGate(InBossEncounter(), GetTargetHPPercent(), floor);
 
+    /// <summary> 猛攻次數已滿：不等解放窗（選項 <see cref="Config.WAR_Onslaught_OvercapGuard" />）。 </summary>
+    internal static bool OnslaughtAtCap =>
+        LevelChecked(Onslaught) &&
+        WarPolicy.OnslaughtAtCap(Config.WAR_Onslaught_OvercapGuard, GetRemainingCharges(Onslaught), GetMaxCharges(Onslaught));
+
     /// <summary> 解放層數還在、人在近戰外：猛攻衝回去（守 BossModReborn 落點判定）。 </summary>
     internal static bool DashBackForInnerRelease =>
         WarPolicy.DashBackForInnerRelease(HasIR.Stacks, InMeleeRange(), ActionReady(Onslaught), GetTargetDistance()) &&
