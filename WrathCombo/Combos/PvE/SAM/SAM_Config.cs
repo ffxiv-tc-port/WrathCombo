@@ -2,6 +2,7 @@ using Dalamud.Bindings.ImGui;
 using ECommons.LanguageHelpers;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Services;
 using WrathCombo.Window.Functions;
@@ -12,10 +13,38 @@ internal partial class SAM
 {
     internal static class Config
     {
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(SAM_Burst_Participate, SAM_Burst_HoldFrom, SAM_Burst_BurstAt, SAM_Burst_Hold,
+                SamBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)SamBurstPolicy.Slot.Shinten, Shinten.ActionName(),
+                        "劍氣存起來；劍氣 ≥ 85（下一個雪風會溢出）照放一發。\n" +
+                        "準備放意氣衝天前倒劍氣、範圍循環 62 級前改放震天的那一發照這一項。\n" +
+                        "爆發時不管「目標血量低於多少才把劍氣倒光」：劍氣 ≥ 25 就放。"),
+                    new((int)SamBurstPolicy.Slot.Kyuten, Kyuten.ActionName(), "範圍循環，規則同上。"),
+                    new((int)SamBurstPolicy.Slot.Meikyo, MeikyoShisui.ActionName(),
+                        "只扣最後一次：76 級起滿 2 次照放一次；76 級前只有 1 次＝整段扣住，爆發時打出 3 個免連擊的終結技。\n" +
+                        "爆發時不等 7 輪計數與首領判斷（剛打完終結技這類前置照舊）。"),
+                    new((int)SamBurstPolicy.Slot.Ikishoten, Ikishoten.ActionName(), "整段扣住（奧義斬浪預備、殘心預備都還沒給，不會過期）。"),
+                    new((int)SamBurstPolicy.Slot.Senei, $"{Senei.ActionName()}／{Guren.ActionName()}",
+                        "整段扣住（共用冷卻）；扣住期間震天不再為它留劍氣。"),
+                    new((int)SamBurstPolicy.Slot.OgiNamikiri, OgiNamikiri.ActionName(),
+                        "預備剩 10 秒內照放；回返斬浪永不扣。爆發時不等彼岸花。"),
+                    new((int)SamBurstPolicy.Slot.Zanshin, Zanshin.ActionName(),
+                        "殘心預備剩 8 秒內或劍氣 ≥ 85 照放。爆發時不等彼岸花／奧義斬浪。"),
+                ],
+                "武士：連擊、居合術（含彼岸花）、燕回返、回返斬浪、葉隱照常；照破平常就是 3 層才放，沒有可扣的。\n" +
+                "爆發時燕回返預備在身上就放，不等 3 閃或閃影冷卻。\n" +
+                "死者宮殿 51 層以上是 60 級：能扣的只有震天（劍氣）與明鏡止水（1 次）。簡易模式照各項預設勾選。");
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
+                case CustomComboPreset.SAM_ST_AdvancedMode:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.SAM_ST_Opener:
                     DrawBossOnlyChoice(SAM_Balance_Content);
                     ImGui.NewLine();
@@ -167,7 +196,9 @@ internal partial class SAM
             SAM_Yukaze_KenkiOvercapAmount = new("SAM_Yukaze_KenkiOvercapAmount", 65),
             SAM_Oka_KenkiOvercapAmount = new("SAM_Oka_KenkiOvercapAmount", 50),
             SAM_Mangetsu_KenkiOvercapAmount = new("SAM_Mangetsu_KenkiOvercapAmount", 50),
-            SAM_VariantCure = new("SAM_VariantCure", 50);
+            SAM_VariantCure = new("SAM_VariantCure", 50),
+            SAM_Burst_HoldFrom = new("SAM_Burst_HoldFrom", 40),
+            SAM_Burst_BurstAt = new("SAM_Burst_BurstAt", 15);
 
         public static UserBool
             SAM_Gekko_KenkiOvercap = new("SAM_Gekko_KenkiOvercap"),
@@ -176,12 +207,14 @@ internal partial class SAM
             SAM_ST_CDs_Guren = new("SAM_ST_CDs_Guren"),
             SAM_ST_CDs_OgiNamikiri_Movement = new("SAM_ST_CDs_OgiNamikiri_Movement"),
             SAM_Oka_KenkiOvercap = new("SAM_Oka_KenkiOvercap"),
-            SAM_Mangetsu_KenkiOvercap = new("SAM_Mangetsu_KenkiOvercap");
+            SAM_Mangetsu_KenkiOvercap = new("SAM_Mangetsu_KenkiOvercap"),
+            SAM_Burst_Participate = new("SAM_Burst_Participate", true);
 
         // 舊鍵沒有預設值＝沒勾過的人居合術、燕回返全不放；只留著給新鍵搬值，不再讀。
         public static UserBoolArray
             SAM_ST_CDs_IaijutsuOption = new("SAM_ST_CDs_IaijutsuOption"),
-            SAM_ST_CDs_IaijutsuOption_v2 = NewIaijutsuOptionV2();
+            SAM_ST_CDs_IaijutsuOption_v2 = NewIaijutsuOptionV2(),
+            SAM_Burst_Hold = new("SAM_Burst_Hold", BurstJobKit.DefaultMask(SamBurstPolicy.Profile));
 
         private static UserBoolArray NewIaijutsuOptionV2()
         {
