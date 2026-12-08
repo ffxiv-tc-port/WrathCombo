@@ -187,11 +187,11 @@ internal partial class GNB : Tank
                         if (IsEnabled(CustomComboPreset.GNB_ST_Rampart) && Role.CanRampart(Config.GNB_ST_Rampart_Health) &&
                             (Config.GNB_ST_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Rampart_SubOption == 1))
                             return Role.Rampart;
-                        if (IsEnabled(CustomComboPreset.GNB_ST_Reprisal) && Role.CanReprisal(Config.GNB_ST_Reprisal_Health) &&
+                        if (IsEnabled(CustomComboPreset.GNB_ST_Reprisal) && Role.CanReprisal(GnbPolicy.ReprisalHealth(Config.GNB_ST_Reprisal_Health)) &&
                             (Config.GNB_ST_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Reprisal_SubOption == 1))
                             return Role.Reprisal;
                         if (IsEnabled(CustomComboPreset.GNB_ST_ArmsLength) &&
-                            HPP < Config.GNB_ST_ArmsLength_Health &&
+                            HPP < GnbPolicy.ArmsLengthHealth(Config.GNB_ST_ArmsLength_Health) &&
                             Role.CanArmsLength())
                             return Role.ArmsLength;
                     }
@@ -231,7 +231,8 @@ internal partial class GNB : Tank
                     return Bloodfest;
                 if (IsEnabled(CustomComboPreset.GNB_ST_NoMercy) && NoMercyFor(burst, hold) &&
                     GnbPolicy.AdvancedNoMercyHpOk(Config.GNB_ST_NoMercy_SubOption, InBossEncounter(), GetTargetHPPercent(),
-                        BurstJobKit.HpCutoffOrZero(burst, STStopNM)))
+                        BurstJobKit.HpCutoffOrZero(burst, STStopNM)) &&
+                    GnbPolicy.AdvancedNoMercyRangeOk(Config.GNB_ST_NoMercy_RangeCheck, GetTargetDistance()))
                     return NoMercy;
                 if (IsEnabled(CustomComboPreset.GNB_ST_Continuation) && IsEnabled(CustomComboPreset.GNB_ST_NoMercy) &&
                     JustUsed(BurstStrike, 5f) && LevelChecked(Hypervelocity) && HasStatusEffect(Buffs.ReadyToBlast))
@@ -421,13 +422,14 @@ internal partial class GNB : Tank
                             (Config.GNB_AoE_Nebula_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Nebula_SubOption == 1))
                             return OriginalHook(Nebula);
                         if (IsEnabled(CustomComboPreset.GNB_AoE_Rampart) && Role.CanRampart(Config.GNB_AoE_Rampart_Health) &&
-                            (Config.GNB_AoE_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Rampart_SubOption == 1))
+                            GnbPolicy.BossOnlyOptionAllows(Config.GNB_AoE_Rampart_SubOption, TargetIsBoss()))
                             return Role.Rampart;
-                        if (IsEnabled(CustomComboPreset.GNB_AoE_Reprisal) && Role.CanReprisal(Config.GNB_AoE_Reprisal_Health, checkTargetForDebuff: false) &&
+                        if (IsEnabled(CustomComboPreset.GNB_AoE_Reprisal) &&
+                            Role.CanReprisal(GnbPolicy.ReprisalHealth(Config.GNB_AoE_Reprisal_Health), checkTargetForDebuff: false) &&
                             (Config.GNB_AoE_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Reprisal_SubOption == 1))
                             return Role.Reprisal;
                         if (IsEnabled(CustomComboPreset.GNB_AoE_ArmsLength) &&
-                            HPP < Config.GNB_AoE_ArmsLength_Health &&
+                            HPP < GnbPolicy.ArmsLengthHealth(Config.GNB_AoE_ArmsLength_Health) &&
                             Role.CanArmsLength())
                             return Role.ArmsLength;
                     }
@@ -454,7 +456,10 @@ internal partial class GNB : Tank
             {
                 if (CanWeave())
                 {
-                    if (IsEnabled(CustomComboPreset.GNB_AoE_NoMercy) && NoMercyFor(burst, hold) &&
+                    if (IsEnabled(CustomComboPreset.GNB_AoE_NoMercy) &&
+                        (Config.GNB_AoE_NoMercy_Immediate
+                            ? GnbPolicy.AoENoMercyReadyNow(ActionReady(NoMercy), BurstHeld(burst, hold, GnbBurstPolicy.Slot.NoMercy))
+                            : NoMercyFor(burst, hold)) &&
                         GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, AoEStopNM))
                         return NoMercy;
                     if (IsEnabled(CustomComboPreset.GNB_AoE_BowShock) && BowShockFor(burst, hold))
@@ -465,16 +470,29 @@ internal partial class GNB : Tank
                         return Bloodfest;
                     if (LevelChecked(FatedBrand) && HasStatusEffect(Buffs.ReadyToRaze))
                         return FatedBrand;
+                    if (Config.GNB_AoE_Adv_GnashingFang && ShouldUseContinuation)
+                        return OriginalHook(Continuation);
                 }
                 if (IsEnabled(CustomComboPreset.GNB_AoE_SonicBreak) && CanSB && HasNM && !HasStatusEffect(Buffs.ReadyToRaze))
                     return SonicBreak;
                 if (IsEnabled(CustomComboPreset.GNB_AoE_DoubleDown) && CanDD &&
                     InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.DoubleDown))
                     return DoubleDown;
+                if (Config.GNB_AoE_Adv_GnashingFang)
+                {
+                    if (CanGF && InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.GnashingFang) &&
+                        GnbPolicy.AoEGnashingFangTargets(NumberOfEnemiesInRange(DemonSlice, null)))
+                        return GnashingFang;
+                    if (GunStep is 1 or 2)
+                        return OriginalHook(GnashingFang);
+                }
                 if (IsEnabled(CustomComboPreset.GNB_AoE_Reign) && (CanReign || GunStep is 3 or 4))
                     return OriginalHook(ReignOfBeasts);
                 if (IsEnabled(CustomComboPreset.GNB_AoE_FatedCircle) && CanBS && !BurstHeld(burst, hold, GnbBurstPolicy.Slot.Cartridges))
                 {
+                    if (GnbPolicy.AoEPreFatedCircleOvercapBurstStrike(Config.GNB_AoE_Adv_PreFCOvercapBS, Config.GNB_AoE_Overcap_Choice == 0,
+                            LevelChecked(FatedCircle), ComboAction == DemonSlice && Ammo == MaxCartridges()))
+                        return BurstStrike;
                     if ((InNoMercyFor(burst, hold, GnbBurstPolicy.Slot.Cartridges) && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown) || !IsEnabled(CustomComboPreset.GNB_AoE_DoubleDown)) && GunStep == 0) || //burst
                         (LevelChecked(Bloodfest) && IsEnabled(CustomComboPreset.GNB_AoE_Bloodfest) && BFcd < 6) || //Bloodfest prep
                         (Config.GNB_AoE_Overcap_Choice == 0 && ComboAction == DemonSlice && Ammo == MaxCartridges()))

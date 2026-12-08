@@ -39,4 +39,30 @@ internal static class GnbPolicy
 
     /// <summary> 範圍主技能（惡魔切 10 級）還沒學會時，範圍連段改回傳單體連擊。 </summary>
     internal static bool AoEFallsBackToSingle(bool aoeStarterLearned) => !aoeStarterLearned;
+
+    /// <summary>
+    ///     進階雪仇的血量門檻（判斷式是「血量 ≤ 門檻」）：出廠 0 在滑桿 1～100 之外，打開過設定的人被滑桿改寫成 1，
+    ///     兩者都等於永遠不放 ⇒ ≤ 1 一律當成沒設過，用簡易模式的 90。
+    /// </summary>
+    internal static int ReprisalHealth(int stored) => stored <= 1 ? 90 : stored;
+
+    /// <summary> 進階親疏自行的血量門檻：同上的出廠 0；≤ 1 改用戰士進階的出廠值 80。 </summary>
+    internal static int ArmsLengthHealth(int stored) => stored <= 1 ? 80 : stored;
+
+    /// <summary> 「全部敵人＝0／只對首領＝1」單選：1 以外一律當全部敵人（範圍鐵壁的出廠值 10 不是任何一個選項）。 </summary>
+    internal static bool BossOnlyOptionAllows(int subOption, bool targetIsBoss) => subOption != 1 || targetIsBoss;
+
+    /// <summary> 進階單體無情的距離：選項開＝與簡易相同，目標 5 米內才開。 </summary>
+    internal static bool AdvancedNoMercyRangeOk(bool rangeCheckOn, float targetDistance) =>
+        !rangeCheckOn || targetDistance <= 5f;
+
+    /// <summary> 範圍「一轉好就開」的無情（簡易的時機）：冷卻好、爆發控制此刻不扣。 </summary>
+    internal static bool AoENoMercyReadyNow(bool actionReady, bool held) => actionReady && !held;
+
+    /// <summary>
+    ///     範圍 72 級（命運之環）前快溢出時打爆發擊（簡易的行為）：選項開、溢出保護開、下一下連擊會溢出晶壤。
+    /// </summary>
+    internal static bool AoEPreFatedCircleOvercapBurstStrike(bool optionOn, bool overcapProtectionOn, bool fatedCircleLearned,
+        bool overcapNext) =>
+        optionOn && overcapProtectionOn && !fatedCircleLearned && overcapNext;
 }

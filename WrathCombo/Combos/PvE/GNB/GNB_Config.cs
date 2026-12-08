@@ -81,7 +81,11 @@ internal partial class GNB
             GNB_Burst_BurstAt = new("GNB_Burst_BurstAt", 15);
 
         public static UserBool
-            GNB_Burst_Participate = new("GNB_Burst_Participate", true);
+            GNB_Burst_Participate = new("GNB_Burst_Participate", true),
+            GNB_ST_NoMercy_RangeCheck = new("GNB_ST_NoMercy_RangeCheck", true),
+            GNB_AoE_NoMercy_Immediate = new("GNB_AoE_NoMercy_Immediate", true),
+            GNB_AoE_Adv_GnashingFang = new("GNB_AoE_Adv_GnashingFang", true),
+            GNB_AoE_Adv_PreFCOvercapBS = new("GNB_AoE_Adv_PreFCOvercapBS", true);
 
         public static UserIntArray
             GNB_Mit_Priorities = new("GNB_Mit_Priorities");
@@ -153,6 +157,8 @@ internal partial class GNB
                     
                     UserConfig.DrawSliderInt(0, 75, GNB_ST_NoMercyStop,
                         " 若目標HP%低於設定值則停止使用。\n  設為0以禁用此功能");
+                    UserConfig.DrawAdditionalBoolChoice(GNB_ST_NoMercy_RangeCheck, "目標 5 米內才開",
+                        $"與簡易模式相同：離目標超過 5 米（還在接近、被擊退）時不開{NoMercy.ActionName()}，免得爆發窗空轉。");
                     break;
 
                 case CustomComboPreset.GNB_ST_BurstStrike:
@@ -164,9 +170,20 @@ internal partial class GNB
                 #endregion
 
                 #region AoE
+                case CustomComboPreset.GNB_AoE_Advanced:
+                    UserConfig.DrawAdditionalBoolChoice(GNB_AoE_Adv_GnashingFang,
+                        $"{GnashingFang.ActionName()}與{Continuation.ActionName()}",
+                        $"與簡易模式相同：{NoMercy.ActionName()}中身邊 3 隻以內時打{GnashingFang.ActionName()}並接完後續兩段，" +
+                        $"能插時放{Continuation.ActionName()}（含{Hypervelocity.ActionName()}）。\n" +
+                        "單體開的連段切到範圍時也會接下去。");
+                    break;
+
                 case CustomComboPreset.GNB_AoE_NoMercy:
                     UserConfig.DrawSliderInt(0, 75, GNB_AoE_NoMercyStop,
                         " 若目標HP%低於設定值則停止使用。\n 設為0以禁用此功能");
+                    UserConfig.DrawAdditionalBoolChoice(GNB_AoE_NoMercy_Immediate, "一轉好就開",
+                        $"與簡易模式相同：{NoMercy.ActionName()}冷卻好、能插就開。\n" +
+                        "關＝沿用單體的時機（看晶壤數、晚插窗），會晚一點。");
                     break;
 
                 case CustomComboPreset.GNB_AoE_FatedCircle:
@@ -179,6 +196,11 @@ internal partial class GNB
                         "包含爆發擊", "When ?? is unavailable, uses ?? instead".Loc(FatedCircle.ActionName(), BurstStrike.ActionName()), 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_AoE_FatedCircle_BurstStrike,
                         "不包含爆發擊", "When ?? is unavailable, does not use ??".Loc(FatedCircle.ActionName(), BurstStrike.ActionName()), 1);
+                    ImGui.Spacing();
+                    UserConfig.DrawAdditionalBoolChoice(GNB_AoE_Adv_PreFCOvercapBS,
+                        $"學會{FatedCircle.ActionName()}前，快溢出時打{BurstStrike.ActionName()}",
+                        $"與簡易模式相同：72 級前下一下連擊會讓晶壤溢出時，改打{BurstStrike.ActionName()}（上方選「包含溢位保護」時才生效）。\n" +
+                        "不受「不包含爆發擊」影響；其餘時候照上方選項。");
                     break;
                 #endregion
 
@@ -241,6 +263,7 @@ internal partial class GNB
                         "All Enemies", $"Uses {Role.Rampart.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_AoE_Rampart_SubOption,
                         "Bosses Only", $"Only uses {Role.Rampart.ActionName()} when the targeted enemy is a boss.", 1);
+                    ImGui.TextDisabled("兩項都沒選（出廠值）＝全部敵人");
                     break;
 
                 case CustomComboPreset.GNB_ST_Camouflage:
@@ -304,6 +327,7 @@ internal partial class GNB
                         "All Enemies", $"Uses {Role.Reprisal.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_Reprisal_SubOption,
                         "Bosses Only", $"Only uses {Role.Reprisal.ActionName()} when the targeted enemy is a boss.", 1);
+                    ImGui.TextDisabled("設為 1（出廠值）＝沿用簡易模式的 90");
                     break;
 
                 case CustomComboPreset.GNB_AoE_Reprisal:
@@ -313,16 +337,19 @@ internal partial class GNB
                         "All Enemies", $"Uses {Role.Reprisal.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_AoE_Reprisal_SubOption,
                         "Bosses Only", $"Only uses {Role.Reprisal.ActionName()} when the targeted enemy is a boss.", 1);
+                    ImGui.TextDisabled("設為 1（出廠值）＝沿用簡易模式的 90");
                     break;
 
                 case CustomComboPreset.GNB_ST_ArmsLength:
                     UserConfig.DrawSliderInt(1, 100, GNB_ST_ArmsLength_Health,
                         "Player HP% to be \nless than or equal to:", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝80");
                     break;
 
                 case CustomComboPreset.GNB_AoE_ArmsLength:
                     UserConfig.DrawSliderInt(1, 100, GNB_AoE_ArmsLength_Health,
                         "Player HP% to be \nless than or equal to:", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝80");
                     break;
 
                 #region One-Button Mitigation
