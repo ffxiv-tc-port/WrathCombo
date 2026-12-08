@@ -177,7 +177,8 @@ internal partial class SAM : Melee
             //Ranged
             if (ActionReady(Enpi) &&
                 !InMeleeRange() &&
-                HasBattleTarget())
+                HasBattleTarget() &&
+                !HasStatusEffect(Buffs.MeikyoShisui))
                 return Enpi;
             if (UseTsubame)
                 return OriginalHook(TsubameGaeshi);
@@ -186,6 +187,7 @@ internal partial class SAM : Melee
             if (ActionReady(OgiNamikiri) && M6SReady &&
                 InActionRange(OriginalHook(OgiNamikiri)) &&
                 HasStatusEffect(Buffs.OgiNamikiriReady) &&
+                SamPolicy.OgiMovementOk(IsMoving(), GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady), GCD) &&
                 (JustUsed(Higanbana, 5f) ||
                  !TargetIsBoss() ||
                  GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady) <= 8) || NamikiriReady)
@@ -217,29 +219,9 @@ internal partial class SAM : Melee
 
             if (ComboTimer > 0)
             {
-                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu))
-                {
-                    if (LevelChecked(Yukikaze) && !HasSetsu &&
-                        HasStatusEffect(Buffs.Fugetsu) && HasStatusEffect(Buffs.Fuka))
-                        return Yukikaze;
-
-                    if (!LevelChecked(Kasha) &&
-                        (RefreshFugetsu || !HasStatusEffect(Buffs.Fugetsu)) ||
-                        LevelChecked(Kasha) &&
-                        (!HasStatusEffect(Buffs.Fugetsu) ||
-                         HasStatusEffect(Buffs.Fuka) && !HasGetsu ||
-                         SenCount is 3 && RefreshFugetsu))
-                        return Jinpu;
-
-                    if (LevelChecked(Shifu) &&
-                        (!LevelChecked(Kasha) &&
-                         (RefreshFuka || !HasStatusEffect(Buffs.Fuka)) ||
-                         LevelChecked(Kasha) &&
-                         (!HasStatusEffect(Buffs.Fuka) ||
-                          HasStatusEffect(Buffs.Fugetsu) && !HasKa ||
-                          SenCount is 3 && RefreshFuka)))
-                        return Shifu;
-                }
+                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu) &&
+                    SecondStepAction(AfterHakaze(true, true, true)) is var second and not 0)
+                    return second;
 
                 if (ComboAction is Jinpu && LevelChecked(Gekko))
                     return Gekko;
@@ -367,7 +349,8 @@ internal partial class SAM : Melee
 
             //Ranged
             if (IsEnabled(CustomComboPreset.SAM_ST_RangedUptime) &&
-                ActionReady(Enpi) && !InMeleeRange() && HasBattleTarget())
+                ActionReady(Enpi) && !InMeleeRange() && HasBattleTarget() &&
+                !HasStatusEffect(Buffs.MeikyoShisui))
                 return Enpi;
 
             if (IsEnabled(CustomComboPreset.SAM_ST_Damage))
@@ -420,32 +403,11 @@ internal partial class SAM : Melee
 
             if (ComboTimer > 0)
             {
-                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu))
-                {
-                    if (IsEnabled(CustomComboPreset.SAM_ST_Yukikaze) &&
-                        !HasSetsu && LevelChecked(Yukikaze) &&
-                        HasStatusEffect(Buffs.Fugetsu) && HasStatusEffect(Buffs.Fuka))
-                        return Yukikaze;
-
-                    if (IsEnabled(CustomComboPreset.SAM_ST_Gekko) &&
-                        !LevelChecked(Kasha) &&
-                        (RefreshFugetsu || !HasStatusEffect(Buffs.Fugetsu)) ||
-                        LevelChecked(Kasha) &&
-                        (!HasStatusEffect(Buffs.Fugetsu) ||
-                         HasStatusEffect(Buffs.Fuka) && !HasGetsu ||
-                         SenCount is 3 && RefreshFugetsu))
-                        return Jinpu;
-
-                    if (IsEnabled(CustomComboPreset.SAM_ST_Kasha) &&
-                        LevelChecked(Shifu) &&
-                        (!LevelChecked(Kasha) &&
-                         (RefreshFuka || !HasStatusEffect(Buffs.Fuka)) ||
-                         LevelChecked(Kasha) &&
-                         (!HasStatusEffect(Buffs.Fuka) ||
-                          HasStatusEffect(Buffs.Fugetsu) && !HasKa ||
-                          SenCount is 3 && RefreshFuka)))
-                        return Shifu;
-                }
+                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu) &&
+                    SecondStepAction(AfterHakaze(IsEnabled(CustomComboPreset.SAM_ST_Gekko),
+                        IsEnabled(CustomComboPreset.SAM_ST_Kasha),
+                        IsEnabled(CustomComboPreset.SAM_ST_Yukikaze))) is var second and not 0)
+                    return second;
 
                 if (ComboAction is Jinpu && LevelChecked(Gekko))
                     return Gekko;
@@ -528,7 +490,8 @@ internal partial class SAM : Melee
             //oGCD Features
             if (CanWeave() && M6SReady)
             {
-                if (OriginalHook(Iaijutsu) is MidareSetsugekka && LevelChecked(Hagakure))
+                if (SamPolicy.HagakureReady(OriginalHook(Iaijutsu), MidareSetsugekka, TendoSetsugekka) &&
+                    LevelChecked(Hagakure))
                     return Hagakure;
 
                 if (ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady))
@@ -559,6 +522,10 @@ internal partial class SAM : Melee
                 if (ActionReady(Kyuten) && Kenki >= 50 &&
                     !ActionReady(Guren))
                     return Kyuten;
+
+                if (!LevelChecked(Kyuten) && ActionReady(Shinten) && Kenki >= 50 &&
+                    InActionRange(Shinten))
+                    return Shinten;
 
                 // healing
                 if (Role.CanSecondWind(25))
@@ -643,7 +610,8 @@ internal partial class SAM : Melee
             if (CanWeave() && M6SReady)
             {
                 if (IsEnabled(CustomComboPreset.SAM_AoE_Hagakure) &&
-                    OriginalHook(Iaijutsu) is MidareSetsugekka && LevelChecked(Hagakure))
+                    SamPolicy.HagakureReady(OriginalHook(Iaijutsu), MidareSetsugekka, TendoSetsugekka) &&
+                    LevelChecked(Hagakure))
                     return Hagakure;
 
                 if (IsEnabled(CustomComboPreset.SAM_AoE_CDs))
@@ -686,6 +654,11 @@ internal partial class SAM : Melee
                     ActionReady(Kyuten) && Kenki >= kenkiOvercapAoE &&
                     !ActionReady(Guren))
                     return Kyuten;
+
+                if (IsEnabled(CustomComboPreset.SAM_AoE_Kyuten) &&
+                    !LevelChecked(Kyuten) && ActionReady(Shinten) && Kenki >= kenkiOvercapAoE &&
+                    InActionRange(Shinten))
+                    return Shinten;
 
                 if (IsEnabled(CustomComboPreset.SAM_AoE_ComboHeals))
                 {

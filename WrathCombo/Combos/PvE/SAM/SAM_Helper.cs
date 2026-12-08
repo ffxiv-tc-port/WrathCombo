@@ -27,10 +27,31 @@ internal partial class SAM
     internal static int SenCount =>
         GetSenCount();
 
+    internal static float GCD => GetCooldown(OriginalHook(Hakaze)).CooldownTotal;
+
     internal static bool UseTsubame =>
         LevelChecked(TsubameGaeshi) &&
         (HasStatusEffect(Buffs.TendoKaeshiSetsugekkaReady) ||
-         (HasStatusEffect(Buffs.TsubameReady) && (SenCount is 3 || GetCooldownRemainingTime(Senei) > 33)));
+         (HasStatusEffect(Buffs.TsubameReady) && (SenCount is 3 || GetCooldownRemainingTime(Senei) > 33)) ||
+         SamPolicy.TsubameFallback(HasStatusEffect(Buffs.TsubameReady),
+             GetStatusEffectRemainingTime(Buffs.TsubameReady), GCD, InBossEncounter()));
+
+    /// <summary> 刃風／曉風之後的第二段（見 <see cref="SamPolicy.AfterHakaze" />）。 </summary>
+    internal static SamPolicy.SecondStep AfterHakaze(bool useGekko, bool useKasha, bool useYukikaze) =>
+        SamPolicy.AfterHakaze(
+            LevelChecked(Jinpu), LevelChecked(Shifu), LevelChecked(Gekko), LevelChecked(Kasha), LevelChecked(Yukikaze),
+            useGekko, useKasha, useYukikaze,
+            HasGetsu, HasKa, HasSetsu,
+            GetStatusEffectRemainingTime(Buffs.Fugetsu), GetStatusEffectRemainingTime(Buffs.Fuka), GCD);
+
+    /// <summary> 第二段對應的技能 ID；<see cref="SamPolicy.SecondStep.None" /> 回 0。 </summary>
+    internal static uint SecondStepAction(SamPolicy.SecondStep step) => step switch
+    {
+        SamPolicy.SecondStep.Yukikaze => Yukikaze,
+        SamPolicy.SecondStep.Jinpu => Jinpu,
+        SamPolicy.SecondStep.Shifu => Shifu,
+        _ => 0,
+    };
 
     internal static bool M6SReady =>
         !HiddenFeaturesData.IsEnabledWith(CustomComboPreset.SAM_Hid_M6SHoldSquirrelBurst, () =>
@@ -74,6 +95,10 @@ internal partial class SAM
 
                     // reset meikyo
                     if (gcd >= 2.09f && meikyoUsed % 7 is 0 && JustUsed(Yukikaze))
+                        return true;
+
+                    if (SamPolicy.MeikyoOvercap(TraitLevelChecked(Traits.EnhancedMeikyoShishui),
+                            GetCooldownChargeRemainingTime(MeikyoShisui), GCD, GetCooldownRemainingTime(Senei)))
                         return true;
                 }
 
@@ -289,7 +314,7 @@ internal partial class SAM
         TendoKaeshiSetsugekka = 36968,
         Zanshin = 36964,
         TendoSetsugekka = 36966,
-        Tengentsu = 7498,
+        Tengentsu = 36962,
         Gyofu = 36963;
 
     public static class Buffs
