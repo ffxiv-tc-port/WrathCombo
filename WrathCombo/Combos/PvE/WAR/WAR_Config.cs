@@ -94,7 +94,12 @@ internal partial class WAR
             WAR_Bozja_LostCure3_Health = new("WAR_Bozja_LostCure3_Health", 50),
             WAR_Bozja_LostCure4_Health = new("WAR_Bozja_LostCure4_Health", 50),
             WAR_Bozja_LostAethershield_Health = new("WAR_Bozja_LostAethershield_Health", 70),
-            WAR_Bozja_LostReraise_Health = new("WAR_Bozja_LostReraise_Health", 10);
+            WAR_Bozja_LostReraise_Health = new("WAR_Bozja_LostReraise_Health", 10),
+            WAR_ST_IRTrashFloor = new("WAR_ST_IRTrashFloor", 25),
+            WAR_AoE_IRTrashFloor = new("WAR_AoE_IRTrashFloor", 25);
+
+        public static UserBool
+            WAR_PrimalRend_LastChance = new("WAR_PrimalRend_LastChance", true);
 
         public static UserFloat
             WAR_ST_Onslaught_Distance = new("WAR_ST_Ons_Distance", 3.0f),
@@ -120,6 +125,18 @@ internal partial class WAR
 
         private const int NumMitigationOptions = 8;
 
+        private const string IRTrashFloorLabel =
+            "非首領戰時，目標血量低於此值（%）就不開原初的解放／狂暴（層數用不完）。\n首領戰不套用；設為 0＝不檢查";
+
+        private static void DrawPrimalRendLastChance()
+        {
+            ImGui.Spacing();
+            UserConfig.DrawAdditionalBoolChoice(WAR_PrimalRend_LastChance,
+                "快到期時不看距離與站立設定",
+                "蠻荒崩裂預備剩 5 秒（或 2 個 GCD）以內時，只要目標在 20 米內就放，不管上面的距離與「僅在站立時」設定，免得整個預備浪費掉。\n" +
+                "BossModReborn 判斷落點危險時照樣不放。");
+        }
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -137,6 +154,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_ST_InnerRelease:
                     UserConfig.DrawSliderInt(0, 75, WAR_ST_IRStop,
                         "目標血量低於設定值時停止使用。\n如需禁用此功能，請設為0");
+                    UserConfig.DrawSliderInt(0, 75, WAR_ST_IRTrashFloor, IRTrashFloorLabel);
                     break;
 
                 case CustomComboPreset.WAR_ST_Onslaught:
@@ -198,6 +216,7 @@ internal partial class WAR
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_ST_PrimalRend_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
+                    DrawPrimalRendLastChance();
                     break;
                 #endregion
 
@@ -215,6 +234,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_AoE_InnerRelease:
                     UserConfig.DrawSliderInt(0, 75, WAR_AoE_IRStop,
                         "目標血量低於設定值時停止使用。\n如需禁用此功能，請設為0");
+                    UserConfig.DrawSliderInt(0, 75, WAR_AoE_IRTrashFloor, IRTrashFloorLabel);
                     break;
 
 
@@ -266,6 +286,7 @@ internal partial class WAR
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_AoE_PrimalRend_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
+                    DrawPrimalRendLastChance();
                     break;
 
                 case CustomComboPreset.WAR_AoE_Orogeny:

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using WrathCombo.Combos.PvE.Content;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
 #endregion
@@ -27,7 +28,9 @@ internal partial class WAR : Tank
     internal static (float Status, int Stacks) BF => (GetStatusEffectRemainingTime(Buffs.BurgeoningFury), GetStatusEffectStacks(Buffs.BurgeoningFury));
     internal static (bool Status, bool Stacks) HasIR => (IR.Status > 0, IR.Stacks > 0 || HasStatusEffect(Buffs.InnerReleaseStacks));
     internal static (bool Status, bool Stacks) HasBF => (BF.Status > 0 || HasStatusEffect(Buffs.BurgeoningFury), (BF.Stacks > 0 || HasStatusEffect(Buffs.BurgeoningFury)));
-    internal static bool HasST => !LevelChecked(StormsEye) || HasStatusEffect(Buffs.SurgingTempest);
+    internal static bool HasST => !LevelChecked(StormsEye) || HasStatusEffect(Buffs.SurgingTempest) || StormsEyeOptionOff;
+    /// <summary> 進階單體關掉「暴風碎」＝永遠不上戰場風暴；這時不讓戰場風暴擋住解放、消耗技、動亂等。 </summary>
+    internal static bool StormsEyeOptionOff => IsEnabled(CustomComboPreset.WAR_ST_Advanced) && !IsEnabled(CustomComboPreset.WAR_ST_StormsEye);
     internal static bool HasNC => HasStatusEffect(Buffs.NascentChaos);
     internal static bool HasWrath => HasStatusEffect(Buffs.Wrathful);
     internal static bool Minimal => InCombat() && HasBattleTarget();
@@ -173,15 +176,15 @@ internal partial class WAR : Tank
     #endregion
 
     #region Rotation
-    internal static bool ShouldUseInnerRelease(int targetHP = 0) => ActionReady(OriginalHook(Berserk)) && !HasWrath && CanWeave() && (HasST || !LevelChecked(StormsEye)) && Minimal && GetTargetHPPercent() >= targetHP;
+    internal static bool ShouldUseInnerRelease(int targetHP = 0) => ActionReady(OriginalHook(Berserk)) && !HasWrath && CanWeave() && (HasST || !LevelChecked(StormsEye)) && InMeleeRange() && Minimal && GetTargetHPPercent() >= targetHP;
     internal static bool ShouldUseInfuriate(int gauge = 40, int charges = 0) => CanInfuriate() && CanWeave() && !HasNC && !HasIR.Stacks && BeastGauge <= gauge && PoolAllows(Infuriate, charges) && Minimal;
     internal static bool ShouldUseUpheaval => ActionReady(Upheaval) && CanWeave() && HasST && InMeleeRange() && Minimal;
     internal static bool ShouldUsePrimalWrath => LevelChecked(PrimalWrath) && CanWeave() && HasWrath && HasST && GetTargetDistance() <= 4.99f && Minimal;
     internal static bool ShouldUseOnslaught(int charges = 0, float distance = 20, bool movement = true) => CanOnslaught(charges, distance, movement) && CanWeave() && HasST;
     internal static bool ShouldUsePrimalRuination => LevelChecked(PrimalRuination) && HasStatusEffect(Buffs.PrimalRuinationReady) && HasST;
     internal static bool ShouldUsePrimalRend(float distance = 20, bool movement = true) => CanPRend(distance, movement) && !JustUsed(InnerRelease) && HasST;
-    internal static bool ShouldUseFellCleave(int gauge = 90) => CanSpendBeastGauge(gauge, STBurstPooling) && HasST && InMeleeRange() && Minimal;
-    internal static bool ShouldUseDecimate(int gauge = 90) => CanSpendBeastGauge(gauge, AoEBurstPooling) && HasST && InMeleeRange() && Minimal;
+    internal static bool ShouldUseFellCleave(int gauge = 90) => (CanSpendBeastGauge(gauge, STBurstPooling) && HasST || OvercapSpend(STCombo)) && InMeleeRange() && Minimal;
+    internal static bool ShouldUseDecimate(int gauge = 90) => (CanSpendBeastGauge(gauge, AoEBurstPooling) && HasST || OvercapSpend(AOECombo)) && InMeleeRange() && Minimal;
 
     internal static bool ShouldUseTomahawk => LevelChecked(Tomahawk) && !InMeleeRange() && HasBattleTarget();
     internal static uint STCombo 
@@ -190,6 +193,57 @@ internal partial class WAR : Tank
         ? (LevelChecked(StormsEye) && ((IsEnabled(CustomComboPreset.WAR_ST_Simple) && GetStatusEffectRemainingTime(Buffs.SurgingTempest) <= 29) || (IsEnabled(CustomComboPreset.WAR_ST_Advanced) && IsEnabled(CustomComboPreset.WAR_ST_StormsEye) && GetStatusEffectRemainingTime(Buffs.SurgingTempest) <= Config.WAR_SurgingRefreshRange))
         ? StormsEye : StormsPath) : HeavySwing : HeavySwing;
     internal static uint AOECombo => (ComboTimer > 0 && LevelChecked(MythrilTempest) && ComboAction == Overpower) ? MythrilTempest : Overpower;
+
+    internal static float WarGcd => GetCooldown(HeavySwing).CooldownTotal is > 0 and var gcd ? gcd : 2.5f;
+    internal static int NextComboGauge(uint nextCombo) =>
+        WarPolicy.NextComboGauge(nextCombo, TraitLevelChecked(Traits.TheBeastWithin), TraitLevelChecked(Traits.MasteringTheBeast));
+    internal static bool OvercapSpend(uint nextCombo) =>
+        WarPolicy.OvercapSpendWithoutTempest(LevelChecked(OriginalHook(InnerBeast)), HasST, BeastGauge, NextComboGauge(nextCombo));
+
+    /// <summary> 戰嚎的獸魂溢出條件；與 <see cref="ShouldUseInfuriate" /> 一起判。 </summary>
+    internal static bool InfuriateGaugeSafe(uint nextCombo) => WarPolicy.InfuriateGaugeSafe(HasST, BeastGauge, NextComboGauge(nextCombo));
+
+    /// <summary>
+    ///     戰嚎次數快溢出時不管身上還有原初的混沌（72～79 級單體的原初的混沌不會被裂石飛環吃掉，會擋住戰嚎）。
+    ///     其餘條件同 <see cref="ShouldUseInfuriate" />。
+    /// </summary>
+    internal static bool ShouldUseInfuriateNearCap(int gauge, int keepCharges, uint nextCombo) =>
+        HasNC && InCombat() && ActionReady(Infuriate) && CanWeave() && !HasIR.Stacks && BeastGauge <= gauge && Minimal &&
+        WarPolicy.InfuriateNearCap(GetRemainingCharges(Infuriate), GetMaxCharges(Infuriate),
+            GetCooldownChargeRemainingTime(Infuriate), 2 * WarGcd, keepCharges) &&
+        InfuriateGaugeSafe(nextCombo);
+
+    /// <summary> 範圍循環該放的獸魂消耗技（依等級與身邊敵數）；0＝還沒學會任何消耗技。 </summary>
+    internal static uint AoESpender =>
+        WarPolicy.ChooseAoESpender(NumberOfEnemiesInRange(Decimate), HasNC,
+                LevelChecked(InnerBeast), LevelChecked(SteelCyclone), LevelChecked(FellCleave), LevelChecked(Decimate),
+                LevelChecked(ChaoticCyclone), LevelChecked(InnerChaos), TraitLevelChecked(Traits.MeleeMastery2)) switch
+            {
+                WarPolicy.AoESpender.SingleTarget => OriginalHook(InnerBeast),
+                WarPolicy.AoESpender.SteelCyclone => SteelCyclone,
+                WarPolicy.AoESpender.Decimate => OriginalHook(Decimate),
+                _ => 0,
+            };
+
+    /// <summary> 蠻荒崩裂預備快到期：不看距離與靜止設定（選項 <see cref="Config.WAR_PrimalRend_LastChance" />）。 </summary>
+    internal static bool PrimalRendLastChance =>
+        Config.WAR_PrimalRend_LastChance && LevelChecked(PrimalRend) &&
+        WarPolicy.PrimalRendLastChance(HasStatusEffect(Buffs.PrimalRendReady),
+            GetStatusEffectRemainingTime(Buffs.PrimalRendReady), WarGcd, GetTargetDistance()) &&
+        DashAllowed(PrimalRend);
+
+    /// <summary> 解放／狂暴的雜兵血量門檻（首領戰不套）。 </summary>
+    internal static bool InnerReleaseTrashGate(int floor) =>
+        WarPolicy.InnerReleaseTrashGate(InBossEncounter(), GetTargetHPPercent(), floor);
+
+    /// <summary> 解放層數還在、人在近戰外：猛攻衝回去（守 BossModReborn 落點判定）。 </summary>
+    internal static bool DashBackForInnerRelease =>
+        WarPolicy.DashBackForInnerRelease(HasIR.Stacks, InMeleeRange(), ActionReady(Onslaught), GetTargetDistance()) &&
+        HasBattleTarget() && DashAllowed(Onslaught);
+
+    /// <summary> 死刑預判減傷的時機：能插能力技，或死刑 1 個 GCD 內就打到。 </summary>
+    internal static bool TankbusterMitTimingOk(bool canWeave) =>
+        WarPolicy.MitigationTimingOk(canWeave, TankbusterForecast.NextTankbusterOnMeIn(), WarGcd);
     #endregion
 
     #region Mitigation Priorities
