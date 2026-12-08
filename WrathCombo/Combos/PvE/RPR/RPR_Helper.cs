@@ -12,15 +12,19 @@ internal partial class RPR
 {
     #region Enshroud
 
-    internal static bool UseEnshroud()
+    /// <param name="gluttonyOn"> 暴食會不會被自動放（進階模式的子項）；關掉時 88 級前不為暴食讓路。 </param>
+    /// <param name="soulSliceOn"> 靈魂切片會不會被自動放；關掉時不為它讓路（否則永遠「快溢出」、夜遊魂衣永遠不開）。 </param>
+    internal static bool UseEnshroud(bool gluttonyOn = true, bool soulSliceOn = true)
     {
         if (LevelChecked(Enshroud) && (Shroud >= 50 || HasStatusEffect(Buffs.IdealHost)) &&
             !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.Executioner) &&
-            !HasStatusEffect(Buffs.PerfectioParata) && !HasStatusEffect(Buffs.Enshrouded))
+            !HasStatusEffect(Buffs.PerfectioParata) && !HasStatusEffect(Buffs.Enshrouded) &&
+            !IsComboExpiring(6))
         {
-            // Before Plentiful Harvest 
+            // Before Plentiful Harvest
             if (!LevelChecked(PlentifulHarvest))
-                return true;
+                return RprPolicy.EnshroudPrePlentifulOk(gluttonyOn && LevelChecked(Gluttony),
+                    GetCooldownRemainingTime(Gluttony), soulSliceOn && SoulSliceCapping);
 
             // Shroud in Arcane Circle 
             if (HasStatusEffect(Buffs.ArcaneCircle))
@@ -139,6 +143,12 @@ internal partial class RPR
     #region Combos
 
     internal static float GCD => GetCooldown(Slice).CooldownTotal;
+
+    /// <summary> 見 <see cref="RprPolicy.SoulSliceCapping" />；未學會時 false。 </summary>
+    internal static bool SoulSliceCapping =>
+        LevelChecked(SoulSlice) &&
+        RprPolicy.SoulSliceCapping(GetRemainingCharges(SoulSlice), GetMaxCharges(SoulSlice),
+            GetCooldownChargeRemainingTime(SoulSlice), GCD);
 
     internal static unsafe bool IsComboExpiring(float times)
     {
