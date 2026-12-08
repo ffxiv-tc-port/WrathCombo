@@ -171,6 +171,7 @@ internal partial class GNB
                         "Player HP% to be \nless than or equal to:", 200);
                     UserConfig.DrawSliderInt(0, 1, GNB_ST_Aurora_Charges,
                         "How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Aurora, GNB_ST_Aurora_Charges);
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_Aurora_SubOption,
                         "All Enemies", $"Uses {Aurora.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_Aurora_SubOption,
@@ -182,6 +183,7 @@ internal partial class GNB
                         "Player HP% to be \nless than or equal to:", 200);
                     UserConfig.DrawSliderInt(0, 1, GNB_AoE_Aurora_Charges,
                         "How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Aurora, GNB_AoE_Aurora_Charges);
                     UserConfig.DrawHorizontalRadioButton(GNB_AoE_Aurora_SubOption,
                         "All Enemies", $"Uses {Aurora.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_AoE_Aurora_SubOption,
@@ -307,6 +309,7 @@ internal partial class GNB
                 case CustomComboPreset.GNB_Mit_Aurora:
                     UserConfig.DrawSliderInt(0, 1, GNB_Mit_Aurora_Charges,
                         "How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Aurora, GNB_Mit_Aurora_Charges);
                     UserConfig.DrawSliderInt(1, 100, GNB_Mit_Aurora_Health,
                         "HP% to use at or below (100 = Disable check)",
                         sliderIncrement: SliderIncrements.Ones);

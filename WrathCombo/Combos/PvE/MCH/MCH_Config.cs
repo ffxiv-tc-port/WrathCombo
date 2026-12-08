@@ -97,6 +97,7 @@ internal partial class MCH
                 case CustomComboPreset.MCH_ST_Adv_GaussRicochet:
                     DrawSliderInt(0, 2, MCH_ST_GaussRicoPool,
                         "Number of Charges of to Save for Manual Use");
+                    DrawChargePoolNote(GaussRound, MCH_ST_GaussRicoPool);
 
                     DrawAdditionalBoolChoice(MCH_GaussRico_NoIdlePull,
                         "不打到未交戰的敵人",
@@ -108,6 +109,7 @@ internal partial class MCH
 
                     DrawSliderInt(0, 1, MCH_ST_ReassemblePool,
                         "Number of Charges to Save for Manual Use");
+                    DrawChargePoolNote(Reassemble, MCH_ST_ReassemblePool);
 
                     DrawHorizontalMultiChoice(MCH_ST_Reassembled, $"Use on {Excavator.ActionName()}", "", 5, 0);
                     DrawHorizontalMultiChoice(MCH_ST_Reassembled, $"Use on {Chainsaw.ActionName()}", "", 5, 1);
@@ -147,6 +149,7 @@ internal partial class MCH
 
                     DrawSliderInt(0, 2, MCH_AoE_ReassemblePool,
                         "Number of Charges to Save for Manual Use");
+                    DrawChargePoolNote(Reassemble, MCH_AoE_ReassemblePool);
 
                     DrawHorizontalMultiChoice(MCH_AoE_Reassembled, $"Use on {SpreadShot.ActionName()}/{Scattergun.ActionName()}", "", 4, 0);
                     DrawHorizontalMultiChoice(MCH_AoE_Reassembled, $"Use on {AirAnchor.ActionName()}", "", 4, 1);

@@ -298,7 +298,7 @@ internal partial class MCH : PhysicalRanged
 
                     // Reassemble
                     if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) &&
-                        GetRemainingCharges(Reassemble) > MchPolicy.ChargePool(phase, MCH_ST_ReassemblePool) &&
+                        PoolAllows(Reassemble, MchPolicy.ChargePool(phase, MCH_ST_ReassemblePool)) &&
                         !ReassembleHeldByBossWindow(win) &&
                         Reassembled(win) &&
                         MchPolicy.GateOpen(phase,
@@ -319,12 +319,12 @@ internal partial class MCH : PhysicalRanged
                         int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
 
                         if (ActionReady(GaussRound) && GaussSplashSafe &&
-                            GetRemainingCharges(OriginalHook(GaussRound)) > pool &&
+                            PoolAllows(OriginalHook(GaussRound), pool) &&
                             !JustUsed(OriginalHook(GaussRound), 2f))
                             return OriginalHook(GaussRound);
 
                         if (ActionReady(Ricochet) && RicochetSplashSafe &&
-                            GetRemainingCharges(OriginalHook(Ricochet)) > pool &&
+                            PoolAllows(OriginalHook(Ricochet), pool) &&
                             !JustUsed(OriginalHook(Ricochet), 2f))
                             return OriginalHook(Ricochet);
                     }
@@ -344,12 +344,12 @@ internal partial class MCH : PhysicalRanged
                     int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
 
                     if (ActionReady(GaussRound) && GaussSplashSafe &&
-                        GetRemainingCharges(OriginalHook(GaussRound)) > pool &&
+                        PoolAllows(OriginalHook(GaussRound), pool) &&
                         (UseGaussRound || !LevelChecked(Ricochet)))
                         return OriginalHook(GaussRound);
 
                     if (ActionReady(Ricochet) && RicochetSplashSafe &&
-                        GetRemainingCharges(OriginalHook(Ricochet)) > pool &&
+                        PoolAllows(OriginalHook(Ricochet), pool) &&
                         UseRicochet)
                         return OriginalHook(Ricochet);
                 }
@@ -521,19 +521,19 @@ internal partial class MCH : PhysicalRanged
             bool reassembledChainsawAoE =
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && MCH_AoE_Reassembled[2] && HasStatusEffect(Buffs.Reassembled) ||
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && !MCH_AoE_Reassembled[2] && !HasStatusEffect(Buffs.Reassembled) ||
-                !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_AoE_ReassemblePool ||
+                !HasStatusEffect(Buffs.Reassembled) && !PoolAllows(Reassemble, MCH_AoE_ReassemblePool) ||
                 !IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble);
 
             bool reassembledExcavatorAoE =
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && MCH_AoE_Reassembled[3] && HasStatusEffect(Buffs.Reassembled) ||
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && !MCH_AoE_Reassembled[3] && !HasStatusEffect(Buffs.Reassembled) ||
-                !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_AoE_ReassemblePool ||
+                !HasStatusEffect(Buffs.Reassembled) && !PoolAllows(Reassemble, MCH_AoE_ReassemblePool) ||
                 !IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble);
 
             bool reassembledAirAnchorAoE =
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && MCH_AoE_Reassembled[1] && HasStatusEffect(Buffs.Reassembled) ||
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && !MCH_AoE_Reassembled[1] && !HasStatusEffect(Buffs.Reassembled) ||
-                !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_AoE_ReassemblePool ||
+                !HasStatusEffect(Buffs.Reassembled) && !PoolAllows(Reassemble, MCH_AoE_ReassemblePool) ||
                 !IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble);
 
             if (HasStatusEffect(Buffs.Flamethrower) || JustUsed(Flamethrower, GCD))
@@ -586,7 +586,7 @@ internal partial class MCH : PhysicalRanged
                     if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) &&
                         ActionReady(Reassemble) && !HasStatusEffect(Buffs.Wildfire) &&
                         !HasStatusEffect(Buffs.Reassembled) && !JustUsed(Flamethrower, 10f) &&
-                        GetRemainingCharges(Reassemble) > MCH_AoE_ReassemblePool &&
+                        PoolAllows(Reassemble, MCH_AoE_ReassemblePool) &&
                         (MCH_AoE_Reassembled[0] && LevelChecked(SpreadShot) ||
                          GetCooldownRemainingTime(AirAnchor) < 1 && MCH_AoE_Reassembled[1] && LevelChecked(AirAnchor) ||
                          GetCooldownRemainingTime(Chainsaw) < 1 && MCH_AoE_Reassembled[2] && LevelChecked(Chainsaw) ||

@@ -154,6 +154,7 @@ internal partial class WAR
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderInt(0, 2, WAR_ST_Onslaught_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Onslaught, WAR_ST_Onslaught_Charges);
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_ST_Onslaught_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
@@ -162,6 +163,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_ST_Infuriate:
                     UserConfig.DrawSliderInt(0, 2, WAR_ST_Infuriate_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Infuriate, WAR_ST_Infuriate_Charges);
                     UserConfig.DrawSliderInt(0, 50, WAR_ST_Infuriate_Gauge,
                         "獸魂低於等於此值時使用：");
                     break;
@@ -219,6 +221,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_AoE_Infuriate:
                     UserConfig.DrawSliderInt(0, 2, WAR_AoE_Infuriate_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Infuriate, WAR_AoE_Infuriate_Charges);
                     UserConfig.DrawSliderInt(0, 50, WAR_AoE_Infuriate_Gauge,
                         "Use when gauge is under or equal to");
                     break;
@@ -237,6 +240,7 @@ internal partial class WAR
                     }
                     UserConfig.DrawSliderInt(0, 2, WAR_AoE_Onslaught_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Onslaught, WAR_AoE_Onslaught_Charges);
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_AoE_Onslaught_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
@@ -516,6 +520,7 @@ internal partial class WAR
                     }
                     UserConfig.DrawSliderInt(0, 2, WAR_FC_Onslaught_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Onslaught, WAR_FC_Onslaught_Charges);
                     ImGui.SetCursorPosX(48);
                     UserConfig.DrawSliderFloat(1, 20, WAR_FC_Onslaught_Distance,
                         "與目標距離小於等於此值時使用：", decimals: 1);
@@ -524,6 +529,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_FC_Infuriate:
                     UserConfig.DrawSliderInt(0, 2, WAR_FC_Infuriate_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Infuriate, WAR_FC_Infuriate_Charges);
                     UserConfig.DrawSliderInt(0, 50, WAR_FC_Infuriate_Gauge,
                         "獸魂低於等於此值時使用：");
                     break;
@@ -567,6 +573,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_InfuriateFellCleave:
                     UserConfig.DrawSliderInt(0, 2, WAR_Infuriate_Charges,
                         " How many charges to keep ready?\n (0 = Use All)");
+                    UserConfig.DrawChargePoolNote(Infuriate, WAR_Infuriate_Charges);
                     UserConfig.DrawSliderInt(0, 50, WAR_Infuriate_Range,
                         "獸魂低於等於此值時使用：");
                     break;

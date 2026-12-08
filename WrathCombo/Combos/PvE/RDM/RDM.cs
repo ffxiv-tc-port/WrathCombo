@@ -156,7 +156,7 @@ internal partial class RDM : Caster
                 if (Role.CanLucidDream(8000))
                     return Role.LucidDreaming;
                 
-                if (CanAcceleration && GetRemainingCharges(Acceleration) > 1 || CanAccelerationMovement) 
+                if (CanAcceleration && PoolAllows(Acceleration, 1) || CanAccelerationMovement) 
                     return Acceleration;
                 
                 if (CanSwiftcast || CanSwiftcastMovement)
@@ -286,7 +286,7 @@ internal partial class RDM : Caster
                     return Role.LucidDreaming;
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_Acceleration) && 
-                    (CanAcceleration && GetRemainingCharges(Acceleration) > Config.RDM_ST_Acceleration_Charges || 
+                    (CanAcceleration && PoolAllows(Acceleration, Config.RDM_ST_Acceleration_Charges) || 
                     CanAccelerationMovement && IsEnabled(CustomComboPreset.RDM_ST_Acceleration_Movement))) 
                     return Acceleration;
                 
@@ -415,7 +415,7 @@ internal partial class RDM : Caster
                     return Role.LucidDreaming;
                 
                 if (IsEnabled(CustomComboPreset.RDM_AoE_Acceleration) && 
-                    (CanAcceleration && GetRemainingCharges(Acceleration) > Config.RDM_AoE_Acceleration_Charges || 
+                    (CanAcceleration && PoolAllows(Acceleration, Config.RDM_AoE_Acceleration_Charges) || 
                     CanAccelerationMovement && IsEnabled(CustomComboPreset.RDM_AoE_Acceleration_Movement))) 
                     return Acceleration;
                 

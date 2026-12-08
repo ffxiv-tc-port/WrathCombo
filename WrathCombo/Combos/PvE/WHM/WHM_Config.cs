@@ -147,6 +147,7 @@ internal partial class WHM
                         weaveDescription, "");
                     DrawSliderInt(0, 1, WHM_STHeals_BenisonCharges, 
                         chargesToKeepDescription);
+                    DrawChargePoolNote(DivineBenison, WHM_STHeals_BenisonCharges);
                     DrawSliderInt(1, 100, WHM_STHeals_BenisonHP,
                         targetStartUsingAtDescription);
                     DrawPriorityInput(WHM_ST_Heals_Priority, 9, 2,

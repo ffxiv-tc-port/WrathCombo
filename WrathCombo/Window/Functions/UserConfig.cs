@@ -29,6 +29,29 @@ namespace WrathCombo.Window.Functions
 {
     public static class UserConfig
     {
+        /// <summary>
+        ///     保留層數滑桿下方的一行：目前等級最多幾層；設定 ≥ 上限時說明改成滿層才放（見 <c>PoolAllows</c>）。
+        ///     沒登入時讀不到等級，顯示「?」而不是猜一個數字。
+        /// </summary>
+        public static void DrawChargePoolNote(uint actionId, int pool)
+        {
+            ImGui.Indent();
+            if (!ECommons.GameHelpers.Player.Available)
+            {
+                ImGui.TextDisabled($"{CustomComboFunctions.GetActionName(actionId)}：目前等級最多 ? 層（登入後顯示）");
+            }
+            else
+            {
+                int max = CustomComboFunctions.GetMaxCharges(actionId);
+                string tail = ChargePoolPolicy.Clamped(pool, max)
+                    ? $"；設定留 {pool} 層 ≥ 上限，改成滿層才放"
+                    : "";
+                ImGui.TextDisabled($"{CustomComboFunctions.GetActionName(actionId)}：目前等級最多 {max} 層{tail}");
+            }
+
+            ImGui.Unindent();
+        }
+
         /// <summary> Draws a slider that lets the user set a given value for their feature. </summary>
         /// <param name="minValue"> The absolute minimum value you'll let the user pick. </param>
         /// <param name="maxValue"> The absolute maximum value you'll let the user pick. </param>

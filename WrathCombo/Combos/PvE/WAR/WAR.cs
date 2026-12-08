@@ -432,7 +432,7 @@ internal partial class WAR : Tank
     {
         protected internal override CustomComboPreset Preset { get; } = CustomComboPreset.WAR_InfuriateFellCleave;
         protected override uint Invoke(uint action) => action is not (InnerBeast or FellCleave or SteelCyclone or Decimate) ? action :
-            (InCombat() && BeastGauge <= Config.WAR_Infuriate_Range && GetRemainingCharges(Infuriate) > Config.WAR_Infuriate_Charges && ActionReady(Infuriate) &&
+            (InCombat() && BeastGauge <= Config.WAR_Infuriate_Range && PoolAllows(Infuriate, Config.WAR_Infuriate_Charges) && ActionReady(Infuriate) &&
             !HasNC && (!HasIR.Stacks || IsNotEnabled(CustomComboPreset.WAR_InfuriateFellCleave_IRFirst))) ? OriginalHook(Infuriate) : action;
     }
     #endregion

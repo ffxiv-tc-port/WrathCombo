@@ -191,6 +191,7 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(0, 1, DRK_ST_OblationCharges,
                         chargesToKeepDescription,
                         itemWidth: little, sliderIncrement: SliderIncrements.Ones);
+                    UserConfig.DrawChargePoolNote(Oblation, DRK_ST_OblationCharges);
 
                     break;
 
@@ -291,6 +292,7 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(0, 1, DRK_AoE_OblationCharges,
                         chargesToKeepDescription,
                         itemWidth: little, sliderIncrement: SliderIncrements.Ones);
+                    UserConfig.DrawChargePoolNote(Oblation, DRK_AoE_OblationCharges);
 
                     break;
 
@@ -393,6 +395,7 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(0, 1, DRK_Mit_Oblation_Charges,
                         "How many charges to keep ready? (0 = Use All)",
                         itemWidth: little, sliderIncrement: SliderIncrements.Ones);
+                    UserConfig.DrawChargePoolNote(Oblation, DRK_Mit_Oblation_Charges);
 
                     UserConfig.DrawPriorityInput(DRK_Mit_Priorities,
                         numberMitigationOptions, 1,

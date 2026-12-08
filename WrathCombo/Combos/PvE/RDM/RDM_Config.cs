@@ -102,10 +102,12 @@ internal partial class RDM
                 
                 case CustomComboPreset.RDM_ST_Acceleration:
                     DrawSliderInt(0, 1, RDM_ST_Acceleration_Charges, "How many charges to keep ready\n (0 = Use All)");
+                    DrawChargePoolNote(Acceleration, RDM_ST_Acceleration_Charges);
                     break;
 
                 case CustomComboPreset.RDM_AoE_Acceleration:
                     DrawSliderInt(0, 1, RDM_AoE_Acceleration_Charges, "How many charges to keep ready?\n (0 = Use All)");
+                    DrawChargePoolNote(Acceleration, RDM_AoE_Acceleration_Charges);
                     break;
 
                 case CustomComboPreset.RDM_ST_VerCure:

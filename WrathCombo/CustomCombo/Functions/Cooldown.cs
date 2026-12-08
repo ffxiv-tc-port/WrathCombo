@@ -82,6 +82,45 @@ namespace WrathCombo.CustomComboNS.Functions
         /// <returns> Number of charges. </returns>
         public static ushort GetMaxCharges(uint actionID) => GetCooldown(actionID).MaxCharges;
 
+        /// <summary>
+        ///     「留 <paramref name="pool" /> 層給手動」時這一層能不能用：層數多於保留數，或已達目前等級的最大層數。
+        ///     取代 <c>GetRemainingCharges(X) &gt; pool</c>：低等級層數上限較少時，照字面比會永遠不放。
+        /// </summary>
+        /// <remarks> 最大層數取 <c>ActionManager.GetMaxCharges(id, 0)</c>，等級同步時是同步後的上限。 </remarks>
+        public static bool PoolAllows(uint actionID, int pool)
+        {
+            var cd = GetCooldown(actionID);
+            int max = cd.MaxCharges;
+            if (ChargePoolPolicy.Clamped(pool, max))
+                NoteChargePoolClamp(actionID, pool, max);
+            return ChargePoolPolicy.Allows(cd.RemainingCharges, pool, max);
+        }
+
+        /// <summary> 給「層數 ≤ 保留數就不等」這類比較式用的生效保留數；見 <see cref="PoolAllows" />。 </summary>
+        public static int EffectivePool(uint actionID, int pool)
+        {
+            int max = GetCooldown(actionID).MaxCharges;
+            if (ChargePoolPolicy.Clamped(pool, max))
+                NoteChargePoolClamp(actionID, pool, max);
+            return ChargePoolPolicy.Effective(pool, max);
+        }
+
+        private static readonly System.Collections.Generic.HashSet<(uint Action, int Level, int Pool)> ChargePoolNoted = [];
+
+        // 每個「技能＋等級＋設定值」只記一次，之後只剩一次雜湊查詢。
+        private static void NoteChargePoolClamp(uint actionID, int pool, int max)
+        {
+            int level = LocalPlayer?.Level ?? 0;
+            lock (ChargePoolNoted)
+            {
+                if (!ChargePoolNoted.Add((actionID, level, pool)))
+                    return;
+            }
+
+            ECommons.DalamudServices.Svc.Log.Information(
+                $"[保留層數] {GetActionName(actionID)}：設定留 {pool} ≥ {level} 級最多 {max} 層 ⇒ 改成滿層才放");
+        }
+
         public static uint Action1 => DutyActionManager.GetDutyActionId(0);
         public static uint Action2 => DutyActionManager.GetDutyActionId(1);
         public static uint Action3 => DutyActionManager.GetDutyActionId(2);

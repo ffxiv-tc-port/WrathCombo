@@ -545,7 +545,7 @@ internal partial class GNB : Tank
         1 => (Aurora, CustomComboPreset.GNB_Mit_Aurora,
             () => !(TargetIsFriendly() && HasStatusEffect(Buffs.Aurora, CurrentTarget, true) ||
                     !TargetIsFriendly() && HasStatusEffect(Buffs.Aurora, anyOwner: true)) &&
-                  GetRemainingCharges(Aurora) > Config.GNB_Mit_Aurora_Charges &&
+                  PoolAllows(Aurora, Config.GNB_Mit_Aurora_Charges) &&
                   PlayerHealthPercentageHp() <= Config.GNB_Mit_Aurora_Health),
         //Camouflage
         2 => (Camouflage, CustomComboPreset.GNB_Mit_Camouflage, () => true),

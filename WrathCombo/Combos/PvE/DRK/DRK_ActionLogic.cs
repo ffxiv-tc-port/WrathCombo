@@ -452,7 +452,7 @@ internal partial class DRK
                      IsSTEnabled(flags, Preset.DRK_ST_Mit_Oblation) ||
                      IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Oblation)) &&
                     ActionReady(Oblation) && !HasStatusEffect(Buffs.Oblation, anyOwner: true) &&
-                    GetRemainingCharges(Oblation) > keepOblation)
+                    PoolAllows(Oblation, keepOblation))
                     return (action = TankbusterForecast.Use(Oblation)) != 0;
             }
 
@@ -490,7 +490,7 @@ internal partial class DRK
                  IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Oblation)) &&
                 ActionReady(Oblation) &&
                 !HasStatusEffect(Buffs.Oblation, anyOwner: true) &&
-                GetRemainingCharges(Oblation) > oblationCharges &&
+                PoolAllows(Oblation, oblationCharges) &&
                 PlayerHealthPercentageHp() <= oblationThreshold)
                 return (action = Oblation) != 0;
 
@@ -1113,7 +1113,7 @@ internal partial class DRK
                      HasStatusEffect(Buffs.Oblation, CurrentTarget, true)) ||
                     (!TargetIsFriendly() &&
                      HasStatusEffect(Buffs.Oblation, anyOwner: true))) &&
-                  GetRemainingCharges(Oblation) > Config.DRK_Mit_Oblation_Charges),
+                  PoolAllows(Oblation, Config.DRK_Mit_Oblation_Charges)),
         2 => (Role.Reprisal, Preset.DRK_Mit_Reprisal,
             () => Role.CanReprisal(checkTargetForDebuff: false)),
         3 => (DarkMissionary, Preset.DRK_Mit_DarkMissionary,

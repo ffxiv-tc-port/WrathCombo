@@ -29,6 +29,7 @@ internal partial class BLM
                 case CustomComboPreset.BLM_ST_LeyLines:
                     DrawSliderInt(0, 1, BLM_ST_LeyLinesCharges,
                         "How many charges of ?? to keep ready?".Loc(LeyLines.ActionName()));
+                    DrawChargePoolNote(LeyLines, BLM_ST_LeyLinesCharges);
                     break;
 
                 case CustomComboPreset.BLM_ST_Movement:
@@ -77,8 +78,11 @@ internal partial class BLM
                         "Not under Leylines", "處於黑魔紋效果下時不使用三連詠唱。\n推薦此選項。", 1);
 
                     if (BLM_ST_MovementOption[0])
+                    {
                         DrawSliderInt(1, 2, BLM_ST_Triplecast_Movement,
                             "為移動保留三連詠唱充能數");
+                        DrawChargePoolNote(Triplecast, BLM_ST_Triplecast_Movement);
+                    }
                     break;
 
 
@@ -112,11 +116,13 @@ internal partial class BLM
                 case CustomComboPreset.BLM_AoE_LeyLines:
                     DrawSliderInt(0, 1, BLM_AoE_LeyLinesCharges,
                         "How many charges of ?? to keep ready? (0 = Use all)".Loc(LeyLines.ActionName()));
+                    DrawChargePoolNote(LeyLines, BLM_AoE_LeyLinesCharges);
                     break;
 
                 case CustomComboPreset.BLM_AoE_Triplecast:
                     DrawSliderInt(0, 1, BLM_AoE_Triplecast_HoldCharges,
                         "How many charges of ?? to keep ready? (0 = Use all)".Loc(Triplecast.ActionName()));
+                    DrawChargePoolNote(Triplecast, BLM_AoE_Triplecast_HoldCharges);
                     break;
 
                 case CustomComboPreset.BLM_AoE_Thunder:

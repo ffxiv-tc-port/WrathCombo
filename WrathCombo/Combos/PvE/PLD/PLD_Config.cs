@@ -194,6 +194,7 @@ internal partial class PLD
                 // Intervene
                 case CustomComboPreset.PLD_ST_AdvancedMode_Intervene:
                     UserConfig.DrawSliderInt(0, 1, PLD_Intervene_HoldCharges, "Charges", 200);
+                    UserConfig.DrawChargePoolNote(Intervene, PLD_Intervene_HoldCharges);
 
                     UserConfig.DrawHorizontalRadioButton(PLD_Intervene_MeleeOnly, "Melee Range",
                         "Uses Intervene while within melee range.\n- May result in minor movement.", 1);
@@ -205,6 +206,7 @@ internal partial class PLD
 
                 case CustomComboPreset.PLD_AoE_AdvancedMode_Intervene:
                     UserConfig.DrawSliderInt(0, 1, PLD_AoE_Intervene_HoldCharges, "Charges", 200);
+                    UserConfig.DrawChargePoolNote(Intervene, PLD_AoE_Intervene_HoldCharges);
 
                     UserConfig.DrawHorizontalRadioButton(PLD_AoE_Intervene_MeleeOnly, "Melee Range",
                         "Uses Intervene while within melee range.\n- May result in minor movement.", 1);
