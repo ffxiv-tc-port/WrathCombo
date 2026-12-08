@@ -2,7 +2,9 @@ using Dalamud.Interface.Colors;
 using ECommons.LanguageHelpers;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Window.Functions.UserConfig;
 namespace WrathCombo.Combos.PvE;
 
@@ -26,10 +28,31 @@ internal partial class BLM
                 "站定滿幾秒才放（0＝不檢查，移動中也放）", decimals: 1);
         }
 
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(BLM_Burst_Participate, BLM_Burst_HoldFrom, BLM_Burst_BurstAt, BLM_Burst_Hold,
+                BlmBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)BlmBurstPolicy.Slot.LeyLines, LeyLines.ActionName(),
+                        "兩次都扣住（爆發時兩次都用，不留「保留次數」）。爆發時不套「目標血量低於多少不放」；站定秒數照舊。"),
+                    new((int)BlmBurstPolicy.Slot.Manafont, Manafont.ActionName(),
+                        "火階段尾聲不放，照常進冰；扣住期間尾聲的即刻詠唱／三連詠唱不再等魔泉。爆發時照現行在火階段尾聲放。"),
+                    new((int)BlmBurstPolicy.Slot.Polyglot, $"{Xenoglossy.ActionName()}／{Foul.ActionName()}",
+                        "通曉存到滿層，滿了照放一發；溢出保護（滿層、計時剩 5 秒內）與移動中的通曉照常（70 級起）。\n" +
+                        "爆發時不留「保留層數」。"),
+                    new((int)BlmBurstPolicy.Slot.Amplifier, Amplifier.ActionName(),
+                        "整段扣住（86 級起）；扣住時不再為了它先放一發通曉。"),
+                ],
+                "黑魔道士：冰火循環、雷電、悖論、火苗、耀星、絕望、三連詠唱與即刻詠唱照常，保留不會打斷屬性。\n" +
+                "死者宮殿 51 層以上同步 60 級：能扣的是黑魔紋與魔泉（通曉、詳述學不到）。咒術士沿用黑魔道士的設定；簡易模式照各項預設勾選。");
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
+                case CustomComboPreset.BLM_ST_AdvancedMode:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.BLM_ST_Opener:
                     DrawHorizontalRadioButton(BLM_SelectedOpener,
                         "Standard opener", "Uses Standard opener",
@@ -195,14 +218,20 @@ internal partial class BLM
             BLM_F1to3 = new("BLM_F1to3", 0),
             BLM_ST_LeyLines_HPStop = new("BLM_ST_LeyLines_HPStop", 0),
             BLM_ST_LeyLines_HPScope = new("BLM_ST_LeyLines_HPScope", 0),
-            BLM_AoE_LeyLines_HPStop = new("BLM_AoE_LeyLines_HPStop", 0);
+            BLM_AoE_LeyLines_HPStop = new("BLM_AoE_LeyLines_HPStop", 0),
+            BLM_Burst_HoldFrom = new("BLM_Burst_HoldFrom", 40),
+            BLM_Burst_BurstAt = new("BLM_Burst_BurstAt", 15);
+
+        public static UserBool
+            BLM_Burst_Participate = new("BLM_Burst_Participate", true);
 
         public static UserFloat
             BLM_ST_LeyLines_StillSec = new("BLM_ST_LeyLines_StillSec", 0f),
             BLM_AoE_LeyLines_StillSec = new("BLM_AoE_LeyLines_StillSec", 0f);
 
         public static UserBoolArray
-            BLM_ST_MovementOption = new("BLM_ST_MovementOption");
+            BLM_ST_MovementOption = new("BLM_ST_MovementOption"),
+            BLM_Burst_Hold = new("BLM_Burst_Hold", BurstJobKit.DefaultMask(BlmBurstPolicy.Profile));
 
         public static UserIntArray
             BLM_ST_Movement_Priority = new("BLM_ST_Movement_Priority");

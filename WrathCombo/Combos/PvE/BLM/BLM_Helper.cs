@@ -1,10 +1,13 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Statuses;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 namespace WrathCombo.Combos.PvE;
 
@@ -261,6 +264,48 @@ internal partial class BLM
     }
 
   #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 黑魔接爆發控制的轉接物件（咒術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new BlmBurstJob();
+
+    private sealed class BlmBurstJob : IBurstJob
+    {
+        public string JobName => "黑魔道士";
+
+        public BurstProfile Profile => BlmBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.BLM_Burst_Participate, row, Config.BLM_Burst_HoldFrom, Config.BLM_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"MP {CurMp}｜{(FirePhase ? $"星極火 {AstralFireStacks}" : IcePhase ? $"靈極冰 {UmbralIceStacks}" : "無屬性")}｜" +
+            $"{LeyLines.ActionName()} {(LevelChecked(LeyLines) ? $"{GetRemainingCharges(LeyLines)}/{GetMaxCharges(LeyLines)} 次" : "未學")}｜" +
+            $"{Manafont.ActionName()}冷卻 {(LevelChecked(Manafont) ? $"{GetCooldownRemainingTime(Manafont):F1} 秒" : "未學")}｜" +
+            $"通曉 {(LevelChecked(Foul) ? $"{PolyglotStacks}/{MaxPolyglot}" : "未學")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>BLM_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(BlmBurstPolicy.Profile) : Config.BLM_Burst_Hold;
+
+    /// <summary> 整段扣住的槽（黑魔紋、魔泉、詳述）。 </summary>
+    internal static bool SlotHeld(in BurstContext ctx, bool[] on, BlmBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BlmBurstPolicy.Profile, (int)slot, default);
+
+    internal static bool PolyglotHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BlmBurstPolicy.Profile, (int)BlmBurstPolicy.Slot.Polyglot,
+            BlmBurstPolicy.PolyglotFacts(PolyglotStacks, MaxPolyglot));
+
+    #endregion
 
     #region Gauge
 

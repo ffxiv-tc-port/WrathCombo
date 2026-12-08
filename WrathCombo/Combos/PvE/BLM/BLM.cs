@@ -1,5 +1,6 @@
 using System.Linq;
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.BLM.Config;
 namespace WrathCombo.Combos.PvE;
 
@@ -14,6 +15,13 @@ internal partial class BLM : Caster
             if (actionID is not Fire)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool leyHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.LeyLines);
+            bool manafontHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Manafont);
+            bool amplifierHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Amplifier);
+            bool polyHeld = PolyglotHeld(burst, hold);
+
             if (Variant.CanCure(CustomComboPreset.BLM_Variant_Cure, BLM_VariantCure))
                 return Variant.Cure;
 
@@ -25,19 +33,19 @@ internal partial class BLM : Caster
 
             if (CanWeave())
             {
-                if (ActionReady(Amplifier) && !HasMaxPolyglotStacks)
+                if (ActionReady(Amplifier) && !HasMaxPolyglotStacks && !amplifierHeld)
                     return Amplifier;
 
-                if (ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines))
+                if (ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) && !leyHeld)
                     return LeyLines;
 
                 if (EndOfFirePhase)
                 {
-                    if (ActionReady(Manafont) && EndOfFirePhase)
+                    if (ActionReady(Manafont) && EndOfFirePhase && !manafontHeld)
                         return Manafont;
 
                     if (ActionReady(Role.Swiftcast) && JustUsed(Despair) &&
-                        !ActionReady(Manafont) && !HasStatusEffect(Buffs.Triplecast))
+                        !BlmBurstPolicy.ManafontPending(ActionReady(Manafont), manafontHeld) && !HasStatusEffect(Buffs.Triplecast))
                         return Role.Swiftcast;
 
                     if (ActionReady(Transpose) &&
@@ -78,7 +86,7 @@ internal partial class BLM : Caster
 
             if (LevelChecked(Amplifier) &&
                 GetCooldownRemainingTime(Amplifier) < 5 &&
-                HasMaxPolyglotStacks)
+                HasMaxPolyglotStacks && !amplifierHeld)
                 return Xenoglossy;
 
             if (IsMoving() && InCombat())
@@ -114,7 +122,7 @@ internal partial class BLM : Caster
             if (FirePhase)
             {
                 // TODO: Revisit when Raid Buff checks are in place
-                if (PolyglotStacks > 1 && PolyglotCastableNow)
+                if (PolyglotStacks > BurstJobKit.PoolOrZero(burst, 1) && PolyglotCastableNow && !polyHeld)
                     return LevelChecked(Xenoglossy)
                         ? Xenoglossy
                         : Foul;
@@ -201,6 +209,13 @@ internal partial class BLM : Caster
             if (actionID is not Fire)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool leyHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.LeyLines);
+            bool manafontHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Manafont);
+            bool amplifierHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Amplifier);
+            bool polyHeld = PolyglotHeld(burst, hold);
+
             // Opener
             if (IsEnabled(CustomComboPreset.BLM_ST_Opener) &&
                 Opener().FullOpener(ref actionID))
@@ -218,24 +233,24 @@ internal partial class BLM : Caster
             if (CanWeave())
             {
                 if (IsEnabled(CustomComboPreset.BLM_ST_Amplifier) &&
-                    ActionReady(Amplifier) && !HasMaxPolyglotStacks)
+                    ActionReady(Amplifier) && !HasMaxPolyglotStacks && !amplifierHeld)
                     return Amplifier;
 
                 if (IsEnabled(CustomComboPreset.BLM_ST_LeyLines) &&
-                    ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) &&
-                    PoolAllows(LeyLines, BLM_ST_LeyLinesCharges) &&
-                    LeyLinesGate(BLM_ST_LeyLines_HPStop, BLM_ST_LeyLines_HPScope, BLM_ST_LeyLines_StillSec))
+                    ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) && !leyHeld &&
+                    PoolAllows(LeyLines, BurstJobKit.PoolOrZero(burst, BLM_ST_LeyLinesCharges)) &&
+                    LeyLinesGate(BurstJobKit.HpCutoffOrZero(burst, BLM_ST_LeyLines_HPStop), BLM_ST_LeyLines_HPScope, BLM_ST_LeyLines_StillSec))
                     return LeyLines;
 
                 if (EndOfFirePhase)
                 {
                     if (IsEnabled(CustomComboPreset.BLM_ST_Manafont) &&
-                        ActionReady(Manafont) && EndOfFirePhase)
+                        ActionReady(Manafont) && EndOfFirePhase && !manafontHeld)
                         return Manafont;
 
                     if (IsEnabled(CustomComboPreset.BLM_ST_Swiftcast) &&
                         ActionReady(Role.Swiftcast) && JustUsed(Despair) &&
-                        !ActionReady(Manafont) && !HasStatusEffect(Buffs.Triplecast))
+                        !BlmBurstPolicy.ManafontPending(ActionReady(Manafont), manafontHeld) && !HasStatusEffect(Buffs.Triplecast))
                         return Role.Swiftcast;
 
                     if (IsEnabled(CustomComboPreset.BLM_ST_Triplecast) &&
@@ -243,7 +258,7 @@ internal partial class BLM : Caster
                         !HasStatusEffect(Role.Buffs.Swiftcast) && !HasStatusEffect(Buffs.Triplecast) &&
                         (BLM_ST_Triplecast_SubOption == 0 || !HasStatusEffect(Buffs.LeyLines)) &&
                         ((BLM_ST_MovementOption[0] && PoolAllows(Triplecast, BLM_ST_Triplecast_Movement)) ||
-                         !BLM_ST_MovementOption[0]) && JustUsed(Despair) && !ActionReady(Manafont))
+                         !BLM_ST_MovementOption[0]) && JustUsed(Despair) && !BlmBurstPolicy.ManafontPending(ActionReady(Manafont), manafontHeld))
                         return Triplecast;
 
                     if (IsEnabled(CustomComboPreset.BLM_ST_Transpose) &&
@@ -271,7 +286,7 @@ internal partial class BLM : Caster
                             !HasStatusEffect(Role.Buffs.Swiftcast) && !HasStatusEffect(Buffs.Triplecast) &&
                             (BLM_ST_Triplecast_SubOption == 0 || !HasStatusEffect(Buffs.LeyLines)) &&
                             ((BLM_ST_MovementOption[0] && PoolAllows(Triplecast, BLM_ST_Triplecast_Movement)) ||
-                             !BLM_ST_MovementOption[0]) && JustUsed(Despair) && !ActionReady(Manafont))
+                             !BLM_ST_MovementOption[0]) && JustUsed(Despair) && !BlmBurstPolicy.ManafontPending(ActionReady(Manafont), manafontHeld))
                             return Triplecast;
                     }
                 }
@@ -306,7 +321,7 @@ internal partial class BLM : Caster
                 IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) &&
                 LevelChecked(Amplifier) &&
                 GetCooldownRemainingTime(Amplifier) < 5 &&
-                HasMaxPolyglotStacks)
+                HasMaxPolyglotStacks && !amplifierHeld)
                 return Xenoglossy;
 
             if (IsMoving() && InCombat())
@@ -327,9 +342,10 @@ internal partial class BLM : Caster
             if (FirePhase)
             {
                 // TODO: Revisit when Raid Buff checks are in place
-                if (IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) && PolyglotCastableNow &&
+                if (IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) && PolyglotCastableNow && !polyHeld &&
                     BlmPolicy.SpendPolyglotInFire(PolyglotStacks, MaxPolyglot,
-                        BLM_ST_Polyglot_Save, BLM_ST_Polyglot_Movement, BLM_ST_MovementOption[3]))
+                        BurstJobKit.PoolOrZero(burst, BLM_ST_Polyglot_Save), BurstJobKit.PoolOrZero(burst, BLM_ST_Polyglot_Movement),
+                        BLM_ST_MovementOption[3]))
                     return LevelChecked(Xenoglossy)
                         ? Xenoglossy
                         : Foul;
@@ -422,6 +438,13 @@ internal partial class BLM : Caster
             if (actionID is not (Blizzard2 or HighBlizzard2))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool leyHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.LeyLines);
+            bool manafontHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Manafont);
+            bool amplifierHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Amplifier);
+            bool polyHeld = PolyglotHeld(burst, hold);
+
             // 學會中暴雪前交給單體連擊：這裡回傳的星靈移位會留下範圍鎖，讓單體被跳過約 3 秒。
             if (!LevelChecked(Blizzard2))
                 return actionID;
@@ -437,7 +460,7 @@ internal partial class BLM : Caster
 
             if (CanWeave())
             {
-                if (ActionReady(Manafont) &&
+                if (ActionReady(Manafont) && !manafontHeld &&
                     EndOfFirePhase)
                     return Manafont;
 
@@ -446,16 +469,16 @@ internal partial class BLM : Caster
                      EndOfIcePhaseAoEMaxLevel))
                     return Transpose;
 
-                if (ActionReady(Amplifier) && PolyglotTimer >= 20000)
+                if (ActionReady(Amplifier) && PolyglotTimer >= 20000 && !amplifierHeld)
                     return Amplifier;
 
-                if (ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) &&
-                    PoolAllows(LeyLines, 1))
+                if (ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) && !leyHeld &&
+                    PoolAllows(LeyLines, BurstJobKit.PoolOrZero(burst, 1)))
                     return LeyLines;
             }
 
             if ((EndOfFirePhase || EndOfIcePhase || EndOfIcePhaseAoEMaxLevel) &&
-                HasPolyglotStacks() && PolyglotCastableNow)
+                HasPolyglotStacks() && PolyglotCastableNow && !polyHeld)
                 return Foul;
 
             if (HasStatusEffect(Buffs.Thunderhead) && LevelChecked(Thunder2) &&
@@ -480,7 +503,7 @@ internal partial class BLM : Caster
 
                 if (!HasStatusEffect(Buffs.Triplecast) && ActionReady(Triplecast) &&
                     PoolAllows(Triplecast, 1) && HasMaxUmbralHeartStacks &&
-                    !ActionReady(Manafont))
+                    !BlmBurstPolicy.ManafontPending(ActionReady(Manafont), manafontHeld))
                     return Triplecast;
 
                 if (ActionReady(Flare))
@@ -530,6 +553,13 @@ internal partial class BLM : Caster
             if (actionID is not (Blizzard2 or HighBlizzard2))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool leyHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.LeyLines);
+            bool manafontHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Manafont);
+            bool amplifierHeld = SlotHeld(burst, hold, BlmBurstPolicy.Slot.Amplifier);
+            bool polyHeld = PolyglotHeld(burst, hold);
+
             // 學會中暴雪前交給單體連擊：這裡回傳的星靈移位會留下範圍鎖，讓單體被跳過約 3 秒。
             if (!LevelChecked(Blizzard2))
                 return actionID;
@@ -547,7 +577,7 @@ internal partial class BLM : Caster
             if (CanWeave())
             {
                 if (IsEnabled(CustomComboPreset.BLM_AoE_Manafont) &&
-                    ActionReady(Manafont) &&
+                    ActionReady(Manafont) && !manafontHeld &&
                     EndOfFirePhase)
                     return Manafont;
 
@@ -557,19 +587,19 @@ internal partial class BLM : Caster
                     return Transpose;
 
                 if (IsEnabled(CustomComboPreset.BLM_AoE_Amplifier) &&
-                    ActionReady(Amplifier) && PolyglotTimer >= 20000)
+                    ActionReady(Amplifier) && PolyglotTimer >= 20000 && !amplifierHeld)
                     return Amplifier;
 
                 if (IsEnabled(CustomComboPreset.BLM_AoE_LeyLines) &&
-                    ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) &&
-                    PoolAllows(LeyLines, BLM_AoE_LeyLinesCharges) &&
-                    LeyLinesGate(BLM_AoE_LeyLines_HPStop, 1, BLM_AoE_LeyLines_StillSec))
+                    ActionReady(LeyLines) && !HasStatusEffect(Buffs.LeyLines) && !leyHeld &&
+                    PoolAllows(LeyLines, BurstJobKit.PoolOrZero(burst, BLM_AoE_LeyLinesCharges)) &&
+                    LeyLinesGate(BurstJobKit.HpCutoffOrZero(burst, BLM_AoE_LeyLines_HPStop), 1, BLM_AoE_LeyLines_StillSec))
                     return LeyLines;
             }
 
             if (IsEnabled(CustomComboPreset.BLM_AoE_UsePolyglot) &&
                 (EndOfFirePhase || EndOfIcePhase || EndOfIcePhaseAoEMaxLevel) &&
-                HasPolyglotStacks() && PolyglotCastableNow)
+                HasPolyglotStacks() && PolyglotCastableNow && !polyHeld)
                 return Foul;
 
             if (IsEnabled(CustomComboPreset.BLM_AoE_Thunder) &&
@@ -612,7 +642,7 @@ internal partial class BLM : Caster
                 if (IsEnabled(CustomComboPreset.BLM_AoE_Triplecast) &&
                     !HasStatusEffect(Buffs.Triplecast) && ActionReady(Triplecast) &&
                     PoolAllows(Triplecast, BLM_AoE_Triplecast_HoldCharges) && HasMaxUmbralHeartStacks &&
-                    !ActionReady(Manafont))
+                    !BlmBurstPolicy.ManafontPending(ActionReady(Manafont), manafontHeld))
                     return Triplecast;
 
                 if (ActionReady(Flare))
