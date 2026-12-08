@@ -176,7 +176,11 @@ internal partial class SMN
     internal static bool SearingBurstDriftCheck => SearingCD >=3 && SearingCD <=8;
     internal static bool SummonerWeave => CanWeave();
     internal static float SearingCD => GetCooldownRemainingTime(SearingLight);
-   
+
+    /// <summary> 見 <see cref="SmnPolicy.SearingPlanned" />；職業用 ClassJob 判，不用上游的 ActionLearned（對秘術師的回傳沒驗過）。 </summary>
+    internal static bool SearingPlanned(bool optionOn) =>
+        SmnPolicy.SearingPlanned(optionOn, LevelChecked(SearingLight), LocalPlayer?.ClassJob.RowId == JobID);
+
     #endregion
 
     #region Carbuncle Summoner

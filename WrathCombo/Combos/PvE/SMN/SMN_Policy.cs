@@ -1,0 +1,35 @@
+namespace WrathCombo.Combos.PvE;
+
+/// <summary>
+///     召喚（含秘術師）自動循環的純判斷：不碰遊戲物件，離線探針直接編譯本檔。
+/// </summary>
+internal static class SmnPolicy
+{
+    #region Searing Light alignment
+
+    /// <summary>
+    ///     這套循環之後會放灼熱之光：選項開著、已學會、而且是召喚本職。
+    ///     不成立時灼熱之光永遠不會出現，所有「等灼熱之光」的保留都要直接放行，否則那些技能永遠放不出來。
+    /// </summary>
+    /// <param name="optionOn"> 灼熱之光子選項（簡易模式恆為 <see langword="true" />）。 </param>
+    /// <param name="learned"> 已學會；秘術師 66 級以上也為真（沒有解鎖任務），所以要另看職業。 </param>
+    /// <param name="isSummonerJob"> 目前是召喚士本職，不是秘術師。 </param>
+    internal static bool SearingPlanned(bool optionOn, bool learned, bool isSummonerJob) =>
+        optionOn && learned && isSummonerJob;
+
+    /// <summary> 亞靈神能力技（死星火光、龍神迸發系）：有灼熱之光、或冷卻撐不到亞靈神結束、或根本等不到灼熱之光就放。 </summary>
+    internal static bool DemiAttackAllowed(bool searingPlanned, bool hasSearing, bool searingTooFar) =>
+        hasSearing || searingTooFar || !searingPlanned;
+
+    /// <summary> 吸取能量／能量抽取。保留開著：有灼熱之光或它還要 30 秒以上才轉好；保留關著：灼熱之光沒轉好就放。 </summary>
+    /// <param name="pooling"> 保留能力技子選項（簡易模式恆為 <see langword="true" />）。 </param>
+    internal static bool EnergyDrainAllowed(bool searingPlanned, bool pooling, bool hasSearing, float searingCd,
+        bool searingReady) =>
+        !searingPlanned || (pooling ? hasSearing || searingCd > 30f : !searingReady);
+
+    /// <summary> 潰爛爆發／痛苦火光。保留開著時只在灼熱之光期間放。 </summary>
+    internal static bool FesterAllowed(bool searingPlanned, bool pooling, bool hasSearing) =>
+        !searingPlanned || !pooling || hasSearing;
+
+    #endregion
+}
