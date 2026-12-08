@@ -2,6 +2,8 @@
 using ECommons.LanguageHelpers;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Extensions.UIntExtensions;
 using static WrathCombo.Window.Functions.SliderIncrements;
 using static WrathCombo.Window.Functions.UserConfig;
@@ -95,6 +97,48 @@ internal partial class AST
             AST_ST_SimpleHeals_CollectiveUnconsciousOptions = new("AST_ST_SimpleHeals_CollectiveUnconsciousOptions"),
             AST_ST_SimpleHeals_SoloLadyOptions = new("AST_ST_SimpleHeals_SoloLadyOptions");
 
+        #region 爆發控制
+
+        // 新鍵。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
+        public static UserBool AST_Burst_Participate = new("AST_Burst_Participate", true);
+
+        public static UserInt
+            AST_Burst_HoldFrom = new("AST_Burst_HoldFrom", 40),
+            AST_Burst_BurstAt = new("AST_Burst_BurstAt", 15);
+
+        public static UserBoolArray AST_Burst_Hold =
+            new("AST_Burst_Hold", BurstJobKit.DefaultMask(AstBurstPolicy.Profile));
+
+        private const string BurstFootnote =
+            "補血優先：治療、治療卡、王冠之貴婦、復活、減傷不受保留／爆發影響；燒灼照常維持、移動用的光速照常。\n" +
+            "死者宮殿（最高 60 級）只扣得到占卜與輸出卡。";
+
+        /// <summary> 簡易模式沒有勾選：固定照預設扣，只畫參與與門檻。 </summary>
+        private static void DrawBurstOptions(bool simple) =>
+            BurstJobSettingsUi.Draw(AST_Burst_Participate, AST_Burst_HoldFrom, AST_Burst_BurstAt, AST_Burst_Hold,
+                AstBurstPolicy.SlotCount,
+                simple
+                    ? []
+                    :
+                    [
+                        new((int)AstBurstPolicy.Slot.Divination, Divination.ActionName(),
+                            "保留期間不放（50 級起）；92 級起附帶的神諭跟著它走。「光速對齊占卜」也跟著不放。\n" +
+                            "爆發時不看「目標血量低於多少不放」。"),
+                        new((int)AstBurstPolicy.Slot.Card, "輸出卡（太陽神之衡／戰爭神之槍）",
+                            "保留期間手上留一張；抽卡好了（再抽會蓋掉手上的牌）照放，抽卡節奏不變。\n爆發時不等占卜。"),
+                        new((int)AstBurstPolicy.Slot.Lord, LordOfCrowns.ActionName(),
+                            "保留期間留著（70 級起）；抽卡好了照放，免得被下一次抽卡蓋掉。爆發時不等占卜。"),
+                        new((int)AstBurstPolicy.Slot.EarthlyStar, EarthlyStar.ActionName(),
+                            "保留期間不放（62 級起）。地星也會補血，預設不勾；\n" +
+                            "巨星要 10 秒才長好，留到爆發門檻才放可能趕不上首領倒下。"),
+                    ],
+                simple
+                    ? $"簡易模式固定扣住：{Divination.ActionName()}、輸出卡、{LordOfCrowns.ActionName()}（地星不扣；要自己選請改用進階模式）。\n" +
+                      BurstFootnote
+                    : BurstFootnote);
+
+        #endregion
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -107,6 +151,11 @@ internal partial class AST
                 case CustomComboPreset.AST_ST_DPS:
                     DrawRadioButton(AST_ST_DPS_AltMode, $"On {Malefic.ActionName()}", "", 0);
                     DrawRadioButton(AST_ST_DPS_AltMode, $"On {Combust.ActionName()}", $"Alternative DPS Mode. Leaves {Malefic.ActionName()} alone for pure DPS, becomes {Malefic.ActionName()} when features are on cooldown", 1);
+                    DrawBurstOptions(false);
+                    break;
+
+                case CustomComboPreset.AST_ST_Simple_DPS:
+                    DrawBurstOptions(true);
                     break;
 
                 case CustomComboPreset.AST_DPS_Lucid:

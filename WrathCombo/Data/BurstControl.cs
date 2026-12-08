@@ -51,6 +51,7 @@ internal static class BurstControl
         [VPR.JobID] = VPR.BurstJob,
         [WHM.JobID] = WHM.BurstJob,
         [WHM.ClassID] = WHM.BurstJob,
+        [AST.JobID] = AST.BurstJob,
     };
 
     private static ManualBurst _manual;
