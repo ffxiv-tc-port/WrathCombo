@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
 using ECommons.GameHelpers;
@@ -59,6 +60,21 @@ internal partial class DNC
     ///     This is used for <see cref="Improvisation" />.
     /// </remarks>
     private static bool EnemyIn8Yalms => NumberOfEnemiesInRange(Improvisation) > 0;
+
+    /// <summary> 技巧舞步結束窗內壓住標準舞步，只在學會結束動作後（讓結束動作接手）。 </summary>
+    private static bool ShouldHoldStandardForFinishingMove =>
+        DncPolicy.HoldStandardForFinishingMove(LevelChecked(FinishingMove), HasStatusEffect(Buffs.TechnicalFinish));
+
+    /// <summary> 提拉納預備剩不到 1.5 個 GCD 而且伶俐不滿：先放提拉納，免得過期。 </summary>
+    private static bool TillanaExpiring =>
+        DncPolicy.TillanaExpiring(LevelChecked(Tillana), HasStatusEffect(Buffs.FlourishingFinish),
+            GetStatusEffectRemainingTime(Buffs.FlourishingFinish), (float)GCD, Gauge.Esprit);
+
+    /// <summary> 風車學會前範圍預設的 GCD 退路（瀑瀉／噴泉連擊）。 </summary>
+    private static uint LowLevelAoeFallback =>
+        DncPolicy.LowLevelAoeUsesFountain(LevelChecked(Fountain), ComboAction is Cascade, ComboTimer)
+            ? Fountain
+            : Cascade;
 
     /// <summary>
     ///     Logic to pick different openers.
@@ -196,11 +212,13 @@ internal partial class DNC
     {
         get
         {
+            // 快取的人進過場動畫或變成不可選取時不沿用，立刻重找。
             if (!EZ.Throttle("dncPartnerDesiredCheck", TS.FromSeconds(2)) &&
-                field is not null)
+                field is not null &&
+                IsDancePartnerReady(GameObjectExtensions.FindObjectById(field.Value)))
                 return field;
 
-            field = TryGetDancePartner(out var partner)
+            field = TryGetDancePartner(out var partner) && partner is not null
                 ? partner.GameObjectId
                 : null;
             return field;
@@ -208,20 +226,30 @@ internal partial class DNC
     }
 
     private static bool CurrentPartnerNonOptimal =>
-        DesiredDancePartner is not null &&
-        (!HasStatusEffect(Buffs.ClosedPosition) &&
-         (IsInParty() ||
-          HasCompanionPresent())) ||
-        (CurrentDancePartner is not null &&
-         DesiredDancePartner != CurrentDancePartner);
+        DncPolicy.PartnerNonOptimal(DesiredDancePartner, CurrentDancePartner,
+            HasStatusEffect(Buffs.ClosedPosition), IsInParty() || HasCompanionPresent());
+
+    /// <summary> 閉式舞姿真的放得上去：活著、可選取、不在看過場動畫，而且遊戲判定這個技能能對他用。 </summary>
+    internal static bool IsDancePartnerReady(IGameObject? target) =>
+        target is not null &&
+        !target.IsDead &&
+        target.IsTargetable &&
+        target is not IPlayerCharacter { OnlineStatus.RowId: 15 } &&
+        target.CanUseOn(ClosedPosition);
 
     [ActionRetargeting.TargetResolver]
-    internal static IGameObject? DancePartnerResolver () =>
-        Svc.Objects.FirstOrDefault(x =>
-            x.GameObjectId == DesiredDancePartner) ??
-        (!HasStatusEffect(Buffs.ClosedPosition)
-            ? SimpleTarget.AnySelfishDPS ?? SimpleTarget.AnyMeleeDPS ?? SimpleTarget.AnyDPS
-            : null);
+    internal static IGameObject? DancePartnerResolver()
+    {
+        var desired = DesiredDancePartner is { } id ? GameObjectExtensions.FindObjectById(id) : null;
+        if (IsDancePartnerReady(desired))
+            return desired;
+
+        if (HasStatusEffect(Buffs.ClosedPosition))
+            return null;
+
+        var fallback = SimpleTarget.AnySelfishDPS ?? SimpleTarget.AnyMeleeDPS ?? SimpleTarget.AnyDPS;
+        return IsDancePartnerReady(fallback) ? fallback : null;
+    }
 
     private static bool TryGetDancePartner (out IGameObject? partner)
     {
@@ -251,7 +279,8 @@ internal partial class DNC
             focusTarget.IsInParty() &&
             IsInRange(focusTarget, 30) &&
             SicknessFree(focusTarget) &&
-            DamageDownFree(focusTarget))
+            DamageDownFree(focusTarget) &&
+            IsDancePartnerReady(focusTarget))
         {
             partner = focusTarget;
             return true;
@@ -262,6 +291,7 @@ internal partial class DNC
             .Where(member => member.BattleChara is not null && !member.BattleChara.IsDead)
             .Where(member => IsInRange(member.BattleChara, 30))
             .Where(member => !HasAnyPartner(member) || HasMyPartner(member))
+            .Where(member => IsDancePartnerReady(member.BattleChara))
             .Select(member => member.BattleChara)
             .ToList();
 
@@ -276,7 +306,7 @@ internal partial class DNC
         }
 
         // Fallback to companion
-        if (HasCompanionPresent())
+        if (HasCompanionPresent() && IsDancePartnerReady(SimpleTarget.Chocobo))
         {
             partner = SimpleTarget.Chocobo;
             return true;

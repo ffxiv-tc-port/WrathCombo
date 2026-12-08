@@ -86,9 +86,7 @@ internal partial class DNC : PhysicalRanged
                 GetCooldownRemainingTime(StandardStep) <
                 longAlignmentThreshold && // Up or about to be (some anti-drift)
                 !HasStatusEffect(Buffs.FinishingMoveReady) &&
-                (IsOffCooldown(Flourish) ||
-                 GetCooldownRemainingTime(Flourish) > 5) &&
-                !HasStatusEffect(Buffs.TechnicalFinish);
+                !ShouldHoldStandardForFinishingMove;
 
             #endregion
 
@@ -216,7 +214,8 @@ internal partial class DNC : PhysicalRanged
                 if (HasStatusEffect(Buffs.ThreeFoldFanDance) &&
                     CanDelayedWeave())
                     return FanDance3;
-                if (HasStatusEffect(Buffs.FourFoldFanDance))
+                if (HasStatusEffect(Buffs.FourFoldFanDance) &&
+                    CanWeave())
                     return FanDance4;
             }
 
@@ -455,9 +454,7 @@ internal partial class DNC : PhysicalRanged
                 GetCooldownRemainingTime(StandardStep) <
                 longAlignmentThreshold && // Up or about to be (some anti-drift)
                 !HasStatusEffect(Buffs.FinishingMoveReady) &&
-                (IsOffCooldown(Flourish) ||
-                 GetCooldownRemainingTime(Flourish) > 5) &&
-                !HasStatusEffect(Buffs.TechnicalFinish);
+                !ShouldHoldStandardForFinishingMove;
 
             #endregion
 
@@ -547,7 +544,8 @@ internal partial class DNC : PhysicalRanged
                 if (HasStatusEffect(Buffs.ThreeFoldFanDance) &&
                     CanDelayedWeave())
                     return FanDance3;
-                if (HasStatusEffect(Buffs.FourFoldFanDance))
+                if (HasStatusEffect(Buffs.FourFoldFanDance) &&
+                    CanWeave())
                     return FanDance4;
             }
 
@@ -645,6 +643,10 @@ internal partial class DNC : PhysicalRanged
                 GetStatusEffectRemainingTime(Buffs.FlourishingStarfall) < 4)
                 return StarfallDance;
 
+            // ST Tillana (Emergency Use)
+            if (TillanaExpiring && EnemyIn15Yalms)
+                return Tillana;
+
             // ST Dance of the Dawn
             if (HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
                 ActionReady(DanceOfTheDawn) &&
@@ -739,9 +741,7 @@ internal partial class DNC : PhysicalRanged
                 IsEnabled(Preset.DNC_AoE_Adv_SS) && // Enabled
                 Config.DNC_AoE_Adv_SS_IncludeSS == (int)Config.IncludeStep.Yes &&
                 !HasStatusEffect(Buffs.FinishingMoveReady) &&
-                (IsOffCooldown(Flourish) ||
-                 GetCooldownRemainingTime(Flourish) > 5) &&
-                !HasStatusEffect(Buffs.TechnicalFinish);
+                !ShouldHoldStandardForFinishingMove;
 
             #endregion
 
@@ -982,7 +982,7 @@ internal partial class DNC : PhysicalRanged
 
             #endregion
 
-            return actionID;
+            return LevelChecked(Windmill) ? actionID : LowLevelAoeFallback;
         }
     }
 
@@ -1025,9 +1025,7 @@ internal partial class DNC : PhysicalRanged
 
             var needToStandard =
                 !HasStatusEffect(Buffs.FinishingMoveReady) &&
-                (IsOffCooldown(Flourish) ||
-                 GetCooldownRemainingTime(Flourish) > 5) &&
-                !HasStatusEffect(Buffs.TechnicalFinish);
+                !ShouldHoldStandardForFinishingMove;
 
             #endregion
 
@@ -1179,6 +1177,10 @@ internal partial class DNC : PhysicalRanged
                 GetStatusEffectRemainingTime(Buffs.FlourishingStarfall) < 4)
                 return StarfallDance;
 
+            // AoE Tillana (Emergency Use)
+            if (TillanaExpiring)
+                return Tillana;
+
             // AoE Dance of the Dawn
             if (HasStatusEffect(Buffs.DanceOfTheDawnReady) &&
                 ActionReady(DanceOfTheDawn) &&
@@ -1215,7 +1217,7 @@ internal partial class DNC : PhysicalRanged
 
             #endregion
 
-            return actionID;
+            return LevelChecked(Windmill) ? actionID : LowLevelAoeFallback;
         }
     }
 
