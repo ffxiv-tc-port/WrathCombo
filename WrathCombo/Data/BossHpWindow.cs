@@ -9,8 +9,14 @@ internal enum BossHpPhase : byte
     Burst,
 }
 
-/// <summary> 這次判斷的階段與目標血量（沒有目標或不是名單首領時血量為 0）。 </summary>
-internal readonly record struct BossHpState(BossHpPhase Phase, float HpPercent);
+/// <summary>
+///     這次判斷的階段與首領血量（沒有表列首領時為 0）。IgnoreSlotStart＝手動指令：勾選的項目不看各自的起始門檻；
+///     OnBoss＝求值目標就是該首領（換到雜兵時為假，爆發前閘門只在為真時看血量）。
+/// </summary>
+internal readonly record struct BossHpState(BossHpPhase Phase, float HpPercent, bool IgnoreSlotStart = false, bool OnBoss = false);
+
+/// <summary> 內建首領血量窗表的一列：鍵＝BNpcBase。CfcHint 只用來顯示，不過濾（BNpcBase 已足以認出首領）。 </summary>
+internal readonly record struct BossHpWindowRow(uint Key, ushort CfcHint, int HoldFrom, int BurstAt, string Name);
 
 /// <summary>
 ///     「特定首領在某段血量保留、低於某血量一口氣爆發」的共用判斷，各職業的循環各自決定保留什麼、怎麼爆發。
@@ -24,7 +30,26 @@ internal static class BossHpWindow
     /// <summary> 黃道隕石（Action 7166）：固定扣最大 HP 80%，減傷無效。 </summary>
     internal const uint PotD180Meteor = 7166;
 
-    internal static bool IsListedBoss(uint baseId) => baseId == PotD180Boss;
+    private static BossHpWindowRow[]? _rows;
+
+    /// <summary> 只能追加。延遲建立：不寫會被別的 static 初始式讀到的表。 </summary>
+    internal static BossHpWindowRow[] Rows => _rows ??= [new(PotD180Boss, 216, 40, 15, "死者宮殿 180 層")];
+
+    internal static bool TryGetRow(uint baseId, out BossHpWindowRow row)
+    {
+        foreach (var r in Rows)
+        {
+            if (r.Key != baseId)
+                continue;
+            row = r;
+            return true;
+        }
+
+        row = default;
+        return false;
+    }
+
+    internal static bool IsListedBoss(uint baseId) => baseId != 0 && TryGetRow(baseId, out _);
 
     /// <summary>
     ///     <paramref name="hpPercent" /> ≤ 0（沒有目標、目標已倒）＝一般，免得對屍體或空目標判成爆發。

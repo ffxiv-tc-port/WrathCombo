@@ -207,9 +207,34 @@ internal partial class MCH
 
     #region 首領血量窗（死者宮殿 180 層）
 
+    private static IBurstJob? _burstJob;
+
+    /// <summary> 機工接爆發控制的轉接物件（核心的職業登記表會讀它）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new MchBurstJob();
+
+    private sealed class MchBurstJob : IBurstJob
+    {
+        public string JobName => "機工士";
+
+        public BurstProfile Profile => MchPolicy.Profile;
+
+        // 機工只接 DD180 列：保留起點＝有勾的項目裡最高的起始門檻，爆發門檻＝MCH_DD180_BurstAt。
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt)
+        {
+            holdFrom = burstAt = 0;
+            if (row.Key != BossHpWindow.PotD180Boss || !MCH_DD180_Enabled)
+                return false;
+            holdFrom = MchPolicy.HoldWindowStart((bool[])MCH_DD180_Hold, (int[])MCH_DD180_HoldStart);
+            burstAt = MCH_DD180_BurstAt;
+            return true;
+        }
+
+        public string DescribeResources() => ResourceSummary();
+    }
+
     // 先判階段再讀設定與遊戲狀態：不在保留窗時每次呼叫只多一個比較。
-    private static bool HoldOption(BossHpState win, MchPolicy.HoldSlot slot) =>
-        MchPolicy.SlotActive(MCH_DD180_Hold[(int)slot], win.HpPercent, HoldStart((int)slot));
+    private static bool SlotHeld(BossHpState win, MchPolicy.HoldSlot slot, in HoldFacts facts) =>
+        MchPolicy.SlotHeld(win, slot, MCH_DD180_Hold[(int)slot], HoldStart((int)slot), facts);
 
     // 讀取路徑不寫設定：陣列比預期短時退回內建預設。
     private static int HoldStart(int slot)
@@ -219,19 +244,31 @@ internal partial class MCH
     }
 
     internal static bool HeldByBossWindow(BossHpState win, MchPolicy.HoldSlot slot) =>
-        win.Phase == BossHpPhase.Hold && MchPolicy.Holds(win.Phase, HoldOption(win, slot));
+        win.Phase == BossHpPhase.Hold && SlotHeld(win, slot, SlotFacts(slot));
 
     internal static bool HyperchargeHeldByBossWindow(BossHpState win) =>
-        win.Phase == BossHpPhase.Hold &&
-        MchPolicy.HyperchargeHeld(win.Phase, HoldOption(win, MchPolicy.HoldSlot.Hypercharge), HasStatusEffect(Buffs.Hypercharged));
+        HeldByBossWindow(win, MchPolicy.HoldSlot.Hypercharge);
 
     internal static bool ReassembleHeldByBossWindow(BossHpState win) =>
-        win.Phase == BossHpPhase.Hold &&
-        MchPolicy.ReassembleHeld(win.Phase, HoldOption(win, MchPolicy.HoldSlot.Reassemble), GetRemainingCharges(Reassemble));
+        HeldByBossWindow(win, MchPolicy.HoldSlot.Reassemble);
 
-    internal static bool GaussHeldByBossWindow(BossHpState win) =>
-        win.Phase == BossHpPhase.Hold &&
-        MchPolicy.GaussHeld(win.Phase, HoldOption(win, MchPolicy.HoldSlot.GaussRicochet), IsOverheated);
+    // 過熱中照放：熱衝擊每發縮短冷卻，扣著會讓縮短的時間溢出。層數按這一發自己的算（兩招各有層數）。
+    internal static bool GaussHeldByBossWindow(BossHpState win, uint action) =>
+        win.Phase == BossHpPhase.Hold && !IsOverheated &&
+        SlotHeld(win, MchPolicy.HoldSlot.GaussRicochet, HoldFacts.ForCharges(GetRemainingCharges(action), GetMaxCharges(action)));
+
+    private static HoldFacts SlotFacts(MchPolicy.HoldSlot slot) => slot switch
+    {
+        MchPolicy.HoldSlot.Hypercharge => HoldFacts.ForStatus(StatusLeft(Buffs.Hypercharged)),
+        MchPolicy.HoldSlot.Reassemble => HoldFacts.ForCharges(GetRemainingCharges(Reassemble), GetMaxCharges(Reassemble)),
+        MchPolicy.HoldSlot.Drill => HoldFacts.ForCharges(GetRemainingCharges(Drill), GetMaxCharges(Drill)),
+        MchPolicy.HoldSlot.ChainsawExcavator => HoldFacts.ForStatus(StatusLeft(Buffs.ExcavatorReady)),
+        _ => default,
+    };
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
 
     internal static bool QueenOverdriveDeferredByBossWindow(BossHpState win) =>
         win.Phase == BossHpPhase.Burst &&
@@ -243,44 +280,22 @@ internal partial class MCH
         BossHpWindow.LethalMeteorImminent(boss.CastActionId, boss.TotalCastTime - boss.CurrentCastTime,
             PlayerHealthPercentageHp());
 
-    private static BossHpPhase _lastBossPhase;
-
-    /// <summary> 目前目標落在哪個血量窗；每次呼叫都重查目標，不保存物件。階段改變時記一行 Information。 </summary>
-    internal static BossHpState StBossPhase()
-    {
-        BossHpPhase phase = BossHpPhase.None;
-        float hp = 0f;
-        if (MCH_DD180_Enabled && CurrentTarget is IBattleChara target && BossHpWindow.IsListedBoss(target.BaseId))
-        {
-            hp = GetTargetHPPercent(target);
-            int holdFrom = MchPolicy.HoldWindowStart((bool[])MCH_DD180_Hold, (int[])MCH_DD180_HoldStart);
-            phase = BossHpWindow.Classify(true, hp, holdFrom, MCH_DD180_BurstAt);
-        }
-
-        if (phase != _lastBossPhase)
-        {
-            BossHpPhase from = _lastBossPhase;
-            _lastBossPhase = phase;
-            Svc.Log.Information($"[MCH][死者宮殿180] {PhaseName(from)}→{PhaseName(phase)}｜{ResourceText(hp)}");
-        }
-
-        return new BossHpState(phase, hp);
-    }
+    /// <summary>
+    ///     連段求值目標（<paramref name="target" />＝OptionalTarget，null 用目前目標）的血量窗狀態；仲裁與轉換紀錄在爆發控制核心。
+    ///     每次呼叫都重查目標，不保存物件。
+    /// </summary>
+    internal static BossHpState StBossPhase(IGameObject? target = null) =>
+        MchPolicy.StateOf(BurstControl.Resolve(BurstJob, target ?? CurrentTarget));
 
     private static string ResourceText(float hp) =>
-        $"首領 HP {(hp > 0f ? $"{hp:F1}%" : "?（目標不是該首領或已倒）")}｜" +
+        $"首領 HP {(hp > 0f ? $"{hp:F1}%" : "?（目標不是該首領或已倒）")}｜" + ResourceSummary();
+
+    private static string ResourceSummary() =>
         $"野火冷卻 {GetCooldownRemainingTime(Wildfire):F1} 秒｜熱量 {Heat}｜電能 {Battery}｜" +
         $"整備 {GetRemainingCharges(Reassemble)} 層｜鑽頭冷卻 {GetCooldownRemainingTime(Drill):F1} 秒｜" +
         $"內丹冷卻 {GetCooldownRemainingTime(Role.SecondWind):F1} 秒｜" +
         $"虹吸彈 {GetRemainingCharges(OriginalHook(GaussRound))}／跳彈射擊 {GetRemainingCharges(OriginalHook(Ricochet))} 層｜" +
         $"砲塔{(RobotActive ? "在場" : "未叫")}";
-
-    private static string PhaseName(BossHpPhase phase) => phase switch
-    {
-        BossHpPhase.Hold => "保留",
-        BossHpPhase.Burst => "爆發",
-        _ => "一般",
-    };
 
     private static PreBurstGate _gate;
 
@@ -290,19 +305,21 @@ internal partial class MCH
     /// </summary>
     internal static bool PreBurstGateWaiting(BossHpState win)
     {
-        if (win.HpPercent <= 0f && !_gate.Waiting && !_gate.Released)
+        // 只看「正在打首領本身」的血量：換到雜兵（或手動指令）＝視同沒有目標，打雜兵不會把首領推過門檻。
+        float hp = win.OnBoss ? win.HpPercent : 0f;
+        if (hp <= 0f && !_gate.Waiting && !_gate.Released)
             return false;
 
         float top = MCH_DD180_GateTop;
         int burstAt = MCH_DD180_BurstAt;
-        bool inBand = win.HpPercent > burstAt && win.HpPercent <= top;
+        bool inBand = hp > burstAt && hp <= top;
         bool ready = !inBand || BurstResourcesReady();
         int maxSec = MCH_DD180_GateMaxSeconds;
-        var ev = _gate.Step(MCH_DD180_PreBurstGate, win.HpPercent, burstAt, top, ready, Environment.TickCount64,
+        var ev = _gate.Step(MCH_DD180_PreBurstGate, hp, burstAt, top, ready, Environment.TickCount64,
             maxSec * 1000L);
 
         if (ev != PreBurstGateEvent.None)
-            ReportGate(ev, win.HpPercent, burstAt, maxSec);
+            ReportGate(ev, hp, burstAt, maxSec);
 
         return _gate.Waiting;
     }

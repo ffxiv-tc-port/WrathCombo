@@ -86,6 +86,10 @@ public partial class WrathCombo
             case "stop":
                 RequestEmergencyStop("/wrath stop"); break;
 
+            // 暫態、不存檔：不走下面的 Save。刻意不叫 burst（上游 /wrath burst 是寫進設定的持久開關）。
+            case "burstmode":
+                HandleBurstModeCommand(argumentParts); return;
+
             case "ignore":
                 HandleIgnoreCommand(); break;
 
@@ -118,6 +122,42 @@ public partial class WrathCombo
         }
 
         Service.Configuration.Save();
+    }
+
+    /// <summary> <c>/wrath burstmode hold|go|auto [秒]</c>；回應用繁中印到聊天欄。 </summary>
+    private static void HandleBurstModeCommand(string[] argument)
+    {
+        if (argument.Length < 2 || argument[1].Length == 0)
+        {
+            DuoLog.Information(BurstControl.Status());
+            return;
+        }
+
+        BurstMode? mode = argument[1] switch
+        {
+            "hold" => BurstMode.Hold,
+            "go" => BurstMode.Burst,
+            "auto" => BurstMode.Auto,
+            _ => null,
+        };
+        int? seconds = null;
+        if (argument.Length >= 3 && argument[2].Length > 0)
+        {
+            if (!int.TryParse(argument[2], out var s) || s <= 0)
+            {
+                DuoLog.Error($"秒數要是正整數：{argument[2]}");
+                return;
+            }
+            seconds = s;
+        }
+
+        if (mode is null)
+        {
+            DuoLog.Error($"不認得「{argument[1]}」。{BurstControl.Status()}");
+            return;
+        }
+
+        DuoLog.Information(BurstControl.Command(mode.Value, seconds));
     }
 
     /// <summary>

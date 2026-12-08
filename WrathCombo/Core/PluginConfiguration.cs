@@ -270,6 +270,15 @@ namespace WrathCombo.Core
         /// </summary>
         public bool BossModRaidwideReserveForHigh = true;
 
+        /// <summary>
+        ///     爆發控制總開關：內建首領血量表（死者宮殿 180 層）與 <c>/wrath burstmode</c> 手動指令。
+        /// </summary>
+        /// <remarks>
+        ///     預設 <see langword="true" />：關掉＝所有職業的保留／爆發都不作用（含機工 180 層）。只在表列首領、手動指令時才改變出招。
+        ///     見 <c>Data/BurstControl.cs</c>。
+        /// </remarks>
+        public bool BurstControlEnabled = true;
+
         /// <summary>全體傷害提前量（秒）：預告剩餘秒數 ≤ 這個值（再受效果持續時間限制）才開團減。赤魔沿用自己的提前量。</summary>
         public float BossModRaidwideLeadSeconds = 5f;
 

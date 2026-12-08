@@ -115,6 +115,53 @@ internal static class MchPolicy
         return max;
     }
 
+    private static BurstProfile? _profile;
+
+    /// <summary>
+    ///     機工的保留槽（SlotId＝<see cref="HoldSlot" />，只能追加）。各槽的起始門檻是機工自帶的延伸資料（<see cref="HoldStartDefaults" />）；
+    ///     虹吸彈／跳彈射擊「過熱中照放」是機工自己的放行條件，不在規則裡。
+    /// </summary>
+    internal static BurstProfile Profile => _profile ??= BuildProfile();
+
+    private static BurstProfile BuildProfile() => new(31,
+    [
+        new(0, BurstCategory.BurstOgcd, [2878], HoldRule.Always, true),
+        new(1, BurstCategory.SelfBuff, [17209], HoldRule.UnlessExpiring, true, ExpireStatus: 3864),
+        new(2, BurstCategory.ChargeSkill, [2876], HoldRule.KeepLastCharge, true),
+        new(3, BurstCategory.BurstGcd, [16498], HoldRule.Always, true),
+        new(4, BurstCategory.BurstGcd, [2872, 16500], HoldRule.Always, true),
+        new(5, BurstCategory.BurstGcd, [25788, 36981], HoldRule.Always, true),
+        new(6, BurstCategory.ChargeSkill, [2874, 2890, 36979, 36980], HoldRule.Always, true),
+        new(7, BurstCategory.Summon, [2864, 16501], HoldRule.Always, true),
+        new(8, BurstCategory.SelfBuff, [7414], HoldRule.Always, true),
+    ]);
+
+    internal static BossHpPhase PhaseOf(BurstMode mode) => mode switch
+    {
+        BurstMode.Hold => BossHpPhase.Hold,
+        BurstMode.Burst => BossHpPhase.Burst,
+        _ => BossHpPhase.None,
+    };
+
+    /// <summary>
+    ///     核心的結論換成機工沿用的血量窗狀態。求值目標是表列首領＝與舊判斷逐格相同（含一般階段也帶首領血量）；
+    ///     換到別的目標＝保留、帶首領血量；手動＝不看各項起始門檻、不帶血量（爆發前閘門不動作）。
+    /// </summary>
+    internal static BossHpState StateOf(in BurstContext c)
+    {
+        if (c.Source == BurstSource.Manual)
+            return new BossHpState(PhaseOf(c.Mode), 0f, IgnoreSlotStart: true);
+        if (c.OnRowBoss)
+            return new BossHpState(PhaseOf(c.Mode), c.TargetHp, OnBoss: true);
+        return c.Mode == BurstMode.Auto ? default : new BossHpState(PhaseOf(c.Mode), c.TargetHp);
+    }
+
+    /// <summary> 某槽此刻要不要扣：保留階段、有勾、到了該槽起始門檻（手動不看門檻），而且保留規則說要扣。 </summary>
+    internal static bool SlotHeld(BossHpState win, HoldSlot slot, bool option, int start, in HoldFacts facts) =>
+        win.Phase == BossHpPhase.Hold &&
+        (win.IgnoreSlotStart ? option : SlotActive(option, win.HpPercent, start)) &&
+        BurstRules.Holds(Profile.Slots[(int)slot], facts);
+
     internal static bool Holds(BossHpPhase phase, bool holdOption) =>
         phase == BossHpPhase.Hold && holdOption;
 

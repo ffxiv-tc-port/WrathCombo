@@ -334,6 +334,14 @@ namespace WrathCombo.Window.Tabs
 
                 #endregion
 
+                #region Burst Control
+
+                ImGuiEx.Spacing(new Vector2(0, 20));
+                ImGuiEx.TextUnderlined("爆發控制");
+                BurstControlSection.Draw();
+
+                #endregion
+
                 #endregion
 
                 #region Targeting Options

@@ -378,6 +378,7 @@ public sealed partial class WrathCombo : IDalamudPlugin
 
         BlueMageService.PopulateBLUSpells();
         TargetHelper.Draw();
+        BurstControl.Tick();
         AutoRotationController.Run();
         PluginConfiguration.ProcessSaveQueue();
 

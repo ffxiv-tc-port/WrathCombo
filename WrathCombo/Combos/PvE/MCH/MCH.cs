@@ -179,7 +179,7 @@ internal partial class MCH : PhysicalRanged
                 return actionID;
 
             // 首領血量窗：保留＝扣住勾選的技能；爆發＝蓋過血量門檻、首領限定、手動保留層數等閘門。
-            BossHpState win = StBossPhase();
+            BossHpState win = StBossPhase(OptionalTarget);
             BossHpPhase phase = win.Phase;
             bool burst = phase == BossHpPhase.Burst;
 
@@ -311,7 +311,6 @@ internal partial class MCH : PhysicalRanged
 
                     // Gauss Round and Ricochet outside HC；爆發時不等工具技，有層數就放。
                     if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet) &&
-                        !GaussHeldByBossWindow(win) &&
                         MchPolicy.GateOpen(phase,
                          JustUsed(OriginalHook(AirAnchor), 2f) ||
                          JustUsed(Chainsaw, 2f) ||
@@ -321,11 +320,13 @@ internal partial class MCH : PhysicalRanged
                         int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
 
                         if (ActionReady(GaussRound) && GaussSplashSafe &&
+                            !GaussHeldByBossWindow(win, OriginalHook(GaussRound)) &&
                             PoolAllows(OriginalHook(GaussRound), pool) &&
                             !JustUsed(OriginalHook(GaussRound), 2f))
                             return OriginalHook(GaussRound);
 
                         if (ActionReady(Ricochet) && RicochetSplashSafe &&
+                            !GaussHeldByBossWindow(win, OriginalHook(Ricochet)) &&
                             PoolAllows(OriginalHook(Ricochet), pool) &&
                             !JustUsed(OriginalHook(Ricochet), 2f))
                             return OriginalHook(Ricochet);
@@ -340,17 +341,18 @@ internal partial class MCH : PhysicalRanged
 
                 // Gauss Round and Ricochet during HC
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet) &&
-                    !GaussHeldByBossWindow(win) &&
                     JustUsed(OriginalHook(Heatblast), 1f) && HasNotWeaved)
                 {
                     int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
 
                     if (ActionReady(GaussRound) && GaussSplashSafe &&
+                        !GaussHeldByBossWindow(win, OriginalHook(GaussRound)) &&
                         PoolAllows(OriginalHook(GaussRound), pool) &&
                         (UseGaussRound || !LevelChecked(Ricochet)))
                         return OriginalHook(GaussRound);
 
                     if (ActionReady(Ricochet) && RicochetSplashSafe &&
+                        !GaussHeldByBossWindow(win, OriginalHook(Ricochet)) &&
                         PoolAllows(OriginalHook(Ricochet), pool) &&
                         UseRicochet)
                         return OriginalHook(Ricochet);
