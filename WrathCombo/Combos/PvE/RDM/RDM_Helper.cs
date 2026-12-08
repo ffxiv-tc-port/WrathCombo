@@ -130,6 +130,7 @@ internal partial class RDM
     internal static bool BlackHigher => Gauge.BlackMana >= Gauge.WhiteMana;
     internal static bool WhiteHigher => Gauge.BlackMana < Gauge.WhiteMana;
     internal static bool HasEnoughManaToStart => Gauge.BlackMana >= ManaLevel() && Gauge.WhiteMana >= ManaLevel();
+    internal static bool HasEnoughManaToStartAt(int level) => Gauge.BlackMana >= level && Gauge.WhiteMana >= level;
     internal static bool HasEnoughManaToStartStandalone => Gauge.BlackMana >= ManaLevelStandalone() && Gauge.WhiteMana >= ManaLevelStandalone();
     internal static bool HasEnoughManaForCombo => Gauge is { BlackMana: >= 15, WhiteMana: >= 15 };
     internal static bool HasManaStacks => Gauge.ManaStacks == 3;
@@ -179,6 +180,41 @@ internal partial class RDM
     internal static bool CanNotMagickBarrier => !ActionReady(MagickBarrier) || HasStatusEffect(Buffs.MagickBarrier, anyOwner: true);
     #endregion
     
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+
+    /// <summary> 赤魔接爆發控制的轉接物件（核心的職業登記表會讀它）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new RdmBurstJob();
+
+    private sealed class RdmBurstJob : IBurstJob
+    {
+        public string JobName => "赤魔道士";
+
+        public BurstProfile Profile => RdmBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.RDM_Burst_Row, row, Config.RDM_Burst_HoldFrom, Config.RDM_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"黑魔元 {Gauge.BlackMana}｜白魔元 {Gauge.WhiteMana}｜魔元集 {Gauge.ManaStacks}｜" +
+            $"{Embolden.ActionName()}冷卻 {EmboldenCD:F1} 秒｜{Manafication.ActionName()}冷卻 {GetCooldownRemainingTime(Manafication):F1} 秒｜" +
+            $"{Engagement.ActionName()} {GetRemainingCharges(Engagement)} 格";
+    }
+
+    /// <summary> 連段求值目標（OptionalTarget，null 用目前目標）的爆發結論；每次呼叫都重查目標。 </summary>
+    internal static BurstContext BurstContextFor(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> <paramref name="simple" />＝簡易模式：沒有勾選介面，用 profile 的預設勾選。 </summary>
+    internal static RdmBurstPolicy.View BurstViewOf(in BurstContext ctx, bool simple) =>
+        RdmBurstPolicy.ViewOf(ctx, simple ? RdmBurstPolicy.DefaultHold : (bool[])Config.RDM_Burst_Hold);
+
+    /// <summary> 近戰起手的魔元門檻，見 <see cref="RdmBurstPolicy.ManaLevelFor" />。 </summary>
+    internal static int ManaLevel(in RdmBurstPolicy.View b) => RdmBurstPolicy.ManaLevelFor(b, ManaLevel());
+
+    #endregion
+
     #region Functions
     internal static int ManaLevel()
     {

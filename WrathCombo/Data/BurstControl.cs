@@ -42,6 +42,7 @@ internal static class BurstControl
     private static Dictionary<uint, IBurstJob> Jobs => _jobs ??= new Dictionary<uint, IBurstJob>
     {
         [MCH.JobID] = MCH.BurstJob,
+        [RDM.JobID] = RDM.BurstJob,
     };
 
     private static ManualBurst _manual;

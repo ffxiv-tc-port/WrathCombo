@@ -2,6 +2,7 @@
 using Dalamud.Bindings.ImGui;
 using ECommons.LanguageHelpers;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Extensions.UIntExtensions;
 using static WrathCombo.Window.Functions.SliderIncrements;
 using static WrathCombo.Window.Functions.UserConfig;
@@ -37,6 +38,17 @@ internal partial class RDM
             RDM_ST_EngageCorpsacorps = new("RDM_ST_EngageCorpsacorps", true),
             RDM_AoE_EngageCorpsacorps = new("RDM_AoE_EngageCorpsacorps", true);
 
+        // 爆發控制（新鍵）。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
+        public static UserBool
+            RDM_Burst_Row = new("RDM_Burst_Row", true);
+
+        public static UserInt
+            RDM_Burst_HoldFrom = new("RDM_Burst_HoldFrom", 40),
+            RDM_Burst_BurstAt = new("RDM_Burst_BurstAt", 15);
+
+        public static UserBoolArray
+            RDM_Burst_Hold = new("RDM_Burst_Hold", [.. RdmBurstPolicy.DefaultHold]);
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -50,6 +62,10 @@ internal partial class RDM
                     ImGui.Unindent();
                     break;
                 
+                case CustomComboPreset.RDM_ST_DPS:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.RDM_Variant_Cure:
                     DrawSliderInt(1, 100, RDM_VariantCure, "HP% to be at or under", 200);
                     break;
@@ -127,6 +143,20 @@ internal partial class RDM
                     break;
             }
         }
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(RDM_Burst_Row, RDM_Burst_HoldFrom, RDM_Burst_BurstAt, RDM_Burst_Hold, RdmBurstPolicy.SlotCount,
+            [
+                new((int)RdmBurstPolicy.Slot.Embolden, Embolden.ActionName(),
+                    "保留期間不放，留到爆發時配魔法劍術近戰一起打（58 級起）。"),
+                new((int)RdmBurstPolicy.Slot.Manafication, Manafication.ActionName(),
+                    "保留期間不放（60 級起）。爆發時不等鼓勵冷卻對齊。"),
+                new((int)RdmBurstPolicy.Slot.ManaPool, "囤黑白魔元",
+                    "保留期間黑白魔元都到 100 才開近戰連擊（只在快溢出時才開），\n" +
+                    "爆發時門檻降到 50，讓鼓勵期間打得出兩套以上的魔法劍術近戰。\n" +
+                    "交劍、短兵相接、飛刺、六分反擊照一般循環；爆發時交劍不再留一格等鼓勵。"),
+            ],
+            "簡易模式沒有這些勾選：保留期間一律扣住以上三項。");
 
         private static void DrawVerCureSliders(UserInt instant, UserInt hardcast)
         {

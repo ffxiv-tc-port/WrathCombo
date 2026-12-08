@@ -17,6 +17,10 @@ internal partial class RDM : Caster
         {
             if (actionID is not (Jolt or Jolt2 or Jolt3))
                 return actionID;
+
+            var burst = BurstContextFor(OptionalTarget);
+            var b = BurstViewOf(burst, true);
+            int manaLevel = ManaLevel(b);
             
             #region Special Content
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -33,10 +37,11 @@ internal partial class RDM : Caster
             #region OGCDs
             if (CanWeave())
             {
-                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
+                if (ActionReady(Manafication) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, EmboldenCD <= 5 || HasEmbolden) &&
+                    !CanPrefulgence && !ManaficationWouldBreakCombo && !b.HoldManafication) 
                     return Manafication;
                 
-                if (ActionReady(Embolden) && !HasEmbolden) 
+                if (ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden) 
                     return Embolden;
                 
                 if (ActionReady(ContreSixte)) 
@@ -45,7 +50,7 @@ internal partial class RDM : Caster
                 if (ActionReady(Fleche)) 
                     return Fleche;
                 
-                if (CanEngagement && PoolEngagement)  
+                if (CanEngagement && BurstRules.GateOpen(burst, GateKind.AlignmentWait, PoolEngagement))  
                     return Engagement;
                 
                 if (CanCorps && InMeleeRange() && !IsMoving() && DashAllowed(Corpsacorps))
@@ -84,7 +89,7 @@ internal partial class RDM : Caster
                     return EnchantedZwerchhau;
                 
                 if (ActionReady(EnchantedRiposte) && InMeleeRange() && !HasDualcast && !HasAccelerate && !HasSwiftcast &&
-                    (HasEnoughManaToStart || CanMagickedSwordplay)) 
+                    (HasEnoughManaToStartAt(manaLevel) || CanMagickedSwordplay)) 
                     return EnchantedRiposte;
             }
             #endregion
@@ -114,6 +119,10 @@ internal partial class RDM : Caster
         {
             if (actionID is not (Scatter or Impact))
                 return actionID;
+
+            var burst = BurstContextFor(OptionalTarget);
+            var b = BurstViewOf(burst, true);
+            int manaLevel = ManaLevel(b);
             
             #region Special Content
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -129,10 +138,11 @@ internal partial class RDM : Caster
             #region OGCDs
             if (CanWeave())
             {
-                if (ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
+                if (ActionReady(Manafication) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, EmboldenCD <= 5 || HasEmbolden) &&
+                    !CanPrefulgence && !ManaficationWouldBreakCombo && !b.HoldManafication) 
                     return Manafication;
                 
-                if (ActionReady(Embolden) && !HasEmbolden) 
+                if (ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden) 
                     return Embolden;
                 
                 if (ActionReady(ContreSixte)) 
@@ -141,7 +151,7 @@ internal partial class RDM : Caster
                 if (ActionReady(Fleche)) 
                     return Fleche;
                 
-                if (CanEngagement && PoolEngagement)  
+                if (CanEngagement && BurstRules.GateOpen(burst, GateKind.AlignmentWait, PoolEngagement))  
                     return Engagement;
                 
                 if (CanCorps && InMeleeRange() && !IsMoving() && DashAllowed(Corpsacorps))
@@ -174,7 +184,7 @@ internal partial class RDM : Caster
             if (IsEnabled(CustomComboPreset.RDM_AoE_MeleeCombo))
             {
                 if (ActionReady(Moulinet) && HasBattleTarget() && GetTargetDistance() < 8 &&
-                    ((CanMagickedSwordplay || HasEnoughManaToStart) && !HoldMoulinetForInstant ||
+                    ((CanMagickedSwordplay || HasEnoughManaToStartAt(manaLevel)) && !HoldMoulinetForInstant ||
                      ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
                     return OriginalHook(Moulinet);
                 
@@ -184,7 +194,7 @@ internal partial class RDM : Caster
                         return EnchantedRedoublement;
                     if (ComboAction is Riposte or EnchantedRiposte && LevelChecked(Zwerchhau))
                         return EnchantedZwerchhau;
-                    if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStart) 
+                    if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStartAt(manaLevel)) 
                         return EnchantedRiposte; 
                 }
             }
@@ -211,6 +221,10 @@ internal partial class RDM : Caster
         {
             if (actionID is not (Jolt or Jolt2 or Jolt3))
                 return actionID;
+
+            var burst = BurstContextFor(OptionalTarget);
+            var b = BurstViewOf(burst, false);
+            int manaLevel = ManaLevel(b);
 
             // 起手走到第 2 步以後不插：接戰動作會吃掉起手排定的步驟。
             if (!(Opener().CurrentState == OpenerState.OpenerReady && Opener().OpenerStep > 1) &&
@@ -252,13 +266,14 @@ internal partial class RDM : Caster
 
                 if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_GapCloser) && !InMeleeRange() &&
                     ActionReady(Corpsacorps) && TimeStoodStill >= TimeSpan.FromSeconds(Config.RDM_ST_GapCloseCorpsacorps_Time) &&
-                    (HasEnoughManaToStart || CanMagickedSwordplay) && DashAllowed(Corpsacorps))
+                    (HasEnoughManaToStartAt(manaLevel) || CanMagickedSwordplay) && DashAllowed(Corpsacorps))
                     return Corpsacorps;
                  
-                if (IsEnabled(CustomComboPreset.RDM_ST_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
+                if (IsEnabled(CustomComboPreset.RDM_ST_Manafication) && ActionReady(Manafication) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, EmboldenCD <= 5 || HasEmbolden) &&
+                    !CanPrefulgence && !ManaficationWouldBreakCombo && !b.HoldManafication) 
                     return Manafication;
                 
-                if (IsEnabled(CustomComboPreset.RDM_ST_Embolden) && ActionReady(Embolden) && !HasEmbolden) 
+                if (IsEnabled(CustomComboPreset.RDM_ST_Embolden) && ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden) 
                     return Embolden;
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_ContreSixte) && ActionReady(ContreSixte)) 
@@ -267,7 +282,7 @@ internal partial class RDM : Caster
                 if (IsEnabled(CustomComboPreset.RDM_ST_Fleche) && ActionReady(Fleche)) 
                     return Fleche;
                 
-                if (IsEnabled(CustomComboPreset.RDM_ST_Engagement) && CanEngagement && (IsNotEnabled(CustomComboPreset.RDM_ST_Engagement_Pooling) || PoolEngagement))  
+                if (IsEnabled(CustomComboPreset.RDM_ST_Engagement) && CanEngagement && (IsNotEnabled(CustomComboPreset.RDM_ST_Engagement_Pooling) || BurstRules.GateOpen(burst, GateKind.AlignmentWait, PoolEngagement)))  
                     return Engagement;
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_Corpsacorps) && CanCorps && 
@@ -322,7 +337,7 @@ internal partial class RDM : Caster
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_IncludeRiposte) && ActionReady(EnchantedRiposte) && 
                     InMeleeRange() && !HasDualcast && !HasAccelerate && !HasSwiftcast &&
-                    (HasEnoughManaToStart || CanMagickedSwordplay)) 
+                    (HasEnoughManaToStartAt(manaLevel) || CanMagickedSwordplay)) 
                     return EnchantedRiposte;
             }
             #endregion
@@ -355,6 +370,10 @@ internal partial class RDM : Caster
             if (actionID is not (Scatter or Impact))
                 return actionID;
 
+            var burst = BurstContextFor(OptionalTarget);
+            var b = BurstViewOf(burst, false);
+            int manaLevel = ManaLevel(b);
+
             if (TryEngage(OptionalTarget, true, out var engage))
                 return engage;
 
@@ -381,13 +400,14 @@ internal partial class RDM : Caster
                 if (IsEnabled(CustomComboPreset.RDM_AoE_MeleeCombo_GapCloser) &&
                     (LevelChecked(Moulinet) && GetTargetDistance() > 8 || !LevelChecked(Moulinet) && !InMeleeRange()) &&
                     ActionReady(Corpsacorps) && TimeStoodStill >= TimeSpan.FromSeconds(Config.RDM_AoE_GapCloseCorpsacorps_Time) &&
-                    (HasEnoughManaToStart || CanMagickedSwordplay) && DashAllowed(Corpsacorps))
+                    (HasEnoughManaToStartAt(manaLevel) || CanMagickedSwordplay) && DashAllowed(Corpsacorps))
                     return Corpsacorps;
                  
-                if (IsEnabled(CustomComboPreset.RDM_AoE_Manafication) && ActionReady(Manafication) && (EmboldenCD <= 5 || HasEmbolden) && !CanPrefulgence && !ManaficationWouldBreakCombo) 
+                if (IsEnabled(CustomComboPreset.RDM_AoE_Manafication) && ActionReady(Manafication) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, EmboldenCD <= 5 || HasEmbolden) &&
+                    !CanPrefulgence && !ManaficationWouldBreakCombo && !b.HoldManafication) 
                     return Manafication;
                 
-                if (IsEnabled(CustomComboPreset.RDM_AoE_Embolden) && ActionReady(Embolden) && !HasEmbolden) 
+                if (IsEnabled(CustomComboPreset.RDM_AoE_Embolden) && ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden) 
                     return Embolden;
                 
                 if (IsEnabled(CustomComboPreset.RDM_AoE_ContreSixte) && ActionReady(ContreSixte)) 
@@ -396,7 +416,7 @@ internal partial class RDM : Caster
                 if (IsEnabled(CustomComboPreset.RDM_AoE_Fleche) && ActionReady(Fleche)) 
                     return Fleche;
                 
-                if (IsEnabled(CustomComboPreset.RDM_AoE_Engagement) && CanEngagement && (IsNotEnabled(CustomComboPreset.RDM_AoE_Engagement_Pooling) || PoolEngagement))  
+                if (IsEnabled(CustomComboPreset.RDM_AoE_Engagement) && CanEngagement && (IsNotEnabled(CustomComboPreset.RDM_AoE_Engagement_Pooling) || BurstRules.GateOpen(burst, GateKind.AlignmentWait, PoolEngagement)))  
                     return Engagement;
 
                 if (IsEnabled(CustomComboPreset.RDM_AoE_Corpsacorps) && CanCorps &&
@@ -440,7 +460,7 @@ internal partial class RDM : Caster
             {
                 if (ActionReady(Moulinet) && 
                     (IsNotEnabled(CustomComboPreset.RDM_AoE_MeleeCombo_Target) && !HasBattleTarget() || HasBattleTarget() && GetTargetDistance() < 8) &&
-                    ((CanMagickedSwordplay || HasEnoughManaToStart) && !HoldMoulinetForInstant ||
+                    ((CanMagickedSwordplay || HasEnoughManaToStartAt(manaLevel)) && !HoldMoulinetForInstant ||
                      ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
                     return OriginalHook(Moulinet);
                 
@@ -450,7 +470,7 @@ internal partial class RDM : Caster
                         return EnchantedRedoublement;
                     if (ComboAction is Riposte or EnchantedRiposte && LevelChecked(Zwerchhau))
                         return EnchantedZwerchhau;
-                    if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStart) 
+                    if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStartAt(manaLevel)) 
                         return EnchantedRiposte; 
                 }
             }
