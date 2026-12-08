@@ -423,6 +423,10 @@ internal partial class BLM : Caster
             if (actionID is not (Blizzard2 or HighBlizzard2))
                 return actionID;
 
+            // 學會中暴雪前交給單體連擊：這裡回傳的星靈移位會留下範圍鎖，讓單體被跳過約 3 秒。
+            if (!LevelChecked(Blizzard2))
+                return actionID;
+
             if (Variant.CanCure(CustomComboPreset.BLM_Variant_Cure, BLM_VariantCure))
                 return Variant.Cure;
 
@@ -518,6 +522,10 @@ internal partial class BLM : Caster
             if (actionID is not (Blizzard2 or HighBlizzard2))
                 return actionID;
 
+            // 學會中暴雪前交給單體連擊：這裡回傳的星靈移位會留下範圍鎖，讓單體被跳過約 3 秒。
+            if (!LevelChecked(Blizzard2))
+                return actionID;
+
             if (Variant.CanCure(CustomComboPreset.BLM_Variant_Cure, BLM_VariantCure))
                 return Variant.Cure;
 
@@ -564,6 +572,21 @@ internal partial class BLM : Caster
                  ThunderDebuffST?.RemainingTime <= 3) &&
                 (EndOfFirePhase || EndOfIcePhase || EndOfIcePhaseAoEMaxLevel))
                 return OriginalHook(Thunder2);
+
+            // 範圍沒有自己的移動段：照單體的移動優先序與崩潰選項，否則移動中只會回傳詠唱技、什麼都不放。
+            if (IsMoving() && InCombat())
+            {
+                foreach (int priority in BLM_ST_Movement_Priority.SortedItems(stackalloc int[16]))
+                {
+                    int index = BLM_ST_Movement_Priority.IndexOf(priority);
+                    if (CheckMovementConfigMeetsRequirements(index, out uint action))
+                        return action;
+                }
+
+                if (IsEnabled(CustomComboPreset.BLM_ST_UseScathe) && !LevelChecked(Triplecast) &&
+                    ScatheMovementAction(LevelChecked(Thunder2) ? Thunder2 : Thunder) is var moveFill and not 0)
+                    return moveFill;
+            }
 
             if (IsEnabled(CustomComboPreset.BLM_AoE_ParadoxFiller) &&
                 ActiveParadox && EndOfIcePhaseAoEMaxLevel)
