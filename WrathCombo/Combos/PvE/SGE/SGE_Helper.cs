@@ -26,7 +26,8 @@ internal partial class SGE
     internal static IGameObject? Target =>
         SimpleTarget.UIMouseOverTarget.IfCanUseOn(Kardia).IfWithinRange(30) ??
         SimpleTarget.HardTarget.IfCanUseOn(Kardia).IfWithinRange(30) ??
-        SimpleTarget.AnyTank;
+        SimpleTarget.AnyTank ??
+        (SgePolicy.KardiaFallsBackToSelf(GetPartyMembers().Count) ? SimpleTarget.Self : null);
 
     internal static bool HasAddersgall() =>
         Addersgall > 0;
