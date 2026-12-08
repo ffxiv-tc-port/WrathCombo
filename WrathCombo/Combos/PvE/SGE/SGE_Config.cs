@@ -90,6 +90,8 @@ internal partial class SGE
                         Eukrasia.ActionName(), $"Use {Eukrasia.ActionName()}.", 3, 2);
                     DrawPriorityInput(SGE_ST_DPS_Movement_Priority,
                         3, 2, $"{Eukrasia.ActionName()} Priority: ");
+                    DrawRoundedSliderFloat(0, 30, SGE_ST_DPS_Movement_EDosisRefresh,
+                        "移動中只在均衡注藥剩餘秒數不超過此值時才用均衡補上（30＝不看剩餘秒數）", digits: 1);
                     break;
 
 
@@ -394,7 +396,8 @@ internal partial class SGE
             SGE_Balance_Content = new("SGE_Balance_Content", 1);
 
         public static UserFloat
-            SGE_ST_DPS_EDosisRefresh = new("SGE_ST_DPS_EDosisRefresh", 5.0f);
+            SGE_ST_DPS_EDosisRefresh = new("SGE_ST_DPS_EDosisRefresh", 5.0f),
+            SGE_ST_DPS_Movement_EDosisRefresh = new("SGE_ST_DPS_Movement_EDosisRefresh", 15.0f);
 
         public static UserIntArray
             SGE_ST_DPS_Movement_Priority = new("SGE_ST_Movement_Priority");

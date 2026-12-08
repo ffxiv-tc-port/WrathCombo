@@ -148,9 +148,11 @@ internal partial class SGE : Healer
 
         protected override uint Invoke(uint actionID)
         {
-            if (!DyskrasiaList.Contains(actionID) ||
-                HasStatusEffect(Buffs.Eukrasia))
+            if (!DyskrasiaList.Contains(actionID))
                 return actionID;
+
+            if (HasStatusEffect(Buffs.Eukrasia))
+                return LevelChecked(Dyskrasia) ? actionID : OriginalHook(Dosis);
 
             // Variant Rampart
             if (Variant.CanRampart(CustomComboPreset.SGE_DPS_Variant_Rampart))
@@ -242,6 +244,10 @@ internal partial class SGE : Healer
                 ActionReady(Pneuma) && HasBattleTarget() &&
                 InActionRange(Pneuma))
                 return Pneuma;
+
+            // 46 級前沒有失衡：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Dyskrasia))
+                return OriginalHook(Dosis);
 
             return actionID;
         }
@@ -344,8 +350,10 @@ internal partial class SGE : Healer
             #endregion
 
             //Zoe -> Pneuma like Eukrasia 
+            // 魂靈風息不能放時不接：回傳放不出的技能會讓自動循環跳過整個範圍治療預設。
             if (SGE_AoE_Heal_ZoePneuma &&
-                HasStatusEffect(Buffs.Zoe))
+                HasStatusEffect(Buffs.Zoe) &&
+                ActionReady(Pneuma))
                 return Pneuma;
 
             if (IsEnabled(CustomComboPreset.SGE_AoE_Heal_EPrognosis) &&

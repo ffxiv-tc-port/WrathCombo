@@ -56,7 +56,7 @@ internal partial class SGE
                            GetPartyBuffPercent(SCH.Buffs.Galvanize) <= SGE_AoE_Heal_EPrognosisOption;
 
         // 還沒均衡時要先按均衡（佔一個短 GCD），當成 1 秒讀條。
-        return IsEnabled(CustomComboPreset.SGE_Hidden_EPrognosis) && shieldCheck &&
+        return IsEnabled(CustomComboPreset.SGE_Hidden_EPrognosis) && LevelChecked(Eukrasia) && shieldCheck &&
                MitPolicy.Due(OriginalHook(EukrasianPrognosis), 30f, castSeconds: HasStatusEffect(Buffs.Eukrasia) ? 0f : 1f);
     }
 
@@ -246,7 +246,9 @@ internal partial class SGE
         2 => (Eukrasia, CustomComboPreset.SGE_ST_DPS_Movement,
             () => SGE_ST_DPS_Movement[2] &&
                   ActionReady(Eukrasia) &&
-                  !HasStatusEffect(Buffs.Eukrasia)),
+                  !HasStatusEffect(Buffs.Eukrasia) &&
+                  SgePolicy.MovementEukrasiaDue(DosisDebuff?.RemainingTime, DyskrasiaDebuff?.RemainingTime,
+                      SGE_ST_DPS_Movement_EDosisRefresh)),
         _ => throw new System.IndexOutOfRangeException()
     };
 
