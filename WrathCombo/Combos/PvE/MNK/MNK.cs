@@ -398,16 +398,17 @@ internal partial class MNK : Melee
             var hold = BurstHold(simple: false);
             bool bhHeld = BrotherhoodHeld(burst, hold);
             bool rofHeld = RiddleOfFireHeld(burst, hold);
+            uint meditation = MnkPolicy.AoEMeditation(LevelChecked(InspiritedMeditation), InspiritedMeditation, SteeledMeditation);
 
             if (IsEnabled(CustomComboPreset.MNK_AoEUseMeditation) &&
-                LevelChecked(InspiritedMeditation) &&
+                LevelChecked(meditation) &&
                 (!InCombat() || !InMeleeRange()) &&
                 Chakra < 5 &&
                 IsOriginal(MasterfulBlitz) &&
                 !HasStatusEffect(Buffs.RiddleOfFire) &&
                 !HasStatusEffect(Buffs.WindsRumination) &&
                 !HasStatusEffect(Buffs.FiresRumination))
-                return OriginalHook(InspiritedMeditation);
+                return OriginalHook(meditation);
 
             if (IsEnabled(CustomComboPreset.MNK_AoEUseFormShift) &&
                 LevelChecked(FormShift) && !InCombat() &&
@@ -472,10 +473,10 @@ internal partial class MNK : Melee
 
                 if (IsEnabled(CustomComboPreset.MNK_AoEUseHowlingFist) &&
                     Chakra >= 5 && HasBattleTarget() && InCombat() &&
-                    LevelChecked(InspiritedMeditation) &&
+                    LevelChecked(meditation) &&
                     !JustUsed(Brotherhood) && !JustUsed(RiddleOfFire) &&
-                    InActionRange(OriginalHook(InspiritedMeditation)))
-                    return OriginalHook(InspiritedMeditation);
+                    InActionRange(OriginalHook(meditation)))
+                    return OriginalHook(meditation);
             }
 
             // Masterful Blitz
@@ -506,6 +507,9 @@ internal partial class MNK : Melee
             // Perfect Balance
             if (DoPerfectBalanceComboAoE(ref actionID))
                 return actionID;
+
+            if (MnkPolicy.AoEUsesSingleTargetForms(LevelChecked(ArmOfTheDestroyer)))
+                return DetermineCoreAbility(OriginalHook(Bootshine), false);
 
             // Monk Rotation
             if (HasStatusEffect(Buffs.OpoOpoForm))
