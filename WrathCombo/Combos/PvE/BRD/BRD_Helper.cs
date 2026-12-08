@@ -68,15 +68,9 @@ internal partial class BRD
 
         #region Pooling
         // Pooled Apex Logic
-        internal static bool UsePooledApex()
-        {
-            if (gauge.SoulVoice >= 80)
-            {
-                if (BuffWindow && RagingStrikesDuration < 18 || RagingCD >= 50 && RagingCD <= 62)
-                    return true;
-            }
-            return false;
-        }
+        internal static bool UsePooledApex() =>
+            BrdPolicy.PooledApex(gauge.SoulVoice, BuffWindow, RagingStrikesDuration, RagingCD,
+                GetCooldown(HeavyShot).CooldownTotal);
     
 
         // Pitch Perfect Logic
@@ -146,6 +140,29 @@ internal partial class BRD
             if (ActionReady(IronJaws) && HasStatusEffect(Buffs.RagingStrikes) && PurpleRemaining < 35 && BlueRemaining < 35)
                 return true;
             return false;
+        }
+
+        /// <summary> 簡易模式的持續傷害血量閘門（門檻是簡易單體設定頁的三個值）。 </summary>
+        internal static bool SimpleDotsAllowed() =>
+            BrdPolicy.DotHpGate(GetTargetHPPercent(), InBossEncounter(), TargetIsBoss(),
+                Config.BRD_ST_DPS_DotBossOption, Config.BRD_ST_DPS_DotBossAddsOption, Config.BRD_ST_DPS_DotTrashOption);
+
+        /// <summary>
+        ///     連珠箭（18 級）學會前範圍預設的 GCD 退路：照單體循環打，不回傳還沒學會的範圍技。
+        ///     放在範圍預設最後，前面的增益與能力技照常。
+        /// </summary>
+        internal static uint LowLevelSTGcd(bool dotsAllowed)
+        {
+            if (HasStatusEffect(Buffs.HawksEye) || HasStatusEffect(Buffs.Barrage))
+                return OriginalHook(StraightShot);
+
+            if (dotsAllowed && ApplyBlueDot())
+                return OriginalHook(Windbite);
+
+            if (dotsAllowed && ApplyPurpleDot())
+                return OriginalHook(VenomousBite);
+
+            return OriginalHook(HeavyShot);
         }
         #endregion
 

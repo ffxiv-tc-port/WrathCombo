@@ -1,6 +1,7 @@
 using Dalamud.Interface.Colors;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Extensions;
 using static WrathCombo.Window.Functions.UserConfig;
 
 namespace WrathCombo.Combos.PvE;
@@ -23,10 +24,23 @@ internal partial class BRD
             BRD_AoE_Adv_Buffs_Threshold = new("BRD_AoE_Adv_Buffs_Threshold", 1),
             BRD_AoE_Adv_Buffs_SubOption = new("BRD_AoE_Adv_Buffs_SubOption", 1);
 
+        // 簡易單體的持續傷害血量門檻沿用上游鍵名與預設（首領 0、首領戰小怪 100、一般 30）。
+        public static UserInt
+            BRD_ST_DPS_DotBossOption = new("BRD_ST_DPS_DotBossOption", 0),
+            BRD_ST_DPS_DotBossAddsOption = new("BRD_ST_DPS_DotBossAddsOption", 100),
+            BRD_ST_DPS_DotTrashOption = new("BRD_ST_DPS_DotTrashOption", 30);
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
+                case CustomComboPreset.BRD_ST_SimpleMode:
+                    ImGui.TextUnformatted($"目標血量降到下列百分比（含）以下就不再上或刷新{VenomousBite.ActionName()}／{Windbite.ActionName()}（0＝一直上、100＝不上）：");
+                    DrawSliderInt(0, 100, BRD_ST_DPS_DotBossOption, "首領");
+                    DrawSliderInt(0, 100, BRD_ST_DPS_DotBossAddsOption, "首領戰中的其他敵人");
+                    DrawSliderInt(0, 100, BRD_ST_DPS_DotTrashOption, "首領戰以外的敵人");
+                    break;
+
                 case CustomComboPreset.BRD_ST_Adv_Balance_Standard:
                     DrawRadioButton(BRD_Adv_Opener_Selection, "Standard Opener", "", 0);
                     DrawRadioButton(BRD_Adv_Opener_Selection, "2.48 Adjusted Standard Opener", "", 1);

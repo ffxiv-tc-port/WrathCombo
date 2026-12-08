@@ -410,7 +410,7 @@ internal partial class BRD : PhysicalRanged
 
             #endregion
 
-            return actionID;
+            return LevelChecked(QuickNock) ? actionID : LowLevelSTGcd(false);
         }
     }
 
@@ -726,7 +726,8 @@ internal partial class BRD : PhysicalRanged
                 if (ActionReady(RainOfDeath) && UsePooledBloodRain())
                     return OriginalHook(RainOfDeath);
 
-                if (!LevelChecked(RainOfDeath) && !(WasLastAction(Bloodletter) && BloodletterCharges > 0))
+                if (BrdPolicy.AoeBloodletterBeforeRainOfDeath(LevelChecked(RainOfDeath), LevelChecked(Bloodletter),
+                        WasLastAction(Bloodletter), BloodletterCharges))
                     return OriginalHook(Bloodletter);
 
                 if (Role.CanSecondWind(40))
@@ -766,7 +767,7 @@ internal partial class BRD : PhysicalRanged
 
             #endregion
 
-            return actionID;
+            return LevelChecked(QuickNock) ? actionID : LowLevelSTGcd(SimpleDotsAllowed());
         }
     }
 
@@ -887,18 +888,20 @@ internal partial class BRD : PhysicalRanged
 
             #region Dot Management
 
-            if (UseIronJaws())
-                return IronJaws;
+            if (SimpleDotsAllowed())
+            {
+                if (UseIronJaws())
+                    return IronJaws;
 
-            if (ApplyBlueDot())
-                return OriginalHook(Windbite);
+                if (ApplyBlueDot())
+                    return OriginalHook(Windbite);
 
-            if (ApplyPurpleDot())
-                return OriginalHook(VenomousBite);
+                if (ApplyPurpleDot())
+                    return OriginalHook(VenomousBite);
 
-            if (RagingJawsRefresh() && RagingStrikesDuration < 6)
-                return IronJaws;
-
+                if (RagingJawsRefresh() && RagingStrikesDuration < 6)
+                    return IronJaws;
+            }
 
             #endregion
 
