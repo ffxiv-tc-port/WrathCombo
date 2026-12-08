@@ -13,14 +13,22 @@ internal partial class DRG
     internal static Status? ChaosDebuff =>
         GetStatusEffect(ChaoticList[OriginalHook(ChaosThrust)], CurrentTarget);
 
+    internal static bool ChaosThrustDue()
+    {
+        var dot = ChaosDebuff;
+        return DrgPolicy.ChaosThrustDue(dot is not null, dot?.RemainingTime ?? 0f, GCDTotal);
+    }
+
     #region Lifesurge
 
     internal static bool UseLifeSurge()
     {
         if (ActionReady(LifeSurge) && !HasStatusEffect(Buffs.LifeSurge))
         {
-            if (LevelChecked(Drakesbane) && LoTDActive &&
-                (HasStatusEffect(Buffs.LanceCharge) || HasStatusEffect(Buffs.BattleLitany)) &&
+            if (LevelChecked(Drakesbane) &&
+                DrgPolicy.LifeSurgeTiming(HasStatusEffect(Buffs.LanceCharge) || HasStatusEffect(Buffs.BattleLitany),
+                    (int)GetRemainingCharges(LifeSurge), GetMaxCharges(LifeSurge),
+                    GetCooldownChargeRemainingTime(LifeSurge), 5 * GCDTotal) &&
                 (JustUsed(WheelingThrust) ||
                  JustUsed(FangAndClaw) ||
                  JustUsed(OriginalHook(VorpalThrust)) && LevelChecked(HeavensThrust)))

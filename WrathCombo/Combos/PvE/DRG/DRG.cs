@@ -18,7 +18,7 @@ internal partial class DRG : Melee
             {
                 if (ComboAction is TrueThrust or RaidenThrust && LevelChecked(VorpalThrust))
                     return LevelChecked(Disembowel) &&
-                           ((LevelChecked(ChaosThrust) && ChaosDebuff is null &&
+                           ((LevelChecked(ChaosThrust) && ChaosThrustDue() &&
                              CanApplyStatus(CurrentTarget, ChaoticList[OriginalHook(ChaosThrust)])) ||
                             GetStatusEffectRemainingTime(Buffs.PowerSurge) < 15)
                         ? OriginalHook(Disembowel)
@@ -48,11 +48,12 @@ internal partial class DRG : Melee
     {
         protected internal override CustomComboPreset Preset => CustomComboPreset.DRG_ST_SimpleMode;
 
-        protected override uint Invoke(uint actionID)
-        {
-            if (actionID is not TrueThrust)
-                return actionID;
+        protected override uint Invoke(uint actionID) =>
+            actionID is TrueThrust ? Rotation(actionID) : actionID;
 
+        // 範圍簡易在死天槍學會前也走這一段（範圍預設在那之前沒有能用的範圍技）。
+        internal static uint Rotation(uint actionID)
+        {
             if (Variant.CanCure(CustomComboPreset.DRG_Variant_Cure, DRG_Variant_Cure))
                 return Variant.Cure;
 
@@ -91,9 +92,7 @@ internal partial class DRG : Melee
                     if (ActionReady(MirageDive) &&
                         HasStatusEffect(Buffs.DiveReady) &&
                         (OriginalHook(Jump) is MirageDive) &&
-                        (LoTDActive ||
-                         (GetStatusEffectRemainingTime(Buffs.DiveReady) <= 1.2f &&
-                          GetCooldownRemainingTime(Geirskogul) > 3)))
+                        DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))
                         return MirageDive;
 
                     //Wyrmwind Thrust Feature
@@ -164,7 +163,7 @@ internal partial class DRG : Melee
             {
                 if (ComboAction is TrueThrust or RaidenThrust && LevelChecked(VorpalThrust))
                     return LevelChecked(Disembowel) &&
-                           ((LevelChecked(ChaosThrust) && ChaosDebuff is null &&
+                           ((LevelChecked(ChaosThrust) && ChaosThrustDue() &&
                              CanApplyStatus(CurrentTarget, ChaoticList[OriginalHook(ChaosThrust)])) ||
                             GetStatusEffectRemainingTime(Buffs.PowerSurge) < 15)
                         ? OriginalHook(Disembowel)
@@ -267,9 +266,7 @@ internal partial class DRG : Melee
                             HasStatusEffect(Buffs.DiveReady) &&
                             (OriginalHook(Jump) is MirageDive) &&
                             ((DRG_ST_DoubleMirage &&
-                              (LoTDActive ||
-                               (GetStatusEffectRemainingTime(Buffs.DiveReady) <= 1.2f &&
-                                GetCooldownRemainingTime(Geirskogul) > 3))) ||
+                              DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul))) ||
                              !DRG_ST_DoubleMirage))
                             return MirageDive;
 
@@ -372,7 +369,7 @@ internal partial class DRG : Melee
             {
                 if (ComboAction is TrueThrust or RaidenThrust && LevelChecked(VorpalThrust))
                     return LevelChecked(Disembowel) &&
-                           ((LevelChecked(ChaosThrust) && ChaosDebuff is null &&
+                           ((LevelChecked(ChaosThrust) && ChaosThrustDue() &&
                              CanApplyStatus(CurrentTarget, ChaoticList[OriginalHook(ChaosThrust)])) ||
                             GetStatusEffectRemainingTime(Buffs.PowerSurge) < 15)
                         ? OriginalHook(Disembowel)
@@ -422,6 +419,9 @@ internal partial class DRG : Melee
             if (actionID is not DoomSpike)
                 return actionID;
 
+            if (!LevelChecked(DoomSpike))
+                return DRG_ST_SimpleMode.Rotation(TrueThrust);
+
             if (Variant.CanCure(CustomComboPreset.DRG_Variant_Cure, DRG_Variant_Cure))
                 return Variant.Cure;
 
@@ -435,9 +435,9 @@ internal partial class DRG : Melee
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
-            // Piercing Talon Uptime Option
+            // 死天槍是 10 米直線：打得到就不退成貫穿尖。
             if (LevelChecked(PiercingTalon) &&
-                !InMeleeRange() && HasBattleTarget())
+                !InActionRange(DoomSpike) && HasBattleTarget())
                 return PiercingTalon;
 
             if (HasStatusEffect(Buffs.PowerSurge))
@@ -484,9 +484,7 @@ internal partial class DRG : Melee
                     if (ActionReady(MirageDive) &&
                         HasStatusEffect(Buffs.DiveReady) &&
                         (OriginalHook(Jump) is MirageDive) &&
-                        (LoTDActive ||
-                         (GetStatusEffectRemainingTime(Buffs.DiveReady) <= 1.2f &&
-                          GetCooldownRemainingTime(Geirskogul) > 3)))
+                        DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))
                         return MirageDive;
 
                     //Nastrond Feature
@@ -640,9 +638,7 @@ internal partial class DRG : Melee
                             ActionReady(MirageDive) &&
                             HasStatusEffect(Buffs.DiveReady) &&
                             (OriginalHook(Jump) is MirageDive) &&
-                            (LoTDActive ||
-                             (GetStatusEffectRemainingTime(Buffs.DiveReady) <= 1.2f &&
-                              GetCooldownRemainingTime(Geirskogul) > 3)))
+                            DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))
                             return MirageDive;
 
                         //Nastrond Feature
