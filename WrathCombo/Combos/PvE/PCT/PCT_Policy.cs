@@ -13,4 +13,11 @@ internal static class PctPolicy
     /// <summary> 爆發前預畫的窗口（星空構想 20 秒內轉好）。沒學會時冷卻恆讀 0，不算窗口。 </summary>
     internal static bool PreBurstMotifWindow(bool scenicLearned, float scenicRemaining) =>
         scenicLearned && scenicRemaining <= 20f;
+
+    /// <summary>
+    ///     星空構想的目標血量門檻：<paramref name="threshold" /> ≤ 0＝不檢查；
+    ///     <paramref name="allEnemies" /> 為 false 時首領戰不套用。
+    /// </summary>
+    internal static bool ScenicHpAllows(float targetHpPercent, int threshold, bool allEnemies, bool inBossEncounter) =>
+        threshold <= 0 || !allEnemies && inBossEncounter || targetHpPercent > threshold;
 }

@@ -22,7 +22,11 @@ internal partial class PCT
             PCT_ST_LandscapeStop = new("PCT_ST_LandscapeStop"),
             PCT_AoE_LandscapeStop = new("PCT_AoE_LandscapeStop"),
             PCT_Opener_Choice = new("PCT_Opener_Choice"),
-            PCT_Balance_Content = new("PCT_Balance_Content", 1);
+            PCT_Balance_Content = new("PCT_Balance_Content", 1),
+            PCT_ST_ScenicHPStop = new("PCT_ST_ScenicHPStop", 0),
+            PCT_ST_ScenicHPScope = new("PCT_ST_ScenicHPScope", 0),
+            PCT_AoE_ScenicHPStop = new("PCT_AoE_ScenicHPStop", 0),
+            PCT_AoE_ScenicHPScope = new("PCT_AoE_ScenicHPScope", 0);
 
         public static UserBool
             WhiteHyperphantasiaOption = new("WhiteHyperphantasiaOption"),
@@ -32,6 +36,18 @@ internal partial class PCT
             CombinedMotifsWeapon = new("CombinedMotifsWeapon"),
             CombinedMotifsLandscape = new("CombinedMotifsLandscape");
 
+
+        private static void DrawScenicHpStop(UserInt stop, UserInt scope, bool singleTarget)
+        {
+            UserConfig.DrawSliderInt(0, 50, stop,
+                $"目標血量低於此值（%）就不放{ScenicMuse.ActionName()}（0＝不檢查）");
+            if (singleTarget)
+                ImGui.TextDisabled("100 級開著「爆發階段」時由爆發階段決定，不套用此門檻。");
+            ImGui.Indent();
+            UserConfig.DrawHorizontalRadioButton(scope, "只對非首領", "首領戰照常放，只在雜兵戰檢查血量。", 0);
+            UserConfig.DrawHorizontalRadioButton(scope, "所有敵人", "首領戰也檢查血量。", 1);
+            ImGui.Unindent();
+        }
 
         internal static void Draw(CustomComboPreset preset)
         {
@@ -118,6 +134,16 @@ internal partial class PCT
 
                 case CustomComboPreset.PCT_AoE_AdvancedMode_WeaponMotif:
                     UserConfig.DrawSliderInt(0, 10, PCT_AoE_WeaponStop, "Health % to stop Drawing Motif");
+
+                    break;
+
+                case CustomComboPreset.PCT_ST_AdvancedMode_ScenicMuse:
+                    DrawScenicHpStop(PCT_ST_ScenicHPStop, PCT_ST_ScenicHPScope, true);
+
+                    break;
+
+                case CustomComboPreset.PCT_AoE_AdvancedMode_ScenicMuse:
+                    DrawScenicHpStop(PCT_AoE_ScenicHPStop, PCT_AoE_ScenicHPScope, false);
 
                     break;
 

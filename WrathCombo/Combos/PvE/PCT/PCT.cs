@@ -271,7 +271,8 @@ internal partial class PCT : Caster
             if (InCombat() && CanWeave())
             {
                 // ScenicMuse
-                if (scenicMuseEnabled && ScenicMuseReady && (!burstPhaseEnabled || !LevelChecked(StarPrism)))
+                if (scenicMuseEnabled && ScenicMuseReady && (!burstPhaseEnabled || !LevelChecked(StarPrism)) &&
+                    ScenicHpAllows(Config.PCT_ST_ScenicHPStop, Config.PCT_ST_ScenicHPScope))
                     return OriginalHook(ScenicMuse);
                     
                 // LivingMuse
@@ -666,7 +667,8 @@ internal partial class PCT : Caster
             if (InCombat() && CanWeave())
             {
                 // ScenicMuse
-                if (scenicMuseEnabled && ScenicMuseReady)
+                if (scenicMuseEnabled && ScenicMuseReady &&
+                    ScenicHpAllows(Config.PCT_AoE_ScenicHPStop, Config.PCT_AoE_ScenicHPScope))
                     return OriginalHook(ScenicMuse);
 
                 // LivingMuse

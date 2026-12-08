@@ -41,6 +41,10 @@ internal partial class PCT
     #endregion
 
     #region Functions
+    // 門檻 0 時不碰目標與首領判斷。
+    internal static bool ScenicHpAllows(int hpStop, int scope) =>
+        hpStop <= 0 || PctPolicy.ScenicHpAllows(GetTargetHPPercent(), hpStop, scope == 1, InBossEncounter());
+
     internal static bool HyperPhantasiaMovementPaint()
     //Increase priority for using casts as soon as possible to avoid losing DPS and ensure all abilities fit within buff windows
     //previously, there were situations where Wrath prioritized using Hammer Combo over casts during hyperphantasia, which would prevent us from generating Rainbow Bright in time when movement is required
