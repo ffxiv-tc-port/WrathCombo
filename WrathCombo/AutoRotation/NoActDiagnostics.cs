@@ -56,6 +56,7 @@ internal enum NoActReason : byte
     OutOfRange,
     MovingCaster,
     NotFateTarget,
+    HealNotSent,
 }
 
 /// <summary> 「僅於戰鬥中」閘門是因為什麼而放行。 </summary>
@@ -85,7 +86,9 @@ internal static class NoActDiagnostics
             NoActStage.Occupied => NoActReason.Occupied,
             NoActStage.Mounted => NoActReason.Mounted,
             NoActStage.NotInCombat => NoActReason.NotInCombat,
-            NoActStage.Busy or NoActStage.Healing => NoActReason.Acting,
+            NoActStage.Busy => NoActReason.Acting,
+            // 治療輪整格只跑治療預設；治療也沒送出＝這一格什麼都沒做，輸出不會補上。
+            NoActStage.Healing => fired ? NoActReason.Acting : NoActReason.HealNotSent,
             NoActStage.Processed =>
                 ClassifyProcessed(fired, stOutcome, dpsSeen, dpsPvpBlocked, transcendent),
             _ => NoActReason.None,
@@ -192,6 +195,7 @@ internal static class NoActDiagnostics
         NoActReason.OutOfRange => "目標超出射程或不在視線內",
         NoActReason.MovingCaster => "移動中，詠唱技能無法施放",
         NoActReason.NotFateTarget => "目標不是 FATE 魔物（FATE 目標繞過只對 FATE 魔物開打）",
+        NoActReason.HealNotSent => "判定需要治療，但治療連擊沒有送出任何技能（這段期間也不打輸出）",
         _ => reason.ToString(),
     };
 
