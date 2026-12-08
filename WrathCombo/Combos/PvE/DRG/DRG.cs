@@ -581,6 +581,10 @@ internal partial class DRG : Melee
             var burst = BurstCtx(OptionalTarget);
             var hold = BurstHold(simple: false);
             bool geirHeld = GeirskogulHeld(burst, hold);
+            bool doomSpikeLearned = LevelChecked(DoomSpike);
+
+            if (DrgPolicy.AoEUsesSingleTarget(doomSpikeLearned, DRG_AoE_LowLevelST))
+                return DRG_ST_SimpleMode.Rotation(TrueThrust, burst, hold);
 
             if (Variant.CanCure(CustomComboPreset.DRG_Variant_Cure, DRG_Variant_Cure))
                 return Variant.Cure;
@@ -597,7 +601,8 @@ internal partial class DRG : Melee
 
             // Piercing Talon Uptime Option
             if (IsEnabled(CustomComboPreset.DRG_AoE_RangedUptime) &&
-                LevelChecked(PiercingTalon) && !InMeleeRange() && HasBattleTarget())
+                LevelChecked(PiercingTalon) && HasBattleTarget() &&
+                DrgPolicy.AoEPiercingTalon(doomSpikeLearned, doomSpikeLearned && InActionRange(DoomSpike), InMeleeRange()))
                 return PiercingTalon;
 
             if (HasStatusEffect(Buffs.PowerSurge))

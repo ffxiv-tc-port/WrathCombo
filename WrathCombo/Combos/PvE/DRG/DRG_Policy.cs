@@ -23,6 +23,17 @@ internal static class DrgPolicy
     internal static bool ChaosThrustDue(bool hasDot, float dotLeft, float gcd) =>
         !hasDot || dotLeft < 2 * Gcd(gcd);
 
+    /// <summary> 範圍進階：死天槍（40 級）學會前、選項開著時整段改走簡易的單體循環（那時範圍沒有能用的範圍技）。 </summary>
+    internal static bool AoEUsesSingleTarget(bool doomSpikeLearned, bool lowLevelSingleTargetOption) =>
+        lowLevelSingleTargetOption && !doomSpikeLearned;
+
+    /// <summary>
+    ///     範圍的貫穿尖：死天槍學會後，打不到死天槍（10 米直線）才丟；3～10 米死天槍打得到，丟貫穿尖是虧的。
+    ///     死天槍未學時退回「離開近戰距離」。
+    /// </summary>
+    internal static bool AoEPiercingTalon(bool doomSpikeLearned, bool inDoomSpikeRange, bool inMeleeRange) =>
+        doomSpikeLearned ? !inDoomSpikeRange : !inMeleeRange;
+
     // 還沒放過任何 GCD 時遊戲回 0；用基準 2.5 秒，免得門檻變成 0。
     private static float Gcd(float gcd) => gcd > 0 ? gcd : 2.5f;
 }

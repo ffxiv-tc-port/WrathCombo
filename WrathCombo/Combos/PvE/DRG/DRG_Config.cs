@@ -19,6 +19,12 @@ internal partial class DRG
                     DrawBurstOptions();
                     break;
 
+                case CustomComboPreset.DRG_AOE_AdvancedMode:
+                    DrawAdditionalBoolChoice(DRG_AoE_LowLevelST, "40 級前改走單體循環",
+                        $"{DoomSpike.ActionName()}（40 級）學會前範圍沒有範圍技：整段改走簡易模式的單體循環（連擊、增益、{LifeSurge.ActionName()}、跳躍、{PiercingTalon.ActionName()}）。\n" +
+                        "爆發控制照進階的勾選。關掉＝照舊，40 級前範圍只打開膛槍那一段與增益。");
+                    break;
+
                 case CustomComboPreset.DRG_ST_Opener:
                     DrawHorizontalRadioButton(DRG_SelectedOpener,
                         "Standard opener", "Uses Standard opener",
@@ -176,6 +182,7 @@ internal partial class DRG
 
         public static UserBool
             DRG_ST_DoubleMirage = new("DRG_ST_DoubleMirage"),
+            DRG_AoE_LowLevelST = new("DRG_AoE_LowLevelST", true),
             DRG_Burst_Participate = new("DRG_Burst_Participate", true);
 
         public static UserBoolArray
