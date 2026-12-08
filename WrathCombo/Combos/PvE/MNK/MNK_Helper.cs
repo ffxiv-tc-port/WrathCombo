@@ -1,5 +1,6 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using System.Collections.Generic;
 using System.Linq;
 using WrathCombo.CustomComboNS;
@@ -17,6 +18,55 @@ internal partial class MNK
     internal static bool M6SReady =>
         !HiddenFeaturesData.IsEnabledWith(CustomComboPreset.MNK_Hid_M6SHoldSquirrelBurst, () =>
             HiddenFeaturesData.Targeting.R6SSquirrel && CombatEngageDuration().TotalSeconds < 300);
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 武僧接爆發控制的轉接物件（格鬥家也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new MnkBurstJob();
+
+    private sealed class MnkBurstJob : IBurstJob
+    {
+        public string JobName => "武僧";
+
+        public BurstProfile Profile => MnkBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(MNK_Burst_Participate, row, MNK_Burst_HoldFrom, MNK_Burst_BurstAt, out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"鬥氣 {Chakra}｜震腳 {(LevelChecked(PerfectBalance) ? $"{GetRemainingCharges(PerfectBalance)}/{GetMaxCharges(PerfectBalance)} 次" : "未學")}｜" +
+            $"義結金蘭冷卻 {CdText(Brotherhood)}｜紅蓮極意冷卻 {CdText(RiddleOfFire)}｜疾風極意冷卻 {CdText(RiddleOfWind)}";
+
+        private static string CdText(uint id) => LevelChecked(id) ? $"{GetCooldownRemainingTime(id):F1} 秒" : "未學";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>MNK_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(MnkBurstPolicy.Profile) : MNK_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, MnkBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, MnkBurstPolicy.Profile, (int)slot, facts);
+
+    internal static bool PerfectBalanceHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, MnkBurstPolicy.Slot.PerfectBalance,
+            HoldFacts.ForCharges(GetRemainingCharges(PerfectBalance), GetMaxCharges(PerfectBalance)));
+
+    internal static bool BrotherhoodHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, MnkBurstPolicy.Slot.Brotherhood, default);
+
+    internal static bool RiddleOfFireHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, MnkBurstPolicy.Slot.RiddleOfFire, default);
+
+    internal static bool RiddleOfWindHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, MnkBurstPolicy.Slot.RiddleOfWind, default);
+
+    #endregion
 
     #region 1-2-3
 
@@ -92,9 +142,10 @@ internal partial class MNK
          HasStatusEffect(Buffs.Brotherhood));
 
     //Brotherhood
-    internal static bool UseBrotherhood() =>
+    // alignOpen：爆發或紅蓮被扣住時不等紅蓮冷卻（MnkBurstPolicy.AlignOpen）。
+    internal static bool UseBrotherhood(bool alignOpen = false) =>
         ActionReady(Brotherhood) &&
-        GetCooldownRemainingTime(RiddleOfFire) < 1;
+        (GetCooldownRemainingTime(RiddleOfFire) < 1 || alignOpen);
 
     //RoW
     internal static bool UseRoW() =>
@@ -105,12 +156,16 @@ internal partial class MNK
 
     #region PB
 
-    internal static bool UsePerfectBalanceST()
+    /// <param name="alignOpen"> 爆發或紅蓮被扣住時不等紅蓮／義結金蘭窗；仍要剛打完魔猿系（不打斷身形）。 </param>
+    internal static bool UsePerfectBalanceST(bool alignOpen = false)
     {
         // 60 級前沒有必殺技：震腳只換來三發不帶身形效果的魔猿系，脈輪還會擋下一次震腳。
         if (ActionReady(PerfectBalance) && LevelChecked(MasterfulBlitz) &&
             !HasStatusEffect(Buffs.PerfectBalance) && !HasStatusEffect(Buffs.FormlessFist))
         {
+            if (alignOpen && (JustUsed(OriginalHook(Bootshine)) || JustUsed(DragonKick)))
+                return true;
+
             // Odd window
             if ((JustUsed(OriginalHook(Bootshine)) || JustUsed(DragonKick)) &&
                 !JustUsed(PerfectBalance, 20) &&
@@ -133,12 +188,16 @@ internal partial class MNK
         return false;
     }
 
-    internal static bool UsePerfectBalanceAoE()
+    /// <param name="alignOpen"> 見 <see cref="UsePerfectBalanceST" />。 </param>
+    internal static bool UsePerfectBalanceAoE(bool alignOpen = false)
     {
         // 60 級前沒有必殺技：震腳只換來三發不帶身形效果的魔猿系，脈輪還會擋下一次震腳。
         if (ActionReady(PerfectBalance) && LevelChecked(MasterfulBlitz) &&
             !HasStatusEffect(Buffs.PerfectBalance) && !HasStatusEffect(Buffs.FormlessFist))
         {
+            if (alignOpen)
+                return true;
+
             //Initial/Failsafe
             if (GetRemainingCharges(PerfectBalance) == GetMaxCharges(PerfectBalance))
                 return true;

@@ -1,4 +1,5 @@
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.MNK.Config;
 namespace WrathCombo.Combos.PvE;
 
@@ -12,6 +13,11 @@ internal partial class MNK : Melee
         {
             if (actionID is not (Bootshine or LeapingOpo))
                 return actionID;
+
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool bhHeld = BrotherhoodHeld(burst, hold);
+            bool rofHeld = RiddleOfFireHeld(burst, hold);
 
             if (LevelChecked(SteeledMeditation) &&
                 (!InCombat() || !InMeleeRange()) &&
@@ -47,16 +53,16 @@ internal partial class MNK : Melee
             // OGCDs
             if (CanWeave())
             {
-                if (UseBrotherhood())
+                if (UseBrotherhood(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) && !bhHeld)
                     return Brotherhood;
 
-                if (UseRoF())
+                if (UseRoF(MnkBurstPolicy.AlignOpen(burst, bhHeld, false)) && !rofHeld)
                     return RiddleOfFire;
 
-                if (UseRoW())
+                if (UseRoW() && !RiddleOfWindHeld(burst, hold))
                     return RiddleOfWind;
 
-                if (UsePerfectBalanceST())
+                if (UsePerfectBalanceST(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) && !PerfectBalanceHeld(burst, hold))
                     return PerfectBalance;
 
                 if (Role.CanSecondWind(25))
@@ -95,8 +101,8 @@ internal partial class MNK : Melee
 
             if (HasStatusEffect(Buffs.WindsRumination) &&
                 !HasStatusEffect(Buffs.PerfectBalance) &&
-                ((GetCooldownRemainingTime(RiddleOfFire) > 10) ||
-                 HasStatusEffect(Buffs.RiddleOfFire) ||
+                (MnkBurstPolicy.AlignOpen(burst, rofHeld,
+                     GetCooldownRemainingTime(RiddleOfFire) > 10 || HasStatusEffect(Buffs.RiddleOfFire)) ||
                  (GetStatusEffectRemainingTime(Buffs.WindsRumination) < GCD * 2) ||
                  !InMeleeRange()))
                 return WindsReply;
@@ -118,6 +124,11 @@ internal partial class MNK : Melee
         {
             if (actionID is not (Bootshine or LeapingOpo))
                 return actionID;
+
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool bhHeld = BrotherhoodHeld(burst, hold);
+            bool rofHeld = RiddleOfFireHeld(burst, hold);
 
             if (IsEnabled(CustomComboPreset.MNK_STUseOpener) &&
                 Opener().FullOpener(ref actionID))
@@ -166,23 +177,27 @@ internal partial class MNK : Melee
                 if (IsEnabled(CustomComboPreset.MNK_STUseBuffs))
                 {
                     if (IsEnabled(CustomComboPreset.MNK_STUseBrotherhood) &&
-                        UseBrotherhood() &&
-                        (MNK_ST_Brotherhood_SubOption == 0 || InBossEncounter()))
+                        UseBrotherhood(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) &&
+                        BurstRules.GateOpen(burst, GateKind.BossOnly, MNK_ST_Brotherhood_SubOption == 0 || InBossEncounter()) &&
+                        !bhHeld)
                         return Brotherhood;
 
                     if (IsEnabled(CustomComboPreset.MNK_STUseROF) &&
-                        UseRoF(!IsEnabled(CustomComboPreset.MNK_STUseBrotherhood) ||
-                               MNK_ST_Brotherhood_SubOption == 1 && !InBossEncounter()) &&
-                        (MNK_ST_RiddleOfFire_SubOption == 0 || InBossEncounter()))
+                        UseRoF(MnkBurstPolicy.AlignOpen(burst, bhHeld, !IsEnabled(CustomComboPreset.MNK_STUseBrotherhood) ||
+                               MNK_ST_Brotherhood_SubOption == 1 && !InBossEncounter())) &&
+                        BurstRules.GateOpen(burst, GateKind.BossOnly, MNK_ST_RiddleOfFire_SubOption == 0 || InBossEncounter()) &&
+                        !rofHeld)
                         return RiddleOfFire;
 
                     if (IsEnabled(CustomComboPreset.MNK_STUseROW) &&
                         UseRoW() &&
-                        (MNK_ST_RiddleOfWind_SubOption == 0 || InBossEncounter()))
+                        BurstRules.GateOpen(burst, GateKind.BossOnly, MNK_ST_RiddleOfWind_SubOption == 0 || InBossEncounter()) &&
+                        !RiddleOfWindHeld(burst, hold))
                         return RiddleOfWind;
                 }
                 if (IsEnabled(CustomComboPreset.MNK_STUsePerfectBalance) &&
-                    UsePerfectBalanceST())
+                    UsePerfectBalanceST(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) &&
+                    !PerfectBalanceHeld(burst, hold))
                     return PerfectBalance;
 
                 if (IsEnabled(CustomComboPreset.MNK_ST_ComboHeals))
@@ -231,8 +246,8 @@ internal partial class MNK : Melee
                 if (IsEnabled(CustomComboPreset.MNK_STUseWindsReply) &&
                     HasStatusEffect(Buffs.WindsRumination) &&
                     !HasStatusEffect(Buffs.PerfectBalance) &&
-                    ((GetCooldownRemainingTime(RiddleOfFire) > 10) ||
-                     HasStatusEffect(Buffs.RiddleOfFire) ||
+                    (MnkBurstPolicy.AlignOpen(burst, rofHeld,
+                         GetCooldownRemainingTime(RiddleOfFire) > 10 || HasStatusEffect(Buffs.RiddleOfFire)) ||
                      (GetStatusEffectRemainingTime(Buffs.WindsRumination) < GCD * 2) ||
                      !InMeleeRange()))
                     return WindsReply;
@@ -258,6 +273,10 @@ internal partial class MNK : Melee
 
             // 空鳴鬥氣 40 級才學；之前用鐵山鬥氣，鬥氣才不會卡在 5 階。
             uint meditation = LevelChecked(InspiritedMeditation) ? InspiritedMeditation : SteeledMeditation;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool bhHeld = BrotherhoodHeld(burst, hold);
+            bool rofHeld = RiddleOfFireHeld(burst, hold);
 
             if (LevelChecked(meditation) &&
                 (!InCombat() || !InMeleeRange()) &&
@@ -293,16 +312,16 @@ internal partial class MNK : Melee
             // OGCD's
             if (CanWeave())
             {
-                if (UseBrotherhood())
+                if (UseBrotherhood(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) && !bhHeld)
                     return Brotherhood;
 
-                if (UseRoF())
+                if (UseRoF(MnkBurstPolicy.AlignOpen(burst, bhHeld, false)) && !rofHeld)
                     return RiddleOfFire;
 
-                if (UseRoW())
+                if (UseRoW() && !RiddleOfWindHeld(burst, hold))
                     return RiddleOfWind;
 
-                if (UsePerfectBalanceAoE())
+                if (UsePerfectBalanceAoE(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) && !PerfectBalanceHeld(burst, hold))
                     return PerfectBalance;
 
                 if (Role.CanSecondWind(25))
@@ -334,8 +353,8 @@ internal partial class MNK : Melee
 
             if (HasStatusEffect(Buffs.WindsRumination) &&
                 !HasStatusEffect(Buffs.PerfectBalance) &&
-                ((GetCooldownRemainingTime(RiddleOfFire) > 10) ||
-                 HasStatusEffect(Buffs.RiddleOfFire)))
+                MnkBurstPolicy.AlignOpen(burst, rofHeld,
+                    GetCooldownRemainingTime(RiddleOfFire) > 10 || HasStatusEffect(Buffs.RiddleOfFire)))
                 return WindsReply;
 
             // Perfect Balance
@@ -374,6 +393,11 @@ internal partial class MNK : Melee
         {
             if (actionID is not (ArmOfTheDestroyer or ShadowOfTheDestroyer))
                 return actionID;
+
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool bhHeld = BrotherhoodHeld(burst, hold);
+            bool rofHeld = RiddleOfFireHeld(burst, hold);
 
             if (IsEnabled(CustomComboPreset.MNK_AoEUseMeditation) &&
                 LevelChecked(InspiritedMeditation) &&
@@ -414,23 +438,27 @@ internal partial class MNK : Melee
                 if (IsEnabled(CustomComboPreset.MNK_AoEUseBuffs))
                 {
                     if (IsEnabled(CustomComboPreset.MNK_AoEUseBrotherhood) &&
-                        UseBrotherhood() &&
-                        GetTargetHPPercent() >= MNK_AoE_Brotherhood_HP)
+                        UseBrotherhood(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) &&
+                        BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() >= MNK_AoE_Brotherhood_HP) &&
+                        !bhHeld)
                         return Brotherhood;
 
                     if (IsEnabled(CustomComboPreset.MNK_AoEUseROF) &&
-                        UseRoF(!IsEnabled(CustomComboPreset.MNK_AoEUseBrotherhood) ||
-                               GetTargetHPPercent() < MNK_AoE_Brotherhood_HP) &&
-                        GetTargetHPPercent() >= MNK_AoE_RiddleOfFire_HP)
+                        UseRoF(MnkBurstPolicy.AlignOpen(burst, bhHeld, !IsEnabled(CustomComboPreset.MNK_AoEUseBrotherhood) ||
+                               GetTargetHPPercent() < MNK_AoE_Brotherhood_HP)) &&
+                        BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() >= MNK_AoE_RiddleOfFire_HP) &&
+                        !rofHeld)
                         return RiddleOfFire;
 
                     if (IsEnabled(CustomComboPreset.MNK_AoEUseROW) &&
                         UseRoW() &&
-                        GetTargetHPPercent() >= MNK_AoE_RiddleOfWind_HP)
+                        BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() >= MNK_AoE_RiddleOfWind_HP) &&
+                        !RiddleOfWindHeld(burst, hold))
                         return RiddleOfWind;
                 }
                 if (IsEnabled(CustomComboPreset.MNK_AoEUsePerfectBalance) &&
-                    UsePerfectBalanceAoE())
+                    UsePerfectBalanceAoE(MnkBurstPolicy.AlignOpen(burst, rofHeld, false)) &&
+                    !PerfectBalanceHeld(burst, hold))
                     return PerfectBalance;
 
                 if (IsEnabled(CustomComboPreset.MNK_AoE_ComboHeals))
@@ -470,8 +498,8 @@ internal partial class MNK : Melee
                 if (IsEnabled(CustomComboPreset.MNK_AoEUseWindsReply) &&
                     HasStatusEffect(Buffs.WindsRumination) &&
                     !HasStatusEffect(Buffs.PerfectBalance) &&
-                    ((GetCooldownRemainingTime(RiddleOfFire) > 10) ||
-                     HasStatusEffect(Buffs.RiddleOfFire)))
+                    MnkBurstPolicy.AlignOpen(burst, rofHeld,
+                        GetCooldownRemainingTime(RiddleOfFire) > 10 || HasStatusEffect(Buffs.RiddleOfFire)))
                     return WindsReply;
             }
 
