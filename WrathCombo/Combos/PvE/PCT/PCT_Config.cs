@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Window.Functions;
 
@@ -26,7 +27,9 @@ internal partial class PCT
             PCT_ST_ScenicHPStop = new("PCT_ST_ScenicHPStop", 0),
             PCT_ST_ScenicHPScope = new("PCT_ST_ScenicHPScope", 0),
             PCT_AoE_ScenicHPStop = new("PCT_AoE_ScenicHPStop", 0),
-            PCT_AoE_ScenicHPScope = new("PCT_AoE_ScenicHPScope", 0);
+            PCT_AoE_ScenicHPScope = new("PCT_AoE_ScenicHPScope", 0),
+            PCT_Burst_HoldFrom = new("PCT_Burst_HoldFrom", 40),
+            PCT_Burst_BurstAt = new("PCT_Burst_BurstAt", 15);
 
         public static UserBool
             WhiteHyperphantasiaOption = new("WhiteHyperphantasiaOption"),
@@ -34,7 +37,32 @@ internal partial class PCT
             CombinedMotifsMog = new("CombinedMotifsMog"),
             CombinedMotifsMadeen = new("CombinedMotifsMadeen"),
             CombinedMotifsWeapon = new("CombinedMotifsWeapon"),
-            CombinedMotifsLandscape = new("CombinedMotifsLandscape");
+            CombinedMotifsLandscape = new("CombinedMotifsLandscape"),
+            PCT_Burst_Participate = new("PCT_Burst_Participate", true);
+
+        public static UserBoolArray
+            PCT_Burst_Hold = new("PCT_Burst_Hold", BurstJobKit.DefaultMask(PctBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(PCT_Burst_Participate, PCT_Burst_HoldFrom, PCT_Burst_BurstAt, PCT_Burst_Hold,
+                PctBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)PctBurstPolicy.Slot.StarryMuse, StarryMuse.ActionName(),
+                        "整段扣住；扣住期間重錘、各構想、莫古利、減色混合不再等它。100 級的「爆發階段」也等到爆發才進。"),
+                    new((int)PctBurstPolicy.Slot.LivingMuse, LivingMuse.ActionName(),
+                        "滿格時才放一次（充能不停）；動物彩繪照常先畫好。"),
+                    new((int)PctBurstPolicy.Slot.MogOfTheAges, MogoftheAges.ActionName(),
+                        "留到爆發；動物構想滿格（下一隻構想要放、可能蓋掉標識）時先放，動物構想讓它一個能力技窗。"),
+                    new((int)PctBurstPolicy.Slot.SteelMuse, SteelMuse.ActionName(),
+                        "只扣最後一次：86 級起滿 2 次照放一次；86 級前只有 1 次＝整段扣住。武器彩繪照常先畫好，重錘連擊永不扣。"),
+                    new((int)PctBurstPolicy.Slot.SubtractivePalette, SubtractivePalette.ActionName(),
+                        "調色值存到 100 才放；有減色混合預備（免費）照放。爆發時調色值 ≥ 50 就放，不等星空構想。"),
+                    new((int)PctBurstPolicy.Slot.CometInBlack, CometinBlack.ActionName(),
+                        "站著時留到爆發；調色值 ≥ 75（下一個水花之藍會溢出）或白色顏料滿 5 照放。移動中照常放。"),
+                ],
+                "繪靈法師：彩繪是準備、保留期間照常畫好；紅綠藍、青黃紫連段、神聖之白、重錘連擊、天星棱光、彩虹點滴照常。\n" +
+                "爆發時重錘、各構想、莫古利、減色混合不等星空構想；星空構想的目標血量門檻不套用。\n" +
+                "死者宮殿 51 層以上是 60 級：能扣的是動物構想（滿 2 次才放）、莫古利激流、重錘構想（1 次）。簡易模式照各項預設勾選。");
 
 
         private static void DrawScenicHpStop(UserInt stop, UserInt scope, bool singleTarget)
@@ -53,6 +81,10 @@ internal partial class PCT
         {
             switch (preset)
             {
+                case CustomComboPreset.PCT_ST_AdvancedMode:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.PCT_ST_Advanced_Openers:
                     ImGui.Indent();
                     UserConfig.DrawHorizontalRadioButton(PCT_Opener_Choice, $"2nd GCD {StarryMuse.ActionName()}", "", 0);

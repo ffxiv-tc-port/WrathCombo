@@ -1,6 +1,7 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Types;
 using WrathCombo.Combos.PvE.Content;
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 
 namespace WrathCombo.Combos.PvE;
@@ -18,6 +19,11 @@ internal partial class PCT : Caster
             if (actionID is not FireInRed)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool scenicHeld = ScenicHeld(burst, hold);
+            float scd = ScenicCdFor(scenicHeld);
+
             #region Prepull
             if ((!InCombat()) || (InCombat() && CurrentTarget == null))
             {
@@ -31,7 +37,7 @@ internal partial class PCT : Caster
             #endregion
 
             #region Burst Window lvl 100 only
-            if (BurstPhaseReady)
+            if (BurstPhaseReady && !(scenicHeld && !HasStatusEffect(Buffs.StarryMuse)))
                 return BurstWindow(actionID);
 
             #endregion
@@ -54,29 +60,37 @@ internal partial class PCT : Caster
             if (InCombat() && CanWeave())
             {
                 // ScenicMuse pre-100
-                if (ScenicMuseReady && !LevelChecked(StarPrism))
+                if (ScenicMuseReady && !LevelChecked(StarPrism) && !scenicHeld)
                     return OriginalHook(ScenicMuse);
+
+                bool mogNow = PortraitReady &&
+                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, scd >= 60 || !LevelChecked(ScenicMuse)) &&
+                    !MogHeld(burst, hold);
 
                 // LivingMuse
                 if (LivingMuseReady &&
                     (!PortraitReady || GetRemainingCharges(LivingMuse) == GetMaxCharges(LivingMuse)) &&
-                    (!LevelChecked(ScenicMuse) || ScenicCD > GetCooldownChargeRemainingTime(LivingMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        !LevelChecked(ScenicMuse) || scd > GetCooldownChargeRemainingTime(LivingMuse)) &&
+                    !LivingHeld(burst, hold) && !PctBurstPolicy.LivingDefersToMog(burst, hold, mogNow))
                     return OriginalHook(LivingMuse);
 
                 // SteelMuse
                 if (SteelMuseReady &&
-                    (SteelCD < ScenicCD || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
-                    !LevelChecked(ScenicMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SteelCD < scd || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
+                        !LevelChecked(ScenicMuse)) &&
+                    !SteelHeld(burst, hold))
                     return OriginalHook(SteelMuse);
 
                 // Portrait Mog or Madeen
-                if (PortraitReady &&
-                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
-                    (ScenicCD >= 60 || !LevelChecked(ScenicMuse)))
+                if (mogNow)
                     return OriginalHook(MogoftheAges);
 
                 // SubtractivePalette
-                if (PaletteReady)
+                if (PaletteReadyWith(scd, BurstRules.GateOpen(burst, GateKind.AlignmentWait, false)) &&
+                    !PaletteHeld(burst, hold))
                     return SubtractivePalette;
 
                 //LucidDreaming
@@ -152,11 +166,12 @@ internal partial class PCT : Caster
                 return RainbowDrip;
 
             //Comet in Black
-            if (CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint)
+            if (CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint &&
+                !CometHeld(burst, hold))
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
+            if (ActionReady(OriginalHook(HammerStamp)) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), scd)))
                 return OriginalHook(HammerStamp);
 
             // LandscapeMotif
@@ -192,6 +207,11 @@ internal partial class PCT : Caster
         {
             if (actionID is not FireInRed)
                 return actionID;
+
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool scenicHeld = ScenicHeld(burst, hold);
+            float scd = ScenicCdFor(scenicHeld);
 
             #region Enables and Configs
            
@@ -248,7 +268,7 @@ internal partial class PCT : Caster
             #endregion
 
             #region Burst Window
-            if (burstPhaseEnabled && BurstPhaseReady)
+            if (burstPhaseEnabled && BurstPhaseReady && !(scenicHeld && !HasStatusEffect(Buffs.StarryMuse)))
                 return BurstWindow(actionID);
 
             #endregion
@@ -272,29 +292,39 @@ internal partial class PCT : Caster
             {
                 // ScenicMuse
                 if (scenicMuseEnabled && ScenicMuseReady && (!burstPhaseEnabled || !LevelChecked(StarPrism)) &&
-                    ScenicHpAllows(Config.PCT_ST_ScenicHPStop, Config.PCT_ST_ScenicHPScope))
+                    BurstRules.GateOpen(burst, GateKind.TargetHpCutoff,
+                        ScenicHpAllows(Config.PCT_ST_ScenicHPStop, Config.PCT_ST_ScenicHPScope)) &&
+                    !scenicHeld)
                     return OriginalHook(ScenicMuse);
                     
+                bool mogNow = portraitEnabled && PortraitReady &&
+                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, scd >= 60 || !LevelChecked(ScenicMuse)) &&
+                    !MogHeld(burst, hold);
+
                 // LivingMuse
                 if (livingMuseEnabled && LivingMuseReady && 
                     (!PortraitReady || GetRemainingCharges(LivingMuse) == GetMaxCharges(LivingMuse)) &&
-                    (!LevelChecked(ScenicMuse) || ScenicCD > GetCooldownChargeRemainingTime(LivingMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        !LevelChecked(ScenicMuse) || scd > GetCooldownChargeRemainingTime(LivingMuse)) &&
+                    !LivingHeld(burst, hold) && !PctBurstPolicy.LivingDefersToMog(burst, hold, mogNow))
                     return OriginalHook(LivingMuse);
                         
                 // SteelMuse
                 if (steelMuseEnabled && SteelMuseReady &&
-                    (SteelCD < ScenicCD || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
-                    !LevelChecked(ScenicMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SteelCD < scd || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
+                        !LevelChecked(ScenicMuse)) &&
+                    !SteelHeld(burst, hold))
                     return OriginalHook(SteelMuse);
                     
                 // Portrait Mog or Madeen
-                if (portraitEnabled && PortraitReady && 
-                    IsOffCooldown(OriginalHook(MogoftheAges)) && 
-                    (ScenicCD >= 60 || !LevelChecked(ScenicMuse)))
+                if (mogNow)
                     return OriginalHook(MogoftheAges);
                     
                 // SubtractivePalette
-                if (paletteEnabled && PaletteReady)
+                if (paletteEnabled && PaletteReadyWith(scd, BurstRules.GateOpen(burst, GateKind.AlignmentWait, false)) &&
+                    !PaletteHeld(burst, hold))
                     return SubtractivePalette;
                         
                 //LucidDreaming
@@ -370,11 +400,12 @@ internal partial class PCT : Caster
                 return RainbowDrip;
 
             //Comet in Black
-            if (cometEnabled && CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint)
+            if (cometEnabled && CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint &&
+                !CometHeld(burst, hold))
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
+            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), scd)))
                 return OriginalHook(HammerStamp);
             
             // LandscapeMotif
@@ -418,6 +449,11 @@ internal partial class PCT : Caster
             if (!LevelChecked(FireIIinRed))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool scenicHeld = ScenicHeld(burst, hold);
+            float scd = ScenicCdFor(scenicHeld);
+
             #region Enables and Configs
 
             int creatureStop = 10;
@@ -457,29 +493,37 @@ internal partial class PCT : Caster
             if (InCombat() && CanWeave())
             {
                 // ScenicMuse
-                if (ScenicMuseReady)
+                if (ScenicMuseReady && !scenicHeld)
                     return OriginalHook(ScenicMuse);
+
+                bool mogNow = PortraitReady &&
+                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, scd >= 60 || !LevelChecked(ScenicMuse)) &&
+                    !MogHeld(burst, hold);
 
                 // LivingMuse
                 if (LivingMuseReady &&
                     (!PortraitReady || GetRemainingCharges(LivingMuse) == GetMaxCharges(LivingMuse)) &&
-                    (!LevelChecked(ScenicMuse) || ScenicCD > GetCooldownChargeRemainingTime(LivingMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        !LevelChecked(ScenicMuse) || scd > GetCooldownChargeRemainingTime(LivingMuse)) &&
+                    !LivingHeld(burst, hold) && !PctBurstPolicy.LivingDefersToMog(burst, hold, mogNow))
                     return OriginalHook(LivingMuse);
 
                 // SteelMuse
                 if (SteelMuseReady &&
-                    (SteelCD < ScenicCD || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
-                    !LevelChecked(ScenicMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SteelCD < scd || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
+                        !LevelChecked(ScenicMuse)) &&
+                    !SteelHeld(burst, hold))
                     return OriginalHook(SteelMuse);
 
                 // Portrait Mog or Madeen
-                if (PortraitReady &&
-                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
-                    (ScenicCD >= 60 || !LevelChecked(ScenicMuse)))
+                if (mogNow)
                     return OriginalHook(MogoftheAges);
 
                 // SubtractivePalette
-                if (PaletteReady)
+                if (PaletteReadyWith(scd, BurstRules.GateOpen(burst, GateKind.AlignmentWait, false)) &&
+                    !PaletteHeld(burst, hold))
                     return SubtractivePalette;
 
                 //LucidDreaming
@@ -555,11 +599,12 @@ internal partial class PCT : Caster
                 return RainbowDrip;
 
             //Comet in Black
-            if (CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint)
+            if (CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint &&
+                !CometHeld(burst, hold))
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
+            if (ActionReady(OriginalHook(HammerStamp)) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), scd)))
                 return OriginalHook(HammerStamp);
 
             // LandscapeMotif
@@ -600,6 +645,11 @@ internal partial class PCT : Caster
         {
             if (actionID is not FireIIinRed)
                 return actionID;
+
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool scenicHeld = ScenicHeld(burst, hold);
+            float scd = ScenicCdFor(scenicHeld);
 
             // 學會中火焰之紅前交給單體連擊：這裡回傳的醒夢等技能會留下範圍鎖，讓單體被跳過約 3 秒。
             if (!LevelChecked(FireIIinRed))
@@ -668,29 +718,39 @@ internal partial class PCT : Caster
             {
                 // ScenicMuse
                 if (scenicMuseEnabled && ScenicMuseReady &&
-                    ScenicHpAllows(Config.PCT_AoE_ScenicHPStop, Config.PCT_AoE_ScenicHPScope))
+                    BurstRules.GateOpen(burst, GateKind.TargetHpCutoff,
+                        ScenicHpAllows(Config.PCT_AoE_ScenicHPStop, Config.PCT_AoE_ScenicHPScope)) &&
+                    !scenicHeld)
                     return OriginalHook(ScenicMuse);
+
+                bool mogNow = portraitEnabled && PortraitReady &&
+                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait, scd >= 60 || !LevelChecked(ScenicMuse)) &&
+                    !MogHeld(burst, hold);
 
                 // LivingMuse
                 if (livingMuseEnabled && LivingMuseReady &&
                     (!PortraitReady || GetRemainingCharges(LivingMuse) == GetMaxCharges(LivingMuse)) &&
-                    (!LevelChecked(ScenicMuse) || ScenicCD > GetCooldownChargeRemainingTime(LivingMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        !LevelChecked(ScenicMuse) || scd > GetCooldownChargeRemainingTime(LivingMuse)) &&
+                    !LivingHeld(burst, hold) && !PctBurstPolicy.LivingDefersToMog(burst, hold, mogNow))
                     return OriginalHook(LivingMuse);
 
                 // SteelMuse
                 if (steelMuseEnabled && SteelMuseReady &&
-                    (SteelCD < ScenicCD || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
-                    !LevelChecked(ScenicMuse)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SteelCD < scd || GetRemainingCharges(SteelMuse) == GetMaxCharges(SteelMuse) ||
+                        !LevelChecked(ScenicMuse)) &&
+                    !SteelHeld(burst, hold))
                     return OriginalHook(SteelMuse);
 
                 // Portrait Mog or Madeen
-                if (portraitEnabled && PortraitReady &&
-                    IsOffCooldown(OriginalHook(MogoftheAges)) &&
-                    (ScenicCD >= 60 || !LevelChecked(ScenicMuse)))
+                if (mogNow)
                     return OriginalHook(MogoftheAges);
 
                 // SubtractivePalette
-                if (paletteEnabled && PaletteReady)
+                if (paletteEnabled && PaletteReadyWith(scd, BurstRules.GateOpen(burst, GateKind.AlignmentWait, false)) &&
+                    !PaletteHeld(burst, hold))
                     return SubtractivePalette;
 
                 //LucidDreaming
@@ -766,11 +826,12 @@ internal partial class PCT : Caster
                 return RainbowDrip;
 
             //Comet in Black
-            if (cometEnabled && CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint)
+            if (cometEnabled && CometinBlack.LevelChecked() && HasStatusEffect(Buffs.MonochromeTones) && HasPaint &&
+                !CometHeld(burst, hold))
                 return OriginalHook(CometinBlack);
 
             //Hammer Stamp Combo
-            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), ScenicCD))
+            if (hammerEnabled && ActionReady(OriginalHook(HammerStamp)) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, PctPolicy.HammerStampNow(LevelChecked(ScenicMuse), scd)))
                 return OriginalHook(HammerStamp);
 
             // LandscapeMotif

@@ -1,9 +1,11 @@
 ﻿#region Dependencies
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using System;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using WrathCombo.Extensions;
 #endregion
@@ -26,8 +28,13 @@ internal partial class PCT
     internal static bool CreatureMotifReady => !gauge.CreatureMotifDrawn && LevelChecked(CreatureMotif) && !HasStatusEffect(Buffs.StarryMuse);
     internal static bool WeaponMotifReady => !gauge.WeaponMotifDrawn && LevelChecked(WeaponMotif) && !HasStatusEffect(Buffs.StarryMuse) && !HasStatusEffect(Buffs.HammerTime);
     internal static bool LandscapeMotifReady => !gauge.LandscapeMotifDrawn && LevelChecked(LandscapeMotif) && !HasStatusEffect(Buffs.StarryMuse);
-    internal static bool PaletteReady => SubtractivePalette.LevelChecked() && !HasStatusEffect(Buffs.SubtractivePalette) && !HasStatusEffect(Buffs.MonochromeTones) && 
-                                            (HasStatusEffect(Buffs.SubtractiveSpectrum) || gauge.PalleteGauge >= 50 && ScenicCD > 40 || gauge.PalleteGauge == 100);
+    internal static bool PaletteReady => PaletteReadyWith(ScenicCD, false);
+
+    /// <param name="scenicCd"> 等星空構想用的冷卻（被爆發控制扣住時見 <see cref="PctBurstPolicy.ScenicCd" />）。 </param>
+    /// <param name="alignOpen"> 爆發階段：調色值 ≥ 50 就放，不等星空構想。 </param>
+    internal static bool PaletteReadyWith(float scenicCd, bool alignOpen) =>
+        SubtractivePalette.LevelChecked() && !HasStatusEffect(Buffs.SubtractivePalette) && !HasStatusEffect(Buffs.MonochromeTones) &&
+        (HasStatusEffect(Buffs.SubtractiveSpectrum) || gauge.PalleteGauge >= 50 && (alignOpen || scenicCd > 40) || gauge.PalleteGauge == 100);
     internal static bool HasPaint => gauge.Paint > 0;
     internal static bool BurstPhaseReady => LevelChecked(StarPrism) && InCombat() && (ScenicCD <= 5 || HasStatusEffect(Buffs.StarryMuse) && gauge.PalleteGauge >= 50);
 
@@ -37,6 +44,71 @@ internal partial class PCT
     internal static float ScenicCD => GetCooldownRemainingTime(StarryMuse);
     internal static float SteelCD => GetCooldownRemainingTime(StrikingMuse);
 
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 繪靈法師接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new PctBurstJob();
+
+    private sealed class PctBurstJob : IBurstJob
+    {
+        public string JobName => "繪靈法師";
+
+        public BurstProfile Profile => PctBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.PCT_Burst_Participate, row, Config.PCT_Burst_HoldFrom, Config.PCT_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"調色值 {gauge.PalleteGauge}｜白色顏料 {gauge.Paint}｜" +
+            $"動物構想 {(LevelChecked(LivingMuse) ? $"{GetRemainingCharges(LivingMuse)}/{GetMaxCharges(LivingMuse)} 次" : "未學")}｜" +
+            $"武器構想 {(LevelChecked(SteelMuse) ? $"{GetRemainingCharges(SteelMuse)}/{GetMaxCharges(SteelMuse)} 次" : "未學")}｜" +
+            $"星空構想冷卻 {(LevelChecked(ScenicMuse) ? $"{ScenicCD:F1} 秒" : "未學")}｜" +
+            $"畫好：動物 {(gauge.CreatureMotifDrawn ? "是" : "否")}、武器 {(gauge.WeaponMotifDrawn ? "是" : "否")}、風景 {(gauge.LandscapeMotifDrawn ? "是" : "否")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>PCT_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(PctBurstPolicy.Profile) : Config.PCT_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, PctBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, PctBurstPolicy.Profile, (int)slot, facts);
+
+    /// <summary> 星空構想扣住中（已學會才算：沒學會時等它的對齊照舊）。 </summary>
+    internal static bool ScenicHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && LevelChecked(ScenicMuse) && BurstHeld(ctx, on, PctBurstPolicy.Slot.StarryMuse, default);
+
+    /// <summary> 重錘、動物構想、武器構想、莫古利、減色混合等星空構想用的冷卻。 </summary>
+    internal static float ScenicCdFor(bool scenicHeld) => PctBurstPolicy.ScenicCd(scenicHeld, ScenicCD);
+
+    internal static bool LivingHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, PctBurstPolicy.Slot.LivingMuse,
+            HoldFacts.ForCharges(GetRemainingCharges(LivingMuse), GetMaxCharges(LivingMuse)));
+
+    internal static bool MogHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, PctBurstPolicy.Slot.MogOfTheAges,
+            PctBurstPolicy.MogFacts(GetRemainingCharges(LivingMuse), GetMaxCharges(LivingMuse)));
+
+    internal static bool SteelHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, PctBurstPolicy.Slot.SteelMuse,
+            HoldFacts.ForCharges(GetRemainingCharges(SteelMuse), GetMaxCharges(SteelMuse)));
+
+    internal static bool PaletteHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, PctBurstPolicy.Slot.SubtractivePalette,
+            PctBurstPolicy.PaletteFacts(gauge.PalleteGauge, HasStatusEffect(Buffs.SubtractiveSpectrum)));
+
+    internal static bool CometHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, PctBurstPolicy.Slot.CometInBlack,
+            PctBurstPolicy.CometFacts(gauge.PalleteGauge, gauge.Paint));
 
     #endregion
 
