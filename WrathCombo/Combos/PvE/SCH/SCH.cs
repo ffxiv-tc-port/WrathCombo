@@ -14,6 +14,9 @@ internal partial class SCH : Healer
             if (!BroilList.Contains(actionID))
                 return actionID;
 
+            var burst = BurstContextFor(OptionalTarget);
+            bool[] hold = BurstHold(true);
+
             if (NeedToSummon)
                 return SummonEos;
             
@@ -38,14 +41,16 @@ internal partial class SCH : Healer
                 if (!WasLastAction(Dissipation) && ActionReady(Aetherflow) && !HasAetherflow)
                     return Aetherflow;
                 
-                if (HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem))
+                if (HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem) && !BanefulHeld(burst, hold))
                     return BanefulImpaction;
                 
-                if (ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem)
+                if (ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem && SchBurstPolicy.ChainAllowed(burst, hold, true))
                     return ChainStratagem;
                     
-                if (ActionReady(EnergyDrain) && AetherflowCD <= 10 &&
-                    !SchPolicy.HoldEnergyDrainForChain(true, LevelChecked(ChainStratagem), ChainStrategemCD, ChainTargetOk))
+                bool edDue = AetherflowCD <= 10;
+                if (ActionReady(EnergyDrain) && SchBurstPolicy.EnergyDrainDue(burst, hold, edDue, edDue) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        !SchPolicy.HoldEnergyDrainForChain(true, LevelChecked(ChainStratagem), ChainStrategemCD, ChainTargetOk)))
                     return EnergyDrain;
                 
                 if (Role.CanLucidDream(6500))
@@ -84,6 +89,9 @@ internal partial class SCH : Healer
             if (!actionFound)
                 return actionID;
 
+            var burst = BurstContextFor(OptionalTarget);
+            bool[] hold = BurstHold(false);
+
             if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_FairyReminder) && NeedToSummon)
                 return SummonEos;
             //Opener
@@ -117,22 +125,26 @@ internal partial class SCH : Healer
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Aetherflow) && !WasLastAction(Dissipation) && ActionReady(Aetherflow) && !HasAetherflow)
                     return Aetherflow;
                 
-                if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_BanefulImpact) && HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem))
+                if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_BanefulImpact) && HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem) &&
+                    !BanefulHeld(burst, hold))
                     return BanefulImpaction;
                 
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_ChainStrat) && ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem &&
-                    GetTargetHPPercent() > chainThreshold)
+                    SchBurstPolicy.ChainAllowed(burst, hold, GetTargetHPPercent() > chainThreshold))
                     return ChainStratagem;
 
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation) && IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_EnergyDrain) &&
+                    !SchBurstPolicy.SlotHeld(burst, hold, SchBurstPolicy.Slot.Dissipation, default) &&
                     DissipationForDpsNow(IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_ChainStrat), GetTargetHPPercent() > chainThreshold))
                     return Dissipation;
                     
+                bool edDue = AetherflowCD <= EnergyDrainWindow(Config.SCH_ST_DPS_EnergyDrain);
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                    (AetherflowCD <= EnergyDrainWindow(Config.SCH_ST_DPS_EnergyDrain) ||
-                     SpendForDissipation(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation)) &&
-                    !SchPolicy.HoldEnergyDrainForChain(Config.SCH_ST_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
-                        ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold))
+                    SchBurstPolicy.EnergyDrainDue(burst, hold, edDue,
+                        edDue || SpendForDissipation(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation)) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        !SchPolicy.HoldEnergyDrainForChain(Config.SCH_ST_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
+                            ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold)))
                     return EnergyDrain;
                 
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Lucid) && Role.CanLucidDream(Config.SCH_ST_DPS_LucidOption))
@@ -173,6 +185,9 @@ internal partial class SCH : Healer
             if (!LevelChecked(ArtOfWar))
                 return actionID;
 
+            var burst = BurstContextFor(OptionalTarget);
+            bool[] hold = BurstHold(true);
+
             if (NeedToSummon)
                 return SummonEos;
             
@@ -195,14 +210,14 @@ internal partial class SCH : Healer
             if (!WasLastAction(Dissipation) && ActionReady(Aetherflow) && !HasAetherflow && CanWeave())
                 return Aetherflow;
                 
-            if (HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem) && CanWeave())
+            if (HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem) && CanWeave() && !BanefulHeld(burst, hold))
                 return BanefulImpaction;
                 
-            if (ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem && CanWeave())
+            if (ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem && CanWeave() && SchBurstPolicy.ChainAllowed(burst, hold, true))
                 return ChainStratagem;
                     
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                AetherflowCD <= 10 && CanWeave())
+                SchBurstPolicy.EnergyDrainDue(burst, hold, AetherflowCD <= 10, AetherflowCD <= 10) && CanWeave())
                 return EnergyDrain;
             
             var dotAction = OriginalHook(Bio);
@@ -239,6 +254,9 @@ internal partial class SCH : Healer
             if (!LevelChecked(ArtOfWar))
                 return actionID;
 
+            var burst = BurstContextFor(OptionalTarget);
+            bool[] hold = BurstHold(false);
+
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_FairyReminder) &&
                 NeedToSummon)
                 return SummonEos;
@@ -268,26 +286,30 @@ internal partial class SCH : Healer
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_Aetherflow) && !WasLastAction(Dissipation) && ActionReady(Aetherflow) && !HasAetherflow && CanWeave())
                 return Aetherflow;
                 
-            if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_BanefulImpact) && HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem) && CanWeave())
+            if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_BanefulImpact) && HasStatusEffect(Buffs.ImpactImminent) && !JustUsed(ChainStratagem) && CanWeave() &&
+                !BanefulHeld(burst, hold))
                 return BanefulImpaction;
                 
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_ChainStrat) && ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem && 
-                GetTargetHPPercent() > chainThreshold && CanWeave() &&
-                (LevelChecked(BanefulImpaction)|| !Config.SCH_AoE_DPS_ChainStratagemBanefulOption))
+                SchBurstPolicy.ChainAllowed(burst, hold, GetTargetHPPercent() > chainThreshold) && CanWeave() &&
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait, LevelChecked(BanefulImpaction)|| !Config.SCH_AoE_DPS_ChainStratagemBanefulOption))
                 return ChainStratagem;
 
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation) && IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && CanWeave() &&
+                !SchBurstPolicy.SlotHeld(burst, hold, SchBurstPolicy.Slot.Dissipation, default) &&
                 DissipationForDpsNow(IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_ChainStrat),
                     GetTargetHPPercent() > chainThreshold &&
                     (LevelChecked(BanefulImpaction) || !Config.SCH_AoE_DPS_ChainStratagemBanefulOption)))
                 return Dissipation;
                     
+            bool edDue = AetherflowCD <= EnergyDrainWindow(Config.SCH_AoE_DPS_EnergyDrain);
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                (AetherflowCD <= EnergyDrainWindow(Config.SCH_AoE_DPS_EnergyDrain) ||
-                 SpendForDissipation(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation)) && CanWeave() &&
-                !SchPolicy.HoldEnergyDrainForChain(Config.SCH_AoE_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
-                    ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold &&
-                                      (LevelChecked(BanefulImpaction) || !Config.SCH_AoE_DPS_ChainStratagemBanefulOption)))
+                SchBurstPolicy.EnergyDrainDue(burst, hold, edDue,
+                    edDue || SpendForDissipation(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation)) && CanWeave() &&
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                    !SchPolicy.HoldEnergyDrainForChain(Config.SCH_AoE_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
+                        ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold &&
+                                          (LevelChecked(BanefulImpaction) || !Config.SCH_AoE_DPS_ChainStratagemBanefulOption))))
                 return EnergyDrain;
             
             var dotAction = OriginalHook(Bio);

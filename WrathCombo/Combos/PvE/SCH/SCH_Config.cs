@@ -5,6 +5,7 @@ using Dalamud.Interface.Style;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Extensions.UIntExtensions;
 using static WrathCombo.Window.Functions.SliderIncrements;
 using static WrathCombo.Window.Functions.UserConfig;
@@ -21,6 +22,26 @@ internal partial class SCH
             ImGui.Indent();
             ImGui.TextColored(ImGuiColors.DalamudYellow, "輸出模式的「轉化當輸出技」開著：治療模式不會放轉化。");
             ImGui.Unindent();
+        }
+
+        private static void DrawBurstOptions()
+        {
+            bool dpsDissipation = CustomComboFunctions.IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation) ||
+                                  CustomComboFunctions.IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation);
+            // 埋伏之毒刻意不畫：預備在身上一律照放，勾不勾結果相同。
+            BurstJobSettingsUi.Draw(SCH_Burst_Row, SCH_Burst_HoldFrom, SCH_Burst_BurstAt, SCH_Burst_Hold, SchBurstPolicy.SlotCount,
+            [
+                new((int)SchBurstPolicy.Slot.ChainStratagem, ChainStratagem.ActionName(),
+                    "保留期間不放（66 級起）。爆發時不看「目標血量低於多少不放」。"),
+                new((int)SchBurstPolicy.Slot.EnergyDrain, EnergyDrain.ActionName(),
+                    "保留期間只在乙太超流快轉好時清層（照常，免得乙太超流延後），不為轉化提早清層；\n" +
+                    "爆發時有層數就放，也不等連環計。"),
+                new((int)SchBurstPolicy.Slot.Dissipation, Dissipation.ActionName(),
+                    "「轉化當輸出技」開著時才有作用：保留期間不放，爆發時拿 3 層打吸取能量。\n" +
+                    "那個選項開著時治療模式本來就不放轉化。",
+                    dpsDissipation, "「轉化當輸出技」沒開，這一項沒有作用"),
+            ],
+            "補血優先：治療模式（含生命活性法、治療的轉化）不受保留／爆發影響；乙太超流、毒化照一般循環。");
         }
 
         internal static void Draw(CustomComboPreset preset)
@@ -41,6 +62,7 @@ internal partial class SCH
                         descriptionColor:ImGuiColors.DalamudWhite);
                     DrawHorizontalRadioButton(SCH_ST_DPS_Adv_Actions, "On Ruin II", "Apply options to Ruin II.", 2,
                         descriptionColor:ImGuiColors.DalamudWhite);
+                    DrawBurstOptions();
                     break;
                 
                 case CustomComboPreset.SCH_ST_ADV_DPS_Lucid:
@@ -350,6 +372,17 @@ internal partial class SCH
             SCH_AoE_Heal_Aetherflow_Indomitability = new("SCH_AoE_Heal_Aetherflow_Indomitability"),
             SCH_AoE_Heal_Dissipation_Indomitability = new("SCH_AoE_Heal_Dissipation_Indomitability"),
             SCH_Raidwide_Succor_Recitation = new ("SCH_Raidwide_Succor_Recitation");
+
+        // 爆發控制（新鍵）。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
+        internal static UserBool
+            SCH_Burst_Row = new("SCH_Burst_Row", true);
+
+        internal static UserInt
+            SCH_Burst_HoldFrom = new("SCH_Burst_HoldFrom", 40),
+            SCH_Burst_BurstAt = new("SCH_Burst_BurstAt", 15);
+
+        internal static UserBoolArray
+            SCH_Burst_Hold = new("SCH_Burst_Hold", [.. SchBurstPolicy.DefaultHold]);
 
 
         internal static UserFloat

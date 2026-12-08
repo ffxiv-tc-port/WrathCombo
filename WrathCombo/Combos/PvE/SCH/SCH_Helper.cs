@@ -65,6 +65,41 @@ internal partial class SCH
     
     internal static float ChainStrategemCD => GetCooldownRemainingTime(ChainStratagem);
 
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+
+    /// <summary> 學者接爆發控制的轉接物件（核心的職業登記表會讀它）。只登記學者 28：秘術師 26 對到召喚。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new SchBurstJob();
+
+    private sealed class SchBurstJob : IBurstJob
+    {
+        public string JobName => "學者";
+
+        public BurstProfile Profile => SchBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.SCH_Burst_Row, row, Config.SCH_Burst_HoldFrom, Config.SCH_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"{Aetherflow.ActionName()} {Gauge.Aetherflow} 層、冷卻 {AetherflowCD:F1} 秒｜{ChainStratagem.ActionName()}冷卻 {ChainStrategemCD:F1} 秒｜" +
+            $"{Dissipation.ActionName()}冷卻 {GetCooldownRemainingTime(Dissipation):F1} 秒｜小仙女{(HasPetPresent() ? "在場" : "不在場")}";
+    }
+
+    /// <summary> 連段求值目標（OptionalTarget，null 用目前目標）的爆發結論；每次呼叫都重查目標。只給輸出分支用。 </summary>
+    internal static BurstContext BurstContextFor(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> <paramref name="simple" />＝簡易模式：沒有勾選介面，用 profile 的預設勾選。 </summary>
+    internal static bool[] BurstHold(bool simple) => simple ? SchBurstPolicy.DefaultHold : Config.SCH_Burst_Hold;
+
+    /// <summary> 埋伏之毒預備在身上就照放（UnlessExpiring、不設提前量）：保留窗裡它只會在保留前放過連環計時出現，30 秒撐不到爆發。 </summary>
+    internal static bool BanefulHeld(in BurstContext ctx, bool[] hold) =>
+        SchBurstPolicy.SlotHeld(ctx, hold, SchBurstPolicy.Slot.BanefulImpaction,
+            HoldFacts.ForStatus(HasStatusEffect(Buffs.ImpactImminent) ? Math.Max(GetStatusEffectRemainingTime(Buffs.ImpactImminent), 0.001f) : 0f));
+
+    #endregion
+
     #region Dissipation
 
     /// <summary> 單體或範圍的「轉化當輸出技」任一開著（含上層連擊）＝治療分支的轉化讓給輸出分支。 </summary>
