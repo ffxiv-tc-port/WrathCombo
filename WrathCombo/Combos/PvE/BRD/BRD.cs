@@ -345,7 +345,7 @@ internal partial class BRD : PhysicalRanged
             #region OGCDS
 
             if (CanBardWeave && IsEnabled(CustomComboPreset.BRD_AoE_Adv_oGCD) &&
-               BrdBurstPolicy.AdvancedOgcdBlockOpen(BuffTime, IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs), ragingHeld))
+               BrdBurstPolicy.AdvancedOgcdBlockOpen(RagingImminent(ragingEnabled), IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs), ragingHeld))
             {
                 if (ActionReady(EmpyrealArrow))
                     return EmpyrealArrow;
@@ -366,7 +366,8 @@ internal partial class BRD : PhysicalRanged
                     !BloodletterHeld(burst, hold))
                     return OriginalHook(RainOfDeath);
 
-                if (!LevelChecked(RainOfDeath) && !WasLastAction(Bloodletter) && BloodletterCharges > 0 && !BloodletterHeld(burst, hold))
+                if (BrdPolicy.AoeBloodletterBeforeRainOfDeath(LevelChecked(RainOfDeath), LevelChecked(Bloodletter),
+                        WasLastAction(Bloodletter), BloodletterCharges) && !BloodletterHeld(burst, hold))
                     return OriginalHook(Bloodletter);
             }
 
@@ -421,7 +422,10 @@ internal partial class BRD : PhysicalRanged
 
             #endregion
 
-            return LevelChecked(QuickNock) ? actionID : LowLevelSTGcd(false);
+            return LevelChecked(QuickNock)
+                ? actionID
+                : LowLevelSTGcd(IsEnabled(CustomComboPreset.BRD_Adv_DoT) && IsEnabled(CustomComboPreset.BRD_Adv_ApplyDots) &&
+                                AdvDotsAllowed());
         }
     }
 
@@ -440,7 +444,6 @@ internal partial class BRD : PhysicalRanged
             bool barrageEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Barrage);
             bool radiantEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_RadiantFinale);
             bool allBuffsEnabled = radiantEnabled && battleVoiceEnabled && ragingEnabled && barrageEnabled;
-            int dotThreshold = BRD_Adv_DoT_SubOption == 1 || !InBossEncounter() ? BRD_Adv_DoT_Threshold : 0;
             int buffThreshold = BRD_Adv_Buffs_SubOption == 1 || !InBossEncounter() ? BRD_Adv_Buffs_Threshold : 0;
             var burst = BurstCtx(OptionalTarget);
             var hold = BurstHold(simple: false);
@@ -546,7 +549,7 @@ internal partial class BRD : PhysicalRanged
             #region OGCD
 
             if (CanBardWeave && IsEnabled(CustomComboPreset.BRD_ST_Adv_oGCD) &&
-                BrdBurstPolicy.AdvancedOgcdBlockOpen(BuffTime, IsEnabled(CustomComboPreset.BRD_Adv_Buffs), ragingHeld))
+                BrdBurstPolicy.AdvancedOgcdBlockOpen(RagingImminent(ragingEnabled), IsEnabled(CustomComboPreset.BRD_Adv_Buffs), ragingHeld))
             {
                 if (ActionReady(EmpyrealArrow))
                     return EmpyrealArrow;
@@ -591,7 +594,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Dot Management
 
-            if (IsEnabled(CustomComboPreset.BRD_Adv_DoT) && GetTargetHPPercent() > dotThreshold)
+            if (IsEnabled(CustomComboPreset.BRD_Adv_DoT) && AdvDotsAllowed())
             {
                 if (IsEnabled(CustomComboPreset.BRD_Adv_IronJaws) && UseIronJaws())
                     return IronJaws;

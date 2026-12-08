@@ -46,6 +46,10 @@ internal partial class BRD
     internal static bool CanWeaveDelayed => CanDelayedWeave();
     internal static bool CanIronJaws => LevelChecked(IronJaws);
     internal static bool BuffTime => GetCooldownRemainingTime(RagingStrikes) < 2.7;
+
+    /// <summary> 進階能力技閘門用；見 <see cref="BrdPolicy.RagingStrikesImminent" />。 </summary>
+    internal static bool RagingImminent(bool ragingPresetOn) =>
+        BrdPolicy.RagingStrikesImminent(ragingPresetOn, LevelChecked(RagingStrikes), RagingCD, ActionReady(RagingStrikes));
     internal static bool BuffWindow => HasStatusEffect(Buffs.RagingStrikes) && 
                                        (HasStatusEffect(Buffs.BattleVoice) || !LevelChecked(BattleVoice)) &&
                                        (HasStatusEffect(Buffs.RadiantFinale) || !LevelChecked(RadiantFinale));
@@ -143,6 +147,11 @@ internal partial class BRD
         internal static bool SimpleDotsAllowed() =>
             BrdPolicy.DotHpGate(GetTargetHPPercent(), InBossEncounter(), TargetIsBoss(),
                 Config.BRD_ST_DPS_DotBossOption, Config.BRD_ST_DPS_DotBossAddsOption, Config.BRD_ST_DPS_DotTrashOption);
+
+        /// <summary> 進階單體的持續傷害血量閘門（範圍進階 18 級前的單體退路也用這一份）。 </summary>
+        internal static bool AdvDotsAllowed() =>
+            GetTargetHPPercent() > BrdPolicy.AdvancedDotHpThreshold(InBossEncounter(), TargetIsBoss(),
+                Config.BRD_Adv_DoT_SubOption, Config.BRD_Adv_DoT_Threshold, Config.BRD_Adv_DoT_BossAddsThreshold);
 
         /// <summary>
         ///     連珠箭（18 級）學會前範圍預設的 GCD 退路：照單體循環打，不回傳還沒學會的範圍技。

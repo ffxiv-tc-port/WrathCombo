@@ -33,6 +33,7 @@ internal partial class BRD
             BRD_ST_DPS_DotBossOption = new("BRD_ST_DPS_DotBossOption", 0),
             BRD_ST_DPS_DotBossAddsOption = new("BRD_ST_DPS_DotBossAddsOption", 100),
             BRD_ST_DPS_DotTrashOption = new("BRD_ST_DPS_DotTrashOption", 30),
+            BRD_Adv_DoT_BossAddsThreshold = new("BRD_Adv_DoT_BossAddsThreshold", 100),
             BRD_Burst_HoldFrom = new("BRD_Burst_HoldFrom", 40),
             BRD_Burst_BurstAt = new("BRD_Burst_BurstAt", 15);
 
@@ -110,6 +111,10 @@ internal partial class BRD
                         "All Content", $"Applies HP Check to All Content", 1);
 
                     ImGui.Unindent();
+
+                    DrawSliderInt(0, 100, BRD_Adv_DoT_BossAddsThreshold,
+                        "首領戰中的其他敵人：血量降到此百分比（含）以下就不上（0＝一直上、100＝不上，同簡易模式預設）。\n" +
+                        "上面的門檻與套用範圍只管首領本身與首領戰以外的敵人。");
 
                     break;
 
