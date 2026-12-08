@@ -548,7 +548,8 @@ internal partial class NIN : Melee
             bool useBhakaBeforeTrickWindow = GetCooldownRemainingTime(TrickAttack) >= 3;
             bool setupSuitonWindow = GetCooldownRemainingTime(OriginalHook(TrickAttack)) <= 18 && !HasStatusEffect(Buffs.ShadowWalker);
             bool setupKassatsuWindow = GetCooldownRemainingTime(TrickAttack) <= 10 && HasStatusEffect(Buffs.ShadowWalker);
-            bool poolCharges = GetRemainingCharges(Ten) == 1 && GetCooldownChargeRemainingTime(Ten) < 2 || TrickDebuff || InMudra;
+            bool poolCharges = NinPolicy.RaitonMaySpendCharge((int)GetRemainingCharges(Ten), GetMaxCharges(Ten),
+                GetCooldownChargeRemainingTime(Ten), TrickDebuff, InMudra, inTrickBurstSaveWindow);
             bool raitonUptime = true;
             int bhavaPool = 50;
             int bunshinPool = 50;
@@ -579,7 +580,12 @@ internal partial class NIN : Melee
                     return actionID;
             }
 
-            if (IsOffCooldown(Mug) && Mug.LevelChecked())
+            // 隱遁只能在戰鬥外開，衝刺以外的任何技能都會取消它 ⇒ 帶著隱遁進戰鬥時第一發就要是攻其不備。
+            if (HasStatusEffect(Buffs.Hidden) && TrickAttack.LevelChecked() && IsOffCooldown(TrickAttack) &&
+                InCombat() && InMeleeRange())
+                return OriginalHook(TrickAttack);
+
+            if (IsOffCooldown(Mug) && Mug.LevelChecked() && !InMudra)
             {
                 if ((GetCooldown(TrickAttack).CooldownRemaining < 3 || TrickDebuff) &&
                     CombatEngageDuration().TotalSeconds > 5 &&
@@ -642,7 +648,11 @@ internal partial class NIN : Melee
                     MudraState.CastRaiton(ref actionID))
                     return actionID;
 
-                if (ThrowingDaggers.LevelChecked() && HasTarget() && !HasStatusEffect(Buffs.RaijuReady))
+                if (HasStatusEffect(Buffs.RaijuReady) && DashAllowed(OriginalHook(ForkedRaiju)))
+                    return OriginalHook(ForkedRaiju);
+
+                // 飛刀不是近戰戰技，不會清掉月影雷獸預備。
+                if (ThrowingDaggers.LevelChecked() && HasTarget())
                     return OriginalHook(ThrowingDaggers);
             }
 
@@ -673,9 +683,6 @@ internal partial class NIN : Melee
                 if (ShadeShift.LevelChecked() && playerHP <= shadeShiftThreshold && IsOffCooldown(ShadeShift))
                     return ShadeShift;
 
-                if (Role.CanSecondWind(bloodbathThreshold))
-                    return Role.Bloodbath;
-
                 if ((TrickDebuff && gauge.Ninki >= 50 || useBhakaBeforeTrickWindow && gauge.Ninki >= 85) &&
                     Bhavacakra.LevelChecked())
                     return OriginalHook(Bhavacakra);
@@ -684,7 +691,8 @@ internal partial class NIN : Melee
                     !Bhavacakra.LevelChecked() && Hellfrog.LevelChecked())
                     return OriginalHook(Hellfrog);
 
-                if (!inTrickBurstSaveWindow)
+                // 45 級前戰鬥中拿不到忍隱、攻其不備冷卻停在 0，保存窗恆成立。
+                if (!inTrickBurstSaveWindow || !Suiton.LevelChecked())
                 {
                     if (HasStatusEffect(Buffs.ShadowWalker) && gauge.Ninki <= 50 && IsOffCooldown(Meisui) && Meisui.LevelChecked())
                         return OriginalHook(Meisui);
@@ -698,7 +706,7 @@ internal partial class NIN : Melee
                     if (IsOffCooldown(OriginalHook(Assassinate)) && Assassinate.LevelChecked())
                         return OriginalHook(Assassinate);
 
-                    if (IsOffCooldown(TenChiJin) && TenChiJin.LevelChecked())
+                    if (IsOffCooldown(TenChiJin) && TenChiJin.LevelChecked() && !HasStatusEffect(Buffs.Kassatsu))
                         return OriginalHook(TenChiJin);
                 }
 
@@ -859,7 +867,7 @@ internal partial class NIN : Melee
             if (HasStatusEffect(Buffs.ShadowWalker) && KunaisBane.LevelChecked() && IsOffCooldown(KunaisBane) && canWeave)
                 return KunaisBane;
 
-            if (GetTargetHPPercent() > 20 && (dotonBuff is null || dotonBuff.RemainingTime <= GetCooldownChargeRemainingTime(Ten)) && !JustUsed(Doton) && IsOnCooldown(TenChiJin))
+            if (GetTargetHPPercent() > 20 && (dotonBuff is null || dotonBuff.RemainingTime <= GetCooldownChargeRemainingTime(Ten)) && !JustUsed(Doton) && (!TenChiJin.LevelChecked() || IsOnCooldown(TenChiJin)))
             {
                 if (_mudraState.CastDoton(ref actionID))
                     return actionID;
@@ -867,7 +875,9 @@ internal partial class NIN : Melee
             else if (_mudraState.CurrentMudra == MudraCasting.MudraState.CastingDoton)
                 _mudraState.CurrentMudra = MudraCasting.MudraState.None;
 
-            if (_mudraState.CastKaton(ref actionID))
+            if (!NinPolicy.HoldKatonForKunaisBane(KunaisBane.LevelChecked(), GetCooldownRemainingTime(KunaisBane),
+                    HasStatusEffect(Buffs.ShadowWalker), (int)GetRemainingCharges(Ten)) &&
+                _mudraState.CastKaton(ref actionID))
                 return actionID;
 
             if (canWeave && !InMudra)
@@ -875,7 +885,7 @@ internal partial class NIN : Melee
                 if (Variant.CanRampart(CustomComboPreset.NIN_Variant_Rampart))
                     return Variant.Rampart;
 
-                if (IsOffCooldown(TenChiJin) && TenChiJin.LevelChecked())
+                if (IsOffCooldown(TenChiJin) && TenChiJin.LevelChecked() && !HasStatusEffect(Buffs.Kassatsu))
                     return OriginalHook(TenChiJin);
 
                 if (HasStatusEffect(Buffs.TenriJendo))
@@ -884,7 +894,9 @@ internal partial class NIN : Melee
                 if (IsOffCooldown(Bunshin) && gauge.Ninki >= 50 && Bunshin.LevelChecked())
                     return OriginalHook(Bunshin);
 
-                if (HasStatusEffect(Buffs.ShadowWalker) && gauge.Ninki < 50 && IsOffCooldown(Meisui) && Meisui.LevelChecked())
+                if (HasStatusEffect(Buffs.ShadowWalker) && gauge.Ninki < 50 && IsOffCooldown(Meisui) && Meisui.LevelChecked() &&
+                    NinPolicy.MeisuiKeepsShadowWalkerFree(KunaisBane.LevelChecked(), GetCooldownRemainingTime(KunaisBane),
+                        GetStatusEffectRemainingTime(Buffs.ShadowWalker)))
                     return OriginalHook(Meisui);
 
                 if (HasStatusEffect(Buffs.Meisui) && gauge.Ninki >= 50)
@@ -903,6 +915,16 @@ internal partial class NIN : Melee
             {
                 if (HasStatusEffect(Buffs.PhantomReady))
                     return OriginalHook(PhantomKamaitachi);
+            }
+
+            // 血雨飛花、八卦無刃殺是近戰戰技，會清掉月影雷獸預備。
+            if (HasStatusEffect(Buffs.RaijuReady))
+            {
+                if (InMeleeRange())
+                    return OriginalHook(FleetingRaiju);
+
+                if (DashAllowed(OriginalHook(ForkedRaiju)))
+                    return OriginalHook(ForkedRaiju);
             }
 
             if (ComboTimer > 1f)
