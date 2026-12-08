@@ -366,7 +366,7 @@ internal partial class BRD : PhysicalRanged
 
             if (CanBardWeave)
             {
-                if (IsEnabled(CustomComboPreset.BRD_AoE_SecondWind) && Role.CanSecondWind(Config.BRD_STSecondWindThreshold))
+                if (IsEnabled(CustomComboPreset.BRD_AoE_SecondWind) && Role.CanSecondWind(Config.BRD_AoESecondWindThreshold))
                     return Role.SecondWind;
                
                 if (IsEnabled(CustomComboPreset.BRD_AoE_Wardens) && ActionReady(TheWardensPaeon))
@@ -423,7 +423,7 @@ internal partial class BRD : PhysicalRanged
                 return actionID;
 
             #region Variables
-            int ragingJawsRenewTime = Config.BRD_RagingJawsRenewTime;
+            int ragingJawsRenewTime = Config.BRD_RagingJawsRenewTimeV2;
             bool ragingEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Raging);
             bool battleVoiceEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Battlevoice);
             bool barrageEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Barrage);
@@ -467,7 +467,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Songs
 
-            if (IsEnabled(CustomComboPreset.BRD_Adv_Song) && InCombat())
+            if (IsEnabled(CustomComboPreset.BRD_Adv_Song) && InCombat() && (CanBardWeave || !BardHasTarget))
             {
                 if (SongChangePitchPerfect())
                     return PitchPerfect;

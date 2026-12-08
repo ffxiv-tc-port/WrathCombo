@@ -24,8 +24,10 @@ internal partial class BRD
             BRD_AoE_Adv_Buffs_Threshold = new("BRD_AoE_Adv_Buffs_Threshold", 1),
             BRD_AoE_Adv_Buffs_SubOption = new("BRD_AoE_Adv_Buffs_SubOption", 1);
 
+        // 已上架的鍵不改預設或語意：舊鍵 ragingJawsRenewTime 預設 0＝快照永不觸發，改讀新鍵。
         // 簡易單體的持續傷害血量門檻沿用上游鍵名與預設（首領 0、首領戰小怪 100、一般 30）。
         public static UserInt
+            BRD_RagingJawsRenewTimeV2 = new("ragingJawsRenewTimeV2", 5),
             BRD_ST_DPS_DotBossOption = new("BRD_ST_DPS_DotBossOption", 0),
             BRD_ST_DPS_DotBossAddsOption = new("BRD_ST_DPS_DotBossAddsOption", 100),
             BRD_ST_DPS_DotTrashOption = new("BRD_ST_DPS_DotTrashOption", 30);
@@ -52,8 +54,8 @@ internal partial class BRD
                     break;
 
                 case CustomComboPreset.BRD_Adv_RagingJaws:
-                    DrawSliderInt(3, 10, BRD_RagingJawsRenewTime,
-                        "Remaining time (In seconds). Recommended 5, increase little by little if refresh is outside of radiant window");
+                    DrawSliderInt(3, 10, BRD_RagingJawsRenewTimeV2,
+                        $"{RagingStrikes.ActionName()}剩餘秒數低於此值時用{IronJaws.ActionName()}快照持續傷害（建議 5；刷新落在光明神的最終樂章窗外時再逐步調高）");
 
                     break;
 
