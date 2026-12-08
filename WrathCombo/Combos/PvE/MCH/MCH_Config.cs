@@ -129,6 +129,16 @@ internal partial class MCH
                     break;
 
                 //AoE
+                case CustomComboPreset.MCH_AoE_AdvancedMode:
+                    DrawSliderInt(2, 8, MCH_AoE_AutoCrossbowTargets,
+                        $"92 級起過熱時，目標周圍敵人達到此數才用{AutoCrossbow.ActionName()}，否則用{BlazingShot.ActionName()}（預設 4）");
+
+                    DrawAdditionalBoolChoice(MCH_AoE_DrillHotShot,
+                        $"範圍也放{Drill.ActionName()}／{HotShot.ActionName()}",
+                        $"範圍循環在沒有其他工具技可放時，也放{Drill.ActionName()}與還沒學會{AirAnchor.ActionName()}前的{HotShot.ActionName()}（{BioBlaster.ActionName()}優先）。\n" +
+                        $"兩招都是單體技，不會打到還沒開戰的怪；3 隻時也比{SpreadShot.ActionName()}划算（{Drill.ActionName()} 620 對 3×110），不放的話冷卻白白空轉、熱量與電能溢出。預設開。");
+                    break;
+
                 case CustomComboPreset.MCH_AoE_Adv_GaussRicochet:
                     DrawHorizontalMultiChoice(MCH_AoE_GaussOptions,
                         "Use outside of ??".Loc(Hypercharge.ActionName()),
@@ -328,6 +338,11 @@ internal partial class MCH
 
             DrawHorizontalRadioButton(bossScope,
                 "All Enemies".Loc(), "Applies the HP check above to all enemies.".Loc(), 1);
+
+            // 只提示、不改使用者的值。
+            int cutoff = hpCutoff;
+            if (cutoff > 0 && bossScope == 1)
+                ImGui.TextColored(ImGuiColors.DalamudYellow, $"首領最後 {cutoff}％ 也會停放（建議改成只套非首領）");
             ImGui.Unindent();
         }
 
@@ -380,6 +395,13 @@ internal partial class MCH
         // 所以「既有使用者」與「全新安裝」都會拿到 true（與 EzConfig 的行為不同）。
         public static UserBool
             MCH_GaussRico_NoIdlePull = new("MCH_GaussRico_NoIdlePull", true);
+
+        // 新鍵：預設 4 只對沒存過這個鍵的人生效；舊行為（≥5 隻）寫死在改前的碼裡，沒有舊鍵可沿用。
+        public static UserInt
+            MCH_AoE_AutoCrossbowTargets = new("MCH_AoE_AutoCrossbowTargets", 4);
+
+        public static UserBool
+            MCH_AoE_DrillHotShot = new("MCH_AoE_DrillHotShot", true);
 
         // 死者宮殿 180 層首領血量窗。UserData 只在鍵不存在時寫入預設值，之後改預設對已存鍵的使用者無效；
         // UserBoolArray 超出已存長度的索引讀到 false。⇒ 已上架的鍵不可改預設值、語意或陣列長度，要改就換新鍵名。

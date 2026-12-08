@@ -76,9 +76,10 @@ internal partial class MCH : PhysicalRanged
                         !HasStatusEffect(Buffs.FullMetalMachinist))
                         return BarrelStabilizer;
 
-                    // Hypercharge
+                    // Hypercharge；整備還在時不開，免得過熱中的熱衝擊把它吃掉
                     if ((Heat >= 50 || HasStatusEffect(Buffs.Hypercharged)) &&
-                        !IsComboExpiring(6) && ActionReady(Hypercharge))
+                        !IsComboExpiring(6) && ActionReady(Hypercharge) &&
+                        !HasStatusEffect(Buffs.Reassembled))
                     {
                         // Ensures Hypercharge is double weaved with WF
                         if (LevelChecked(FullMetalField) && JustUsed(FullMetalField) &&
@@ -270,6 +271,7 @@ internal partial class MCH : PhysicalRanged
                     if (!burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_Hypercharge) &&
                         (Heat >= 50 || HasStatusEffect(Buffs.Hypercharged)) &&
                         !IsComboExpiring(6) && ActionReady(Hypercharge) &&
+                        !HasStatusEffect(Buffs.Reassembled) &&
                         !HyperchargeHeldByBossWindow(win) &&
                         StHpAllows(MCH_ST_HyperchargeHPOption, MCH_ST_HyperchargeHPBossOption, TargetIsBossCheck))
                     {
@@ -495,12 +497,10 @@ internal partial class MCH : PhysicalRanged
             }
 
             if (ActionReady(BlazingShot) && IsOverheated)
-                return HasBattleTarget() &&
-                       (!LevelChecked(CheckMate) ||
-                        LevelChecked(CheckMate) &&
-                        NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) >= 5)
+                return MchPolicy.AoeOverheatUsesAutoCrossbow(LevelChecked(AutoCrossbow), HasBattleTarget(),
+                    LevelChecked(CheckMate), LevelChecked(CheckMate) ? NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) : 0, 5)
                     ? AutoCrossbow
-                    : BlazingShot;
+                    : OriginalHook(Heatblast);
 
             return actionID;
         }
@@ -661,18 +661,24 @@ internal partial class MCH : PhysicalRanged
                     LevelChecked(AirAnchor) && IsOffCooldown(AirAnchor))
                     return AirAnchor;
 
+                // 毒化衝擊在上面先放；它在冷卻或對象已帶毒時才輪到鑽頭（94 級起兩者共用層數）。
+                if (MCH_AoE_DrillHotShot && ActionReady(Drill))
+                    return Drill;
+
+                if (MCH_AoE_DrillHotShot && !LevelChecked(AirAnchor) && ActionReady(HotShot))
+                    return HotShot;
+
                 // 82 級前霰彈槍還沒學會；回傳它＝範圍鎖住、單體也不跑，整備時間內整個循環停住。
                 if (reassembledScattergunAoE)
                     return OriginalHook(SpreadShot);
             }
 
             if (ActionReady(BlazingShot) && IsOverheated)
-                return HasBattleTarget() &&
-                       (!LevelChecked(CheckMate) ||
-                        LevelChecked(CheckMate) &&
-                        NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) >= 5)
+                return MchPolicy.AoeOverheatUsesAutoCrossbow(LevelChecked(AutoCrossbow), HasBattleTarget(),
+                    LevelChecked(CheckMate), LevelChecked(CheckMate) ? NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) : 0,
+                    MCH_AoE_AutoCrossbowTargets)
                     ? AutoCrossbow
-                    : BlazingShot;
+                    : OriginalHook(Heatblast);
 
             return actionID;
         }

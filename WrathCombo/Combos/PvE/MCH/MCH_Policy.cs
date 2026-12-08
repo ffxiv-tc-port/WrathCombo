@@ -15,6 +15,34 @@ internal static class MchPolicy
         comboIsSlugShot && !drillLearned && cleanShotLearned;
 
     /// <summary>
+    ///     狙擊彈還沒學會（26 級前）時整備給熱彈：熱彈在下一個 GCD 開始後半個 GCD 內轉好就先整備。
+    ///     Tools 的熱彈在冷卻剩不到半個 GCD 時才放，窗口取一樣寬，免得整備落到連擊上。
+    /// </summary>
+    internal static bool ReassembleForHotShot(bool cleanShotLearned, bool hotShotLearned, float hotShotRemaining,
+        float remainingGcd, float gcd) =>
+        !cleanShotLearned && hotShotLearned && hotShotRemaining <= remainingGcd + gcd / 2f;
+
+    /// <summary> 「工具技都在冷卻」裡的空氣錨：76 級前看熱彈（同一個冷卻），不然熱彈快轉好時照樣開超荷。 </summary>
+    internal static bool AnchorOnCooldown(bool airAnchorLearned, float airAnchorRemaining, bool hotShotLearned,
+        float hotShotRemaining) =>
+        airAnchorLearned ? airAnchorRemaining >= 9f : !hotShotLearned || hotShotRemaining >= 9f;
+
+    /// <summary>
+    ///     整場還沒放過槍管加熱時的砲塔：電能到門檻（或滿 100）就叫。
+    ///     依槍管加熱次數排的分支全都要求放過至少一次，槍管加熱關掉或被擋下時會整場不叫、電能溢出。
+    /// </summary>
+    internal static bool QueenBeforeFirstStabilizer(int stabilizerUsed, int battery, int threshold) =>
+        stabilizerUsed == 0 && (battery >= threshold || battery >= 100);
+
+    /// <summary>
+    ///     範圍過熱中的 GCD 用自動連弩（否則用熱衝擊）：自動連弩已學會、有目標，而且 92 級前一律用、之後敵人達門檻才用。
+    ///     35～51 級過熱只有高熱衝擊波，回傳還沒學的自動連弩＝這 10 秒範圍不出招。
+    /// </summary>
+    internal static bool AoeOverheatUsesAutoCrossbow(bool autoCrossbowLearned, bool hasTarget, bool checkmateLearned,
+        int enemies, int threshold) =>
+        autoCrossbowLearned && hasTarget && (!checkmateLearned || enemies >= threshold);
+
+    /// <summary>
     ///     鑽頭保留給野火窗：野火冷卻剩 (10, 20) 秒時不放鑽頭。
     ///     <paramref name="lookahead" />＝要判斷的時刻離現在幾秒（整備看下一個 GCD）；
     ///     <paramref name="slack" />＝兩端再各放寬幾秒，吸收 GCD 提早或晚送的時間差。

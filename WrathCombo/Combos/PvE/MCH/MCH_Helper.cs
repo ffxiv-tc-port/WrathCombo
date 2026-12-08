@@ -34,6 +34,10 @@ internal partial class MCH
 
     #region Queen
 
+    // 簡易模式與「全內容照 The Balance」沒有電能門檻設定 ⇒ 等滿 100。
+    private static int QueenFallbackThreshold =>
+        !IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) && MCH_ST_Adv_Turret_SubOption == 1 ? MCH_ST_TurretUsage : 100;
+
     /// <param name="wildfireHeld"> 野火被首領血量窗扣住時不讓路，否則砲塔會等一個不會來的野火。 </param>
     internal static bool UseQueen(bool wildfireHeld = false)
     {
@@ -49,6 +53,10 @@ internal partial class MCH
             {
                 if (LevelChecked(BarrelStabilizer))
                 {
+                    // 還沒放過槍管加熱（關掉或被擋下）：下面的分支都要求放過，不補這條會整場不叫
+                    if (MchPolicy.QueenBeforeFirstStabilizer(BSUsed, Battery, QueenFallbackThreshold))
+                        return true;
+
                     //1min
                     if (BSUsed == 1 && Battery >= 90)
                         return true;
@@ -168,6 +176,16 @@ internal partial class MCH
                  IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[2]) &&
                 MchPolicy.GateOpen(win.Phase, !MaxBattery) && LevelChecked(AirAnchor) &&
                 GetCooldownRemainingTime(AirAnchor) <= GCD &&
+                !HeldByBossWindow(win, MchPolicy.HoldSlot.HotShotAirAnchor))
+                return true;
+
+            // 26 級前連擊沒有第三段，整備改給熱彈（勾「用在空氣錨」的人；熱彈是 76 級前的空氣錨）。
+            if ((IsEnabled(CustomComboPreset.MCH_ST_SimpleMode) ||
+                 IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[2] &&
+                 IsEnabled(CustomComboPreset.MCH_ST_Adv_AirAnchor)) &&
+                MchPolicy.ReassembleForHotShot(LevelChecked(CleanShot), LevelChecked(HotShot),
+                    GetCooldownRemainingTime(HotShot), RemainingGCD, GCD) &&
+                MchPolicy.GateOpen(win.Phase, !MaxBattery) &&
                 !HeldByBossWindow(win, MchPolicy.HoldSlot.HotShotAirAnchor))
                 return true;
 
@@ -331,8 +349,8 @@ internal partial class MCH
         TraitLevelChecked(Traits.EnhancedMultiWeapon) && GetRemainingCharges(Drill) < GetMaxCharges(Drill) && GetCooldownRemainingTime(Drill) >= 9;
 
     internal static bool AnchorCD =>
-        !LevelChecked(AirAnchor) ||
-        LevelChecked(AirAnchor) && GetCooldownRemainingTime(AirAnchor) >= 9;
+        MchPolicy.AnchorOnCooldown(LevelChecked(AirAnchor), GetCooldownRemainingTime(AirAnchor),
+            LevelChecked(HotShot), GetCooldownRemainingTime(HotShot));
 
     internal static bool SawCD =>
         !LevelChecked(Chainsaw) ||
