@@ -84,23 +84,20 @@ internal partial class BRD
         }
 
         //Sidewinder Logic
-        internal static bool UsePooledSidewinder()
-        {
-            if (BuffWindow && RagingStrikesDuration < 18 || RagingCD > 30)
-                    return true;
-            
-           return false;
-        }
+        /// <param name="alignOpen"> 爆發控制放行「等猛者強擊」（<see cref="BrdBurstPolicy.AlignOpen" />）；預設照現行。 </param>
+        internal static bool UsePooledSidewinder(bool alignOpen = false) =>
+            BrdBurstPolicy.SidewinderWindow(BuffWindow, RagingStrikesDuration, RagingCD, alignOpen);
 
         //Bloodletter & Rain of Death Logic
-        internal static bool UsePooledBloodRain()
+        /// <param name="alignOpen"> 同 <see cref="UsePooledSidewinder" />。 </param>
+        internal static bool UsePooledBloodRain(bool alignOpen = false)
         {
             if ((!WasLastAbility(Bloodletter) || !WasLastAbility(RainOfDeath) || !WasLastAbility(HeartbreakShot)) && 
                (EmpyrealCD > 2 || !LevelChecked(EmpyrealArrow)))
             {
                 if (BloodletterCharges == 3 && TraitLevelChecked(Traits.EnhancedBloodletter) || 
                     BloodletterCharges == 2 && !TraitLevelChecked(Traits.EnhancedBloodletter) ||
-                    BloodletterCharges > 0 && (BuffWindow || RagingCD > 30))
+                    BloodletterCharges > 0 && BrdBurstPolicy.BloodletterWindow(BuffWindow, RagingCD, alignOpen))
                     return true; 
             }
             return false;
@@ -168,34 +165,34 @@ internal partial class BRD
 
         #region Buff Timing
         //RadiantFinale Buff
-        internal static bool UseRadiantBuff()
+        internal static bool UseRadiantBuff(bool alignOpen = false)
         {
-            if (ActionReady(RadiantFinale) && RagingCD < 2.2 && CanWeaveDelayed && !HasStatusEffect(Buffs.RadiantEncoreReady))
+            if (ActionReady(RadiantFinale) && (RagingCD < 2.2 || alignOpen) && CanWeaveDelayed && !HasStatusEffect(Buffs.RadiantEncoreReady))
                 return true;
             return false;
         } 
 
         //BattleVoice Buff
-        internal static bool UseBattleVoiceBuff()
+        internal static bool UseBattleVoiceBuff(bool alignOpen = false)
         {
-            if (ActionReady(BattleVoice) && (HasStatusEffect(Buffs.RadiantFinale) || !LevelChecked(RadiantFinale)))
+            if (ActionReady(BattleVoice) && (HasStatusEffect(Buffs.RadiantFinale) || !LevelChecked(RadiantFinale) || alignOpen))
                 return true;
             return false;
         }
     
         //RagingStrikes Buff
-        internal static bool UseRagingStrikesBuff()
+        internal static bool UseRagingStrikesBuff(bool alignOpen = false)
         {
-            if (ActionReady(RagingStrikes) && (JustUsed(BattleVoice) || !LevelChecked(BattleVoice) || HasStatusEffect(Buffs.BattleVoice)))
+            if (ActionReady(RagingStrikes) && (JustUsed(BattleVoice) || !LevelChecked(BattleVoice) || HasStatusEffect(Buffs.BattleVoice) || alignOpen))
                 return true;
             return false;
 
         } 
 
         //Barrage Buff
-        internal static bool UseBarrageBuff()
+        internal static bool UseBarrageBuff(bool alignOpen = false)
         {
-            if (ActionReady(Barrage) && HasStatusEffect(Buffs.RagingStrikes) && !HasStatusEffect(Buffs.ResonantArrowReady))
+            if (ActionReady(Barrage) && (HasStatusEffect(Buffs.RagingStrikes) || alignOpen) && !HasStatusEffect(Buffs.ResonantArrowReady))
                 return true;
             return false;
         }
@@ -268,6 +265,57 @@ internal partial class BRD
         #endregion
 
 
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 吟遊詩人接爆發控制的轉接物件（弓箭手也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new BrdBurstJob();
+
+    private sealed class BrdBurstJob : IBurstJob
+    {
+        public string JobName => "吟遊詩人";
+
+        public BurstProfile Profile => BrdBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.BRD_Burst_Participate, row, Config.BRD_Burst_HoldFrom, Config.BRD_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"{RagingStrikes.ActionName()}冷卻 {RagingCD:F1} 秒｜" +
+            $"{BattleVoice.ActionName()}冷卻 {(LevelChecked(BattleVoice) ? $"{BattleVoiceCD:F1} 秒" : "未學")}｜" +
+            $"{OriginalHook(Bloodletter).ActionName()} {(LevelChecked(Bloodletter) ? $"{BloodletterCharges} 層" : "未學")}｜" +
+            $"{Sidewinder.ActionName()}冷卻 {(LevelChecked(Sidewinder) ? $"{GetCooldownRemainingTime(Sidewinder):F1} 秒" : "未學")}｜" +
+            $"靈魂之聲 {(LevelChecked(ApexArrow) ? gauge?.SoulVoice.ToString() ?? "?" : "未學")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>BRD_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(BrdBurstPolicy.Profile) : Config.BRD_Burst_Hold;
+
+    /// <summary> 整段扣住的槽（猛者強擊、戰鬥之聲、紛亂箭、側風誘導箭、光明神的最終樂章）。 </summary>
+    internal static bool BuffHeld(in BurstContext ctx, bool[] on, BrdBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BrdBurstPolicy.Profile, (int)slot, default);
+
+    internal static bool BloodletterHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BrdBurstPolicy.Profile, (int)BrdBurstPolicy.Slot.Bloodletter,
+            BrdBurstPolicy.BloodletterFacts(BloodletterCharges, TraitLevelChecked(Traits.EnhancedBloodletter)));
+
+    internal static bool ApexHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BrdBurstPolicy.Profile, (int)BrdBurstPolicy.Slot.ApexArrow,
+            BrdBurstPolicy.ApexFacts(gauge?.SoulVoice ?? 0));
+
+    /// <summary> 絕峰箭：<paramref name="legacy" />＝現行的放不放；見 <see cref="BrdBurstPolicy.ApexAllowed" />。 </summary>
+    internal static bool ApexAllowed(bool legacy, bool alignOpen) =>
+        BrdBurstPolicy.ApexAllowed(legacy, alignOpen, gauge?.SoulVoice ?? 0);
 
     #endregion
 

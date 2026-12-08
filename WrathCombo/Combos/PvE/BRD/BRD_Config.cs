@@ -1,7 +1,9 @@
 using Dalamud.Interface.Colors;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Window.Functions.UserConfig;
 
 namespace WrathCombo.Combos.PvE;
@@ -30,12 +32,45 @@ internal partial class BRD
             BRD_RagingJawsRenewTimeV2 = new("ragingJawsRenewTimeV2", 5),
             BRD_ST_DPS_DotBossOption = new("BRD_ST_DPS_DotBossOption", 0),
             BRD_ST_DPS_DotBossAddsOption = new("BRD_ST_DPS_DotBossAddsOption", 100),
-            BRD_ST_DPS_DotTrashOption = new("BRD_ST_DPS_DotTrashOption", 30);
+            BRD_ST_DPS_DotTrashOption = new("BRD_ST_DPS_DotTrashOption", 30),
+            BRD_Burst_HoldFrom = new("BRD_Burst_HoldFrom", 40),
+            BRD_Burst_BurstAt = new("BRD_Burst_BurstAt", 15);
+
+        public static UserBool
+            BRD_Burst_Participate = new("BRD_Burst_Participate", true);
+
+        public static UserBoolArray
+            BRD_Burst_Hold = new("BRD_Burst_Hold", BurstJobKit.DefaultMask(BrdBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(BRD_Burst_Participate, BRD_Burst_HoldFrom, BRD_Burst_BurstAt, BRD_Burst_Hold,
+                BrdBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)BrdBurstPolicy.Slot.RagingStrikes, RagingStrikes.ActionName(),
+                        "整段扣住。扣住期間「等猛者強擊」的技能不再等它，要不要扣看各自的勾選；\n" +
+                        "進階模式的能力技也不會因為猛者強擊「快轉好」而整段停住。"),
+                    new((int)BrdBurstPolicy.Slot.BattleVoice, BattleVoice.ActionName(), "整段扣住，爆發時立刻放。"),
+                    new((int)BrdBurstPolicy.Slot.Barrage, Barrage.ActionName(), "整段扣住；平常照舊等猛者強擊。"),
+                    new((int)BrdBurstPolicy.Slot.Sidewinder, Sidewinder.ActionName(), "整段扣住（冷卻 60 秒，扣 100 秒約少放 1 次）。"),
+                    new((int)BrdBurstPolicy.Slot.Bloodletter, Bloodletter.ActionName(),
+                        $"{Bloodletter.ActionName()}／{RainOfDeath.ActionName()}／{HeartbreakShot.ActionName()}存到滿層，滿了照放一發（充能不會停）。"),
+                    new((int)BrdBurstPolicy.Slot.RadiantFinale, RadiantFinale.ActionName(), "整段扣住（90 級起）。"),
+                    new((int)BrdBurstPolicy.Slot.ApexArrow, ApexArrow.ActionName(),
+                        "靈魂之聲存到 100，滿了照放（80 級起）。爆發時 ≥ 80 就放。"),
+                ],
+                "吟遊詩人：三首歌、九天連箭、持續傷害、完美音調（現行就只在滿層或即將溢出時放）、爆破箭／共鳴箭／返場餘音照常。\n" +
+                "爆發時不套「目標血量低於多少不放增益」，各技能不再互等對齊。死者宮殿 51 層以上同步 60 級：\n" +
+                "能扣的是猛者強擊、戰鬥之聲、紛亂箭、側風誘導箭、失血箭／死亡箭雨（最終樂章、絕峰箭學不到）。\n" +
+                "弓箭手沿用吟遊詩人的設定；簡易模式照各項預設勾選。");
 
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
             {
+                case CustomComboPreset.BRD_ST_AdvMode:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.BRD_ST_SimpleMode:
                     ImGui.TextUnformatted($"目標血量降到下列百分比（含）以下就不再上或刷新{VenomousBite.ActionName()}／{Windbite.ActionName()}（0＝一直上、100＝不上）：");
                     DrawSliderInt(0, 100, BRD_ST_DPS_DotBossOption, "首領");
