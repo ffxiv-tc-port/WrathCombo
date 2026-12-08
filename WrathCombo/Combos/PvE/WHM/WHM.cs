@@ -51,7 +51,8 @@ internal partial class WHM : Healer
                     !HasStatusEffect(Buffs.SacredSight))
                     return PresenceOfMind;
 
-                if (ActionReady(Assize))
+                // 打不到人時不回傳法令，否則排在後面的醒夢、變體技能每個織入窗都被擋掉。
+                if (ActionReady(Assize) && AssizeInReach)
                     return Assize;
 
                 if (Role.CanLucidDream(7500))
@@ -82,6 +83,9 @@ internal partial class WHM : Healer
             if (ActionReady(AfflatusRapture) &&
                 (FullLily || AlmostFullLily))
                 return AfflatusRapture;
+
+            if ((FullLily || AlmostFullLily) && SolaceForLilyOvercap)
+                return AfflatusSolace.RetargetIfEnabled(null, StoneGlareList.ToArray());
             
             #region Movement Options
 
@@ -118,9 +122,10 @@ internal partial class WHM : Healer
 
             #region Weaves
 
-            if (CanWeave() || IsMoving())
+            // 移動中也只在可以織入時插能力技：GCD 就緒時硬插會把瞬發 GCD 往後推。
+            if (CanWeave())
             {
-                if (ActionReady(Assize))
+                if (ActionReady(Assize) && AssizeInReach)
                     return Assize;
 
                 if (ActionReady(PresenceOfMind) &&
@@ -155,6 +160,9 @@ internal partial class WHM : Healer
                 (FullLily || AlmostFullLily))
                 return AfflatusRapture;
 
+            if ((FullLily || AlmostFullLily) && SolaceForLilyOvercap)
+                return AfflatusSolace.RetargetIfEnabled(null, [Holy, Holy3]);
+
             var dotAction = OriginalHook(Aero);
             AeroList.TryGetValue(dotAction, out var dotDebuffID);
             var target =
@@ -164,6 +172,10 @@ internal partial class WHM : Healer
                 return OriginalHook(Aero).Retarget([Holy, Holy3], target);
 
             #endregion
+
+            // 45 級前沒有神聖：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Holy))
+                return OriginalHook(Stone1);
 
             return actionID;
         }
@@ -231,7 +243,7 @@ internal partial class WHM : Healer
                     return PresenceOfMind;
 
                 if (IsEnabled(Preset.WHM_ST_MainCombo_Assize) &&
-                    ActionReady(Assize))
+                    ActionReady(Assize) && AssizeInReach)
                     return Assize;
 
                 if (IsEnabled(Preset.WHM_ST_MainCombo_Lucid) &&
@@ -266,6 +278,10 @@ internal partial class WHM : Healer
                 ActionReady(AfflatusRapture) &&
                 (FullLily || AlmostFullLily))
                 return AfflatusRapture;
+
+            if (IsEnabled(Preset.WHM_ST_MainCombo_LilyOvercap) &&
+                (FullLily || AlmostFullLily) && SolaceForLilyOvercap)
+                return AfflatusSolace.RetargetIfEnabled(null, replacedAction);
             
             #region Movement Options
 
@@ -330,10 +346,10 @@ internal partial class WHM : Healer
 
             #region Weaves
 
-            if (CanWeave() || IsMoving())
+            if (CanWeave())
             {
                 if (IsEnabled(Preset.WHM_AoE_DPS_Assize) &&
-                    ActionReady(Assize))
+                    ActionReady(Assize) && AssizeInReach)
                     return Assize;
 
                 if (IsEnabled(Preset.WHM_AoE_DPS_PresenceOfMind) &&
@@ -373,6 +389,10 @@ internal partial class WHM : Healer
                 (FullLily || AlmostFullLily))
                 return AfflatusRapture;
 
+            if (IsEnabled(Preset.WHM_AoE_DPS_LilyOvercap) &&
+                (FullLily || AlmostFullLily) && SolaceForLilyOvercap)
+                return AfflatusSolace.RetargetIfEnabled(null, [Holy, Holy3]);
+
             var dotAction = OriginalHook(Aero);
             AeroList.TryGetValue(dotAction, out var dotDebuffID);
             var target = SimpleTarget.DottableEnemy(dotAction, dotDebuffID,
@@ -385,6 +405,9 @@ internal partial class WHM : Healer
                 return OriginalHook(Aero).Retarget([Holy, Holy3], target);
 
             #endregion
+
+            if (!LevelChecked(Holy))
+                return OriginalHook(Stone1);
 
             return actionID;
         }

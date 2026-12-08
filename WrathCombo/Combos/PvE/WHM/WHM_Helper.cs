@@ -288,6 +288,12 @@ internal partial class WHM
     internal static bool AlmostFullLily => gauge is { Lily: 2, LilyTimer: >= 17000 };
     internal static bool BloodLilyReady => gauge.BloodLily == 3;
 
+    internal static bool SolaceForLilyOvercap =>
+        WhmPolicy.SolaceCoversLilyOvercap(LevelChecked(AfflatusRapture), LevelChecked(AfflatusMisery), gauge.BloodLily) &&
+        ActionReady(AfflatusSolace);
+
+    internal static bool AssizeInReach => HasBattleTarget() && InActionRange(Assize);
+
     #endregion
 
     #region Opener
