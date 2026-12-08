@@ -333,6 +333,7 @@ internal partial class PLD
                 // Variant Cure Feature
                 case CustomComboPreset.PLD_Variant_Cure:
                     UserConfig.DrawSliderInt(1, 100, PLD_VariantCure, "Player HP%", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝30");
 
                     break;
 

@@ -86,7 +86,7 @@ internal partial class PLD : Tank
                     return Role.LowBlow;
 
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, Config.PLD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, PldPolicy.VariantCureHealth(Config.PLD_VariantCure)))
                 return Variant.Cure;
 
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -305,7 +305,7 @@ internal partial class PLD : Tank
                     return Role.LowBlow;
 
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, Config.PLD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, PldPolicy.VariantCureHealth(Config.PLD_VariantCure)))
                 return Variant.Cure;
 
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -505,7 +505,7 @@ internal partial class PLD : Tank
                 }
 
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, Config.PLD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, PldPolicy.VariantCureHealth(Config.PLD_VariantCure)))
                 return Variant.Cure;
             
             if (OccultCrescent.ShouldUsePhantomActions())
@@ -760,7 +760,7 @@ internal partial class PLD : Tank
                 }
 
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, Config.PLD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PLD_Variant_Cure, PldPolicy.VariantCureHealth(Config.PLD_VariantCure)))
                 return Variant.Cure;
 
             if (OccultCrescent.ShouldUsePhantomActions())

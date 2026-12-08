@@ -60,4 +60,7 @@ internal static class PldPolicy
     /// </summary>
     internal static bool UrgentMitigationEarly(bool optionOn, bool mitigationOn, bool inCombat, bool justMitigated) =>
         optionOn && mitigationOn && inCombat && !justMitigated;
+
+    /// <summary> 異聞治療門檻：出廠 0／被滑桿改寫成的 1 都等於永不放，≤ 1 改用暗黑騎士的出廠值 30。 </summary>
+    internal static int VariantCureHealth(int stored) => stored <= 1 ? 30 : stored;
 }

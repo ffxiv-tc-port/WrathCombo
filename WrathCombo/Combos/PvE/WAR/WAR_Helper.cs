@@ -91,7 +91,7 @@ internal partial class WAR : Tank
     #region Helpers
     internal static uint GetVariantAction()
     {
-        if (Variant.CanCure(CustomComboPreset.WAR_Variant_Cure, Config.WAR_VariantCure))
+        if (Variant.CanCure(CustomComboPreset.WAR_Variant_Cure, WarPolicy.VariantCureHealth(Config.WAR_VariantCure)))
             return Variant.Cure;
         if (Variant.CanSpiritDart(CustomComboPreset.WAR_Variant_SpiritDart) && CanWeave())
             return Variant.SpiritDart;

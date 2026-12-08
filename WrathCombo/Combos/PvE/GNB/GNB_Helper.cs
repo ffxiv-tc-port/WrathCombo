@@ -301,7 +301,7 @@ internal partial class GNB : Tank
     internal static int MaxCartridges() => TraitLevelChecked(Traits.CartridgeChargeII) ? 3 : TraitLevelChecked(Traits.CartridgeCharge) ? 2 : 0;
     internal static uint GetVariantAction()
     {
-        if (Variant.CanCure(CustomComboPreset.GNB_Variant_Cure, Config.GNB_VariantCure))
+        if (Variant.CanCure(CustomComboPreset.GNB_Variant_Cure, GnbPolicy.VariantCureHealth(Config.GNB_VariantCure)))
             return Variant.Cure;
         if (Variant.CanSpiritDart(CustomComboPreset.GNB_Variant_SpiritDart) && CanWeave())
             return Variant.SpiritDart;

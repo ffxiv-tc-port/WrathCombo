@@ -656,6 +656,7 @@ internal partial class WAR
                 case CustomComboPreset.WAR_Variant_Cure:
                     UserConfig.DrawSliderInt(1, 100, WAR_VariantCure,
                         " Player HP% to be less than or equal to:", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝30");
                     break;
 
                 case CustomComboPreset.WAR_RawIntuition_Targeting_TT:

@@ -510,6 +510,7 @@ internal partial class GNB
                 case CustomComboPreset.GNB_Variant_Cure:
                     UserConfig.DrawSliderInt(1, 100, GNB_VariantCure,
                         "Player HP% to be \nless than or equal to:", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝30");
                     break;
                     #endregion
             }
