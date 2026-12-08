@@ -6,6 +6,7 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using static WrathCombo.Combos.PvE.SGE.Config;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
@@ -34,6 +35,45 @@ internal partial class SGE
 
     internal static bool HasAddersting() =>
         Addersting > 0;
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+
+    internal static IBurstJob BurstJob => _burstJob ??= new SgeBurstJob();
+
+    private sealed class SgeBurstJob : IBurstJob
+    {
+        public string JobName => "賢者";
+
+        public BurstProfile Profile => SgeBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(SGE_Burst_Participate, row, SGE_Burst_HoldFrom, SGE_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources()
+        {
+            uint phlegma = OriginalHook(Phlegma);
+            return $"{phlegma.ActionName()} {GetRemainingCharges(phlegma)}/{GetMaxCharges(phlegma)} 層｜" +
+                   $"{Psyche.ActionName()}{(LevelChecked(Psyche) ? $"冷卻 {GetCooldownRemainingTime(Psyche):F1} 秒" : "未學")}｜" +
+                   $"蛇膽 {Addersgall}｜蛇刺 {Addersting}｜心關{(HasStatusEffect(Buffs.Kardia) ? "在" : "不在")}";
+        }
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。只給輸出分支用。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 只在保留窗內才讀層數。 </summary>
+    internal static bool PhlegmaHeld(in BurstContext ctx, bool[] on)
+    {
+        if (ctx.Mode != BurstMode.Hold)
+            return false;
+        uint phlegma = OriginalHook(Phlegma);
+        return SgeBurstPolicy.PhlegmaHeld(ctx, on, GetRemainingCharges(phlegma), GetMaxCharges(phlegma));
+    }
+
+    #endregion
 
     #region Healing
 

@@ -22,6 +22,9 @@ internal partial class SGE : Healer
             if (!DosisActions.Contains(actionID))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = SGE_Burst_Hold;
+
             // Kardia Reminder
             if (IsEnabled(CustomComboPreset.SGE_ST_DPS_Kardia) &&
                 LevelChecked(Kardia) &&
@@ -76,7 +79,7 @@ internal partial class SGE : Healer
 
                 // Psyche
                 if (IsEnabled(CustomComboPreset.SGE_ST_DPS_Psyche) &&
-                    ActionReady(Psyche) && InCombat())
+                    ActionReady(Psyche) && InCombat() && !SgeBurstPolicy.PsycheHeld(burst, hold))
                     return Psyche;
 
                 // Rhizomata
@@ -110,18 +113,19 @@ internal partial class SGE : Healer
                 // Phlegma
                 if (IsEnabled(CustomComboPreset.SGE_ST_DPS_Phlegma) &&
                     InCombat() && InActionRange(OriginalHook(Phlegma)) &&
-                    ActionReady(Phlegma))
+                    ActionReady(Phlegma) && !PhlegmaHeld(burst, hold))
                 {
                     //If not enabled or not high enough level, follow slider
                     if ((!SGE_ST_DPS_Phlegma_Burst || !LevelChecked(Psyche)) &&
-                        GetRemainingCharges(OriginalHook(Phlegma)) > SGE_ST_DPS_Phlegma)
+                        GetRemainingCharges(OriginalHook(Phlegma)) > SgeBurstPolicy.PhlegmaReserve(burst, SGE_ST_DPS_Phlegma))
                         return OriginalHook(Phlegma);
 
                     //If enabled and high enough level, burst
                     if (SGE_ST_DPS_Phlegma_Burst &&
-                        ((GetCooldownRemainingTime(Psyche) > 40 && MaxPhlegma) ||
-                         IsOffCooldown(Psyche) ||
-                         JustUsed(Psyche, 5f)))
+                        SgeBurstPolicy.PhlegmaAligned(burst,
+                            (GetCooldownRemainingTime(Psyche) > 40 && MaxPhlegma) ||
+                            IsOffCooldown(Psyche) ||
+                            JustUsed(Psyche, 5f)))
                         return OriginalHook(Phlegma);
                 }
 
@@ -153,6 +157,9 @@ internal partial class SGE : Healer
 
             if (HasStatusEffect(Buffs.Eukrasia))
                 return LevelChecked(Dyskrasia) ? actionID : OriginalHook(Dosis);
+
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = SGE_Burst_Hold;
 
             // Variant Rampart
             if (Variant.CanRampart(CustomComboPreset.SGE_DPS_Variant_Rampart))
@@ -197,7 +204,7 @@ internal partial class SGE : Healer
                 // Psyche
                 if (IsEnabled(CustomComboPreset.SGE_AoE_DPS_Psyche))
                     if (ActionReady(Psyche) && HasBattleTarget() &&
-                        InActionRange(Psyche))
+                        InActionRange(Psyche) && !SgeBurstPolicy.PsycheHeld(burst, hold))
                         return Psyche;
 
                 // Rhizomata
@@ -228,7 +235,7 @@ internal partial class SGE : Healer
             if (IsEnabled(CustomComboPreset.SGE_AoE_DPS_Phlegma) &&
                 ActionReady(Phlegma) &&
                 HasBattleTarget() &&
-                InActionRange(OriginalHook(Phlegma)))
+                InActionRange(OriginalHook(Phlegma)) && !PhlegmaHeld(burst, hold))
                 return OriginalHook(Phlegma);
 
             //Toxikon

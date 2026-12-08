@@ -2,6 +2,8 @@
 using ECommons.LanguageHelpers;
 using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
+using WrathCombo.Window.Functions;
 using static WrathCombo.Extensions.UIntExtensions;
 using static WrathCombo.Window.Functions.SliderIncrements;
 using static WrathCombo.Window.Functions.UserConfig;
@@ -11,6 +13,32 @@ internal partial class SGE
 {
     public static class Config
     {
+        #region 爆發控制
+
+        // 新鍵。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
+        public static UserBool SGE_Burst_Participate = new("SGE_Burst_Participate", true);
+
+        public static UserInt
+            SGE_Burst_HoldFrom = new("SGE_Burst_HoldFrom", 40),
+            SGE_Burst_BurstAt = new("SGE_Burst_BurstAt", 15);
+
+        public static UserBoolArray SGE_Burst_Hold =
+            new("SGE_Burst_Hold", BurstJobKit.DefaultMask(SgeBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(SGE_Burst_Participate, SGE_Burst_HoldFrom, SGE_Burst_BurstAt, SGE_Burst_Hold,
+                SgeBurstPolicy.SlotCount,
+                [
+                    new((int)SgeBurstPolicy.Slot.Phlegma, Phlegma.ActionName(),
+                        "保留期間滿 2 層時放一層（充能不停），其餘留到爆發；照樣要在射程內。\n" +
+                        "爆發時不留「保留的發炎充能數」、也不等心神風息。"),
+                    new((int)SgeBurstPolicy.Slot.Psyche, Psyche.ActionName(), "保留期間不放（92 級起）。"),
+                ],
+                "補血優先：治療、心關、拯救、蛇膽保護、復活、減傷不受保留／爆發影響；均衡注藥、箭毒照常。\n" +
+                "死者宮殿（最高 60 級）只扣得到發炎。");
+
+        #endregion
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -31,6 +59,7 @@ internal partial class SGE
                 case CustomComboPreset.SGE_ST_DPS:
                     DrawAdditionalBoolChoice(SGE_ST_DPS_Adv,
                         $"Apply all selected options to {Dosis2.ActionName()}", $"{Dosis.ActionName()} & {Dosis3.ActionName()} will behave normally.");
+                    DrawBurstOptions();
                     break;
 
                 case CustomComboPreset.SGE_ST_DPS_EDosis:
