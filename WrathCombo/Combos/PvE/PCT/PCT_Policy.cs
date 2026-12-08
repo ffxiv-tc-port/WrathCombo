@@ -9,4 +9,8 @@ internal static class PctPolicy
     /// </summary>
     internal static bool HammerStampNow(bool scenicLearned, float scenicRemaining) =>
         !scenicLearned || scenicRemaining > 10f;
+
+    /// <summary> 爆發前預畫的窗口（星空構想 20 秒內轉好）。沒學會時冷卻恆讀 0，不算窗口。 </summary>
+    internal static bool PreBurstMotifWindow(bool scenicLearned, float scenicRemaining) =>
+        scenicLearned && scenicRemaining <= 20f;
 }

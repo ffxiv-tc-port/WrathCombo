@@ -127,7 +127,7 @@ internal partial class PCT : Caster
             #region Pre_Burst Motifs
 
             //Prepare for Burst
-            if (GetCooldownRemainingTime(ScenicMuse) <= 20)
+            if (PctPolicy.PreBurstMotifWindow(LevelChecked(ScenicMuse), GetCooldownRemainingTime(ScenicMuse)))
             {
                 if (LandscapeMotifReady && GetTargetHPPercent() > 10)
                     return OriginalHook(LandscapeMotif);
@@ -344,7 +344,7 @@ internal partial class PCT : Caster
             #region Pre_Burst Motifs
 
             //Prepare for Burst
-            if (GetCooldownRemainingTime(ScenicMuse) <= 20)
+            if (PctPolicy.PreBurstMotifWindow(LevelChecked(ScenicMuse), GetCooldownRemainingTime(ScenicMuse)))
             {
                 if (landscapeMotifEnabled && LandscapeMotifReady && GetTargetHPPercent() > landscapeStop)
                     return OriginalHook(LandscapeMotif);
@@ -525,7 +525,7 @@ internal partial class PCT : Caster
             #region Pre_Burst Motifs
 
             //Prepare for Burst
-            if (GetCooldownRemainingTime(ScenicMuse) <= 20)
+            if (PctPolicy.PreBurstMotifWindow(LevelChecked(ScenicMuse), GetCooldownRemainingTime(ScenicMuse)))
             {
                 if (LandscapeMotifReady && GetTargetHPPercent() > landscapeStop)
                     return OriginalHook(LandscapeMotif);
@@ -731,7 +731,7 @@ internal partial class PCT : Caster
             #region Pre_Burst Motifs
 
             //Prepare for Burst
-            if (GetCooldownRemainingTime(ScenicMuse) <= 20)
+            if (PctPolicy.PreBurstMotifWindow(LevelChecked(ScenicMuse), GetCooldownRemainingTime(ScenicMuse)))
             {
                 if (landscapeMotifEnabled && LandscapeMotifReady && GetTargetHPPercent() > landscapeStop)
                     return OriginalHook(LandscapeMotif);
