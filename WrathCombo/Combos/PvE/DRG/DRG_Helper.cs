@@ -1,9 +1,11 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Statuses;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.DRG.Config;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 namespace WrathCombo.Combos.PvE;
@@ -19,14 +21,71 @@ internal partial class DRG
         return DrgPolicy.ChaosThrustDue(dot is not null, dot?.RemainingTime ?? 0f, GCDTotal);
     }
 
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 龍騎士接爆發控制的轉接物件（槍術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new DrgBurstJob();
+
+    private sealed class DrgBurstJob : IBurstJob
+    {
+        public string JobName => "龍騎士";
+
+        public BurstProfile Profile => DrgBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(DRG_Burst_Participate, row, DRG_Burst_HoldFrom, DRG_Burst_BurstAt, out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"猛槍冷卻 {CdText(LanceCharge)}｜戰鬥連禱冷卻 {CdText(BattleLitany)}｜" +
+            $"龍劍 {(LevelChecked(LifeSurge) ? $"{GetRemainingCharges(LifeSurge)}/{GetMaxCharges(LifeSurge)} 次" : "未學")}｜" +
+            $"武神槍冷卻 {CdText(Geirskogul)}｜龍炎衝冷卻 {CdText(DragonfireDive)}｜紅蓮龍血：{(LoTDActive ? "有" : "無")}";
+
+        private static string CdText(uint id) => LevelChecked(id) ? $"{GetCooldownRemainingTime(id):F1} 秒" : "未學";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>DRG_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(DrgBurstPolicy.Profile) : DRG_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, DrgBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, DrgBurstPolicy.Profile, (int)slot, facts);
+
+    internal static bool LanceChargeHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, DrgBurstPolicy.Slot.LanceCharge, default);
+
+    internal static bool BattleLitanyHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, DrgBurstPolicy.Slot.BattleLitany, default);
+
+    internal static bool LifeSurgeHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, DrgBurstPolicy.Slot.LifeSurge,
+            HoldFacts.ForCharges(GetRemainingCharges(LifeSurge), GetMaxCharges(LifeSurge)));
+
+    internal static bool GeirskogulHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, DrgBurstPolicy.Slot.Geirskogul, default);
+
+    internal static bool DragonfireDiveHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, DrgBurstPolicy.Slot.DragonfireDive, default);
+
+    internal static bool JumpHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, DrgBurstPolicy.Slot.Jump, default);
+
+    #endregion
+
     #region Lifesurge
 
-    internal static bool UseLifeSurge()
+    /// <param name="alignOpen"> 爆發時不等猛槍／戰鬥連禱（招式位置的條件照舊）。 </param>
+    internal static bool UseLifeSurge(bool alignOpen = false)
     {
         if (ActionReady(LifeSurge) && !HasStatusEffect(Buffs.LifeSurge))
         {
             if (LevelChecked(Drakesbane) &&
-                DrgPolicy.LifeSurgeTiming(HasStatusEffect(Buffs.LanceCharge) || HasStatusEffect(Buffs.BattleLitany),
+                DrgPolicy.LifeSurgeTiming(HasStatusEffect(Buffs.LanceCharge) || HasStatusEffect(Buffs.BattleLitany) || alignOpen,
                     (int)GetRemainingCharges(LifeSurge), GetMaxCharges(LifeSurge),
                     GetCooldownChargeRemainingTime(LifeSurge), 5 * GCDTotal) &&
                 (JustUsed(WheelingThrust) ||

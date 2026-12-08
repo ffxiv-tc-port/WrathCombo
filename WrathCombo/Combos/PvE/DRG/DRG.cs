@@ -1,4 +1,5 @@
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using static WrathCombo.Combos.PvE.DRG.Config;
 namespace WrathCombo.Combos.PvE;
@@ -49,11 +50,13 @@ internal partial class DRG : Melee
         protected internal override CustomComboPreset Preset => CustomComboPreset.DRG_ST_SimpleMode;
 
         protected override uint Invoke(uint actionID) =>
-            actionID is TrueThrust ? Rotation(actionID) : actionID;
+            actionID is TrueThrust ? Rotation(actionID, BurstCtx(OptionalTarget), BurstHold(simple: true)) : actionID;
 
         // 範圍簡易在死天槍學會前也走這一段（範圍預設在那之前沒有能用的範圍技）。
-        internal static uint Rotation(uint actionID)
+        internal static uint Rotation(uint actionID, BurstContext burst, bool[] hold)
         {
+            bool geirHeld = GeirskogulHeld(burst, hold);
+
             if (Variant.CanCure(CustomComboPreset.DRG_Variant_Cure, DRG_Variant_Cure))
                 return Variant.Cure;
 
@@ -77,22 +80,23 @@ internal partial class DRG : Melee
                 if (CanDRGWeave())
                 {
                     //Battle Litany Feature
-                    if (ActionReady(BattleLitany))
+                    if (ActionReady(BattleLitany) && !BattleLitanyHeld(burst, hold))
                         return BattleLitany;
 
                     //Lance Charge Feature
-                    if (ActionReady(LanceCharge))
+                    if (ActionReady(LanceCharge) && !LanceChargeHeld(burst, hold))
                         return LanceCharge;
 
                     //Life Surge Feature
-                    if (UseLifeSurge())
+                    if (UseLifeSurge(BurstRules.GateOpen(burst, GateKind.AlignmentWait, false)) && !LifeSurgeHeld(burst, hold))
                         return LifeSurge;
 
                     //Mirage Feature
                     if (ActionReady(MirageDive) &&
                         HasStatusEffect(Buffs.DiveReady) &&
                         (OriginalHook(Jump) is MirageDive) &&
-                        DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))
+                        BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                            DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul))))
                         return MirageDive;
 
                     //Wyrmwind Thrust Feature
@@ -102,7 +106,7 @@ internal partial class DRG : Melee
                         return WyrmwindThrust;
 
                     //Geirskogul Feature
-                    if (ActionReady(Geirskogul) &&
+                    if (ActionReady(Geirskogul) && !geirHeld &&
                         !LoTDActive)
                         return Geirskogul;
 
@@ -126,20 +130,21 @@ internal partial class DRG : Melee
                 if (CanDRGWeave(0.8f))
                 {
                     //(High) Jump Feature   
-                    if (ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump))
+                    if (ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump) && !JumpHeld(burst, hold))
                     {
                         if (!LevelChecked(HighJump))
                             return Jump;
 
                         if (LevelChecked(HighJump) &&
-                            (GetCooldownRemainingTime(Geirskogul) < 13 || LoTDActive))
+                            DrgBurstPolicy.AlignOpen(burst, false, GetCooldownRemainingTime(Geirskogul) < 13 || LoTDActive))
                             return (HighJump);
                     }
 
                     //Dragonfire Dive Feature
                     if (ActionReady(DragonfireDive) &&
                         !HasStatusEffect(Buffs.DragonsFlight) &&
-                        (LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                        DrgBurstPolicy.AlignOpen(burst, geirHeld, LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                        !DragonfireDiveHeld(burst, hold) &&
                         InMeleeRange() && DashAllowed(DragonfireDive))
                         return DragonfireDive;
                 }
@@ -210,6 +215,10 @@ internal partial class DRG : Melee
             if (actionID is not TrueThrust)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool geirHeld = GeirskogulHeld(burst, hold);
+
             // Opener for DRG
             if (IsEnabled(CustomComboPreset.DRG_ST_Opener) &&
                 Opener().FullOpener(ref actionID))
@@ -242,14 +251,14 @@ internal partial class DRG : Melee
                     {
                         //Battle Litany Feature
                         if (IsEnabled(CustomComboPreset.DRG_ST_Litany) &&
-                            ActionReady(BattleLitany) &&
-                            (DRG_ST_Litany_SubOption == 0 || InBossEncounter()))
+                            ActionReady(BattleLitany) && !BattleLitanyHeld(burst, hold) &&
+                            BurstRules.GateOpen(burst, GateKind.BossOnly, DRG_ST_Litany_SubOption == 0 || InBossEncounter()))
                             return BattleLitany;
 
                         //Lance Charge Feature
                         if (IsEnabled(CustomComboPreset.DRG_ST_Lance) &&
-                            ActionReady(LanceCharge) &&
-                            (DRG_ST_Lance_SubOption == 0 || InBossEncounter()))
+                            ActionReady(LanceCharge) && !LanceChargeHeld(burst, hold) &&
+                            BurstRules.GateOpen(burst, GateKind.BossOnly, DRG_ST_Lance_SubOption == 0 || InBossEncounter()))
                             return LanceCharge;
                     }
 
@@ -257,7 +266,8 @@ internal partial class DRG : Melee
                     {
                         //Life Surge Feature
                         if (IsEnabled(CustomComboPreset.DRG_ST_LifeSurge) &&
-                            UseLifeSurge())
+                            UseLifeSurge(BurstRules.GateOpen(burst, GateKind.AlignmentWait, false)) &&
+                            !LifeSurgeHeld(burst, hold))
                             return LifeSurge;
 
                         //Mirage Feature
@@ -266,7 +276,8 @@ internal partial class DRG : Melee
                             HasStatusEffect(Buffs.DiveReady) &&
                             (OriginalHook(Jump) is MirageDive) &&
                             ((DRG_ST_DoubleMirage &&
-                              DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul))) ||
+                              BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                            DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))) ||
                              !DRG_ST_DoubleMirage))
                             return MirageDive;
 
@@ -279,7 +290,7 @@ internal partial class DRG : Melee
 
                         //Geirskogul Feature
                         if (IsEnabled(CustomComboPreset.DRG_ST_Geirskogul) &&
-                            ActionReady(Geirskogul) &&
+                            ActionReady(Geirskogul) && !geirHeld &&
                             !LoTDActive)
                             return Geirskogul;
 
@@ -314,14 +325,14 @@ internal partial class DRG : Melee
                              DRG_ST_Jump_Options[0] && !IsMoving()) &&
                             (!DRG_ST_Jump_Options[1] ||
                              DRG_ST_Jump_Options[1] && InMeleeRange()) &&
-                            ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump))
+                            ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump) && !JumpHeld(burst, hold))
                         {
                             if (!LevelChecked(HighJump))
                                 return Jump;
 
                             if (LevelChecked(HighJump) &&
                                 ((DRG_ST_DoubleMirage &&
-                                  (GetCooldownRemainingTime(Geirskogul) < 13 || LoTDActive)) ||
+                                  DrgBurstPolicy.AlignOpen(burst, false, GetCooldownRemainingTime(Geirskogul) < 13 || LoTDActive)) ||
                                  !DRG_ST_DoubleMirage))
                                 return (HighJump);
                         }
@@ -334,7 +345,8 @@ internal partial class DRG : Melee
                              DRG_ST_DragonfireDive_Options[1] && InMeleeRange()) &&
                             ActionReady(DragonfireDive) &&
                             !HasStatusEffect(Buffs.DragonsFlight) &&
-                            (LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                            DrgBurstPolicy.AlignOpen(burst, geirHeld, LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                        !DragonfireDiveHeld(burst, hold) &&
                             DashAllowed(DragonfireDive))
                             return DragonfireDive;
                     }
@@ -419,8 +431,12 @@ internal partial class DRG : Melee
             if (actionID is not DoomSpike)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool geirHeld = GeirskogulHeld(burst, hold);
+
             if (!LevelChecked(DoomSpike))
-                return DRG_ST_SimpleMode.Rotation(TrueThrust);
+                return DRG_ST_SimpleMode.Rotation(TrueThrust, burst, hold);
 
             if (Variant.CanCure(CustomComboPreset.DRG_Variant_Cure, DRG_Variant_Cure))
                 return Variant.Cure;
@@ -445,15 +461,15 @@ internal partial class DRG : Melee
                 if (CanDRGWeave())
                 {
                     //Lance Charge Feature
-                    if (ActionReady(LanceCharge))
+                    if (ActionReady(LanceCharge) && !LanceChargeHeld(burst, hold))
                         return LanceCharge;
 
                     //Battle Litany Feature
-                    if (ActionReady(BattleLitany))
+                    if (ActionReady(BattleLitany) && !BattleLitanyHeld(burst, hold))
                         return BattleLitany;
 
                     //Life Surge Feature
-                    if (ActionReady(LifeSurge) &&
+                    if (ActionReady(LifeSurge) && !LifeSurgeHeld(burst, hold) &&
                         !HasStatusEffect(Buffs.LifeSurge) &&
                         (JustUsed(SonicThrust) && LevelChecked(CoerthanTorment) ||
                          JustUsed(DoomSpike) && LevelChecked(SonicThrust) ||
@@ -467,7 +483,7 @@ internal partial class DRG : Melee
                         return WyrmwindThrust;
 
                     //Geirskogul Feature
-                    if (ActionReady(Geirskogul) &&
+                    if (ActionReady(Geirskogul) && !geirHeld &&
                         !LoTDActive)
                         return Geirskogul;
 
@@ -484,7 +500,8 @@ internal partial class DRG : Melee
                     if (ActionReady(MirageDive) &&
                         HasStatusEffect(Buffs.DiveReady) &&
                         (OriginalHook(Jump) is MirageDive) &&
-                        DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))
+                        BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                            DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul))))
                         return MirageDive;
 
                     //Nastrond Feature
@@ -497,7 +514,7 @@ internal partial class DRG : Melee
                 if (CanDRGWeave(0.8f))
                 {
                     //(High) Jump Feature   
-                    if (ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump))
+                    if (ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump) && !JumpHeld(burst, hold))
                         return (LevelChecked(HighJump))
                             ? HighJump
                             : Jump;
@@ -505,7 +522,8 @@ internal partial class DRG : Melee
                     //Dragonfire Dive Feature
                     if (ActionReady(DragonfireDive) &&
                         !HasStatusEffect(Buffs.DragonsFlight) && InMeleeRange() &&
-                        (LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                        DrgBurstPolicy.AlignOpen(burst, geirHeld, LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                        !DragonfireDiveHeld(burst, hold) &&
                         DashAllowed(DragonfireDive))
                         return DragonfireDive;
                 }
@@ -560,6 +578,10 @@ internal partial class DRG : Melee
             if (actionID is not DoomSpike)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool geirHeld = GeirskogulHeld(burst, hold);
+
             if (Variant.CanCure(CustomComboPreset.DRG_Variant_Cure, DRG_Variant_Cure))
                 return Variant.Cure;
 
@@ -586,14 +608,14 @@ internal partial class DRG : Melee
                     {
                         //Lance Charge Feature
                         if (IsEnabled(CustomComboPreset.DRG_AoE_Lance) &&
-                            ActionReady(LanceCharge) &&
-                            GetTargetHPPercent() >= DRG_AoE_LanceChargeHP)
+                            ActionReady(LanceCharge) && !LanceChargeHeld(burst, hold) &&
+                            BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() >= DRG_AoE_LanceChargeHP))
                             return LanceCharge;
 
                         //Battle Litany Feature
                         if (IsEnabled(CustomComboPreset.DRG_AoE_Litany) &&
-                            ActionReady(BattleLitany) &&
-                            GetTargetHPPercent() >= DRG_AoE_LitanyHP)
+                            ActionReady(BattleLitany) && !BattleLitanyHeld(burst, hold) &&
+                            BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() >= DRG_AoE_LitanyHP))
                             return BattleLitany;
                     }
 
@@ -601,7 +623,7 @@ internal partial class DRG : Melee
                     {
                         //Life Surge Feature
                         if (IsEnabled(CustomComboPreset.DRG_AoE_LifeSurge) &&
-                            ActionReady(LifeSurge) &&
+                            ActionReady(LifeSurge) && !LifeSurgeHeld(burst, hold) &&
                             !HasStatusEffect(Buffs.LifeSurge) &&
                             (JustUsed(SonicThrust) && LevelChecked(CoerthanTorment) ||
                              JustUsed(DoomSpike) && LevelChecked(SonicThrust) ||
@@ -617,7 +639,7 @@ internal partial class DRG : Melee
 
                         //Geirskogul Feature
                         if (IsEnabled(CustomComboPreset.DRG_AoE_Geirskogul) &&
-                            ActionReady(Geirskogul) &&
+                            ActionReady(Geirskogul) && !geirHeld &&
                             !LoTDActive)
                             return Geirskogul;
 
@@ -638,7 +660,8 @@ internal partial class DRG : Melee
                             ActionReady(MirageDive) &&
                             HasStatusEffect(Buffs.DiveReady) &&
                             (OriginalHook(Jump) is MirageDive) &&
-                            DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul)))
+                            BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                            DrgPolicy.MirageDiveNow(LoTDActive, GetStatusEffectRemainingTime(Buffs.DiveReady), GCDTotal, GetCooldownRemainingTime(Geirskogul))))
                             return MirageDive;
 
                         //Nastrond Feature
@@ -660,7 +683,7 @@ internal partial class DRG : Melee
                              DRG_AoE_Jump_Options[0] && !IsMoving()) &&
                             (!DRG_AoE_Jump_Options[1] ||
                              DRG_AoE_Jump_Options[1] && InMeleeRange()) &&
-                            ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump))
+                            ActionReady(Jump) && (OriginalHook(Jump) is Jump or HighJump) && !JumpHeld(burst, hold))
                             return (LevelChecked(HighJump))
                                 ? HighJump
                                 : Jump;
@@ -673,7 +696,8 @@ internal partial class DRG : Melee
                              DRG_AoE_DragonfireDive_Options[1] && InMeleeRange()) &&
                             ActionReady(DragonfireDive) &&
                             !HasStatusEffect(Buffs.DragonsFlight) &&
-                            (LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                            DrgBurstPolicy.AlignOpen(burst, geirHeld, LoTDActive || !TraitLevelChecked(Traits.LifeOfTheDragon)) &&
+                        !DragonfireDiveHeld(burst, hold) &&
                             DashAllowed(DragonfireDive))
                             return DragonfireDive;
                     }
