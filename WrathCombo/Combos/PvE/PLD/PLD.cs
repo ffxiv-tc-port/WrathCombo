@@ -169,7 +169,7 @@ internal partial class PLD : Tank
                             }
 
                             // Level 68+
-                            else if (cooldownRequiescat < 0.5f && hasRequiescatMP && canEarlyWeave && (ComboAction is RoyalAuthority || afterOpener))
+                            else if (cooldownRequiescat < 0.5f && hasRequiescatMP && canEarlyWeave && (PldPolicy.AfterRoyalAuthority(ComboAction is RoyalAuthority, JustUsed(RoyalAuthority, 2.5f)) || afterOpener))
                                 return OriginalHook(FightOrFlight);
                         }
 
@@ -518,7 +518,7 @@ internal partial class PLD : Tank
                             }
 
                             // Level 68+
-                            else if (cooldownRequiescat < 0.5f && hasRequiescatMP && canEarlyWeave && (ComboAction is RoyalAuthority || afterOpener))
+                            else if (cooldownRequiescat < 0.5f && hasRequiescatMP && canEarlyWeave && (PldPolicy.AfterRoyalAuthority(ComboAction is RoyalAuthority, JustUsed(RoyalAuthority, 2.5f)) || afterOpener))
                                 return OriginalHook(FightOrFlight);
                         }
 

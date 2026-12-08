@@ -42,4 +42,11 @@ internal static class PldPolicy
 
     /// <summary> 範圍主技能（日全蝕 6 級）還沒學會時，範圍連段改回傳單體連擊。 </summary>
     internal static bool AoEFallsBackToSingle(bool aoeStarterLearned) => !aoeStarterLearned;
+
+    /// <summary>
+    ///     68～89 級戰逃反應（連帶安魂祈禱）的「剛打完王權劍」：遊戲的連擊紀錄或 WC 自己的施放紀錄任一成立。
+    ///     王權劍是連擊終點，遊戲若在終點後清掉連擊紀錄，只看前者兩招就永遠不放。
+    /// </summary>
+    internal static bool AfterRoyalAuthority(bool comboActionIsRoyalAuthority, bool justUsedRoyalAuthority) =>
+        comboActionIsRoyalAuthority || justUsedRoyalAuthority;
 }
