@@ -48,6 +48,7 @@ internal static class BurstControl
         [SMN.ClassID] = SMN.BurstJob,
         [WAR.JobID] = WAR.BurstJob,
         [WAR.ClassID] = WAR.BurstJob,
+        [VPR.JobID] = VPR.BurstJob,
     };
 
     private static ManualBurst _manual;

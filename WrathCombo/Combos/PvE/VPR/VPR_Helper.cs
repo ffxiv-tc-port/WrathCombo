@@ -1,10 +1,12 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using System;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.VPR.Config;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 namespace WrathCombo.Combos.PvE;
@@ -93,9 +95,74 @@ internal partial class VPR
         Role.CanTrueNorth() &&
         VprPolicy.SecondCoilWrongSide(TargetNeedsPositionals(), nextCoil == SwiftskinsCoil, OnTargetsFlank(), OnTargetsRear());
 
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 毒蛇接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new VprBurstJob();
+
+    private sealed class VprBurstJob : IBurstJob
+    {
+        public string JobName => "毒蛇劍士";
+
+        public BurstProfile Profile => VprBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(VPR_Burst_Participate, row, VPR_Burst_HoldFrom, VPR_Burst_BurstAt, out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            LevelChecked(Vicewinder)
+                ? $"靈力值 {SerpentOffering}｜飛蛇之魂 {RattlingCoilStacks} 層｜蛇靈氣冷卻 {(LevelChecked(SerpentsIre) ? $"{IreCD:F1} 秒" : "未學")}｜" +
+                  $"壹之蛇 {GetRemainingCharges(Vicewinder)}/{GetMaxCharges(Vicewinder)} 次"
+                : "65 級前沒有可保留的技能";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>VPR_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(VprBurstPolicy.Profile) : VPR_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, VprBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, VprBurstPolicy.Profile, (int)slot, facts);
+
+    internal static bool IreHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, VprBurstPolicy.Slot.SerpentsIre, default);
+
+    internal static bool ReawakenHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, VprBurstPolicy.Slot.Reawaken,
+            VprBurstPolicy.ReawakenFacts(SerpentOffering, StatusLeft(Buffs.ReadyToReawaken)));
+
+    internal static bool UncoiledHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, VprBurstPolicy.Slot.UncoiledFury,
+            VprBurstPolicy.CoilFacts(RattlingCoilStacks, TraitLevelChecked(Traits.EnhancedVipersRattle)));
+
+    internal static bool VicewinderHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, VprBurstPolicy.Slot.Vicewinder,
+            HoldFacts.ForCharges(GetRemainingCharges(Vicewinder), GetMaxCharges(Vicewinder)));
+
+    internal static bool VicepitHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, VprBurstPolicy.Slot.Vicepit,
+            HoldFacts.ForCharges(GetRemainingCharges(Vicepit), GetMaxCharges(Vicepit)));
+
+    /// <summary> 見 <see cref="VprBurstPolicy.ReawakenBurstNow" />。 </summary>
+    internal static bool ReawakenBurstNow(in BurstContext ctx) =>
+        ctx.Mode == BurstMode.Burst &&
+        VprBurstPolicy.ReawakenBurstNow(ctx, SerpentOffering, HasStatusEffect(Buffs.ReadyToReawaken));
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
+
+    #endregion
+
     #region Reawaken
 
-    internal static bool UseReawaken()
+    /// <param name="burstNow"> 爆發控制要求現在開（<see cref="ReawakenBurstNow" />）；只略過時機判斷，前置條件照舊。 </param>
+    internal static bool UseReawaken(bool burstNow = false)
     {
         if (LevelChecked(Reawaken) && !HasStatusEffect(Buffs.Reawakened) && InActionRange(Reawaken) &&
             !HasStatusEffect(Buffs.HuntersVenom) && !HasStatusEffect(Buffs.SwiftskinsVenom) &&
@@ -104,6 +171,9 @@ internal partial class VPR
             VprPolicy.ReawakenComboGate(ComboTimer, GCD,
                 HasStatusEffect(Buffs.ReadyToReawaken), GetStatusEffectRemainingTime(Buffs.ReadyToReawaken)))
         {
+            if (burstNow)
+                return true;
+
             //Use whenever
             if (SerpentOffering >= 50 && TargetIsBoss() &&
                 ((IsEnabled(CustomComboPreset.VPR_ST_SimpleMode) && GetTargetHPPercent() < 5) ||

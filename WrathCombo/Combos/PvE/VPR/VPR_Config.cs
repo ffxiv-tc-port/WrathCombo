@@ -1,4 +1,6 @@
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
+using WrathCombo.Window.Functions;
 using ECommons.LanguageHelpers;
 using WrathCombo.Extensions;
 using static WrathCombo.Window.Functions.UserConfig;
@@ -12,6 +14,10 @@ internal partial class VPR
         {
             switch (preset)
             {
+                case CustomComboPreset.VPR_ST_AdvancedMode:
+                    DrawBurstOptions();
+                    break;
+
                 case CustomComboPreset.VPR_ST_Opener:
                     DrawBossOnlyChoice(VPR_Balance_Content);
 
@@ -128,6 +134,25 @@ internal partial class VPR
             }
         }
 
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(VPR_Burst_Participate, VPR_Burst_HoldFrom, VPR_Burst_BurstAt, VPR_Burst_Hold,
+                VprBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)VprBurstPolicy.Slot.SerpentsIre, SerpentsIre.ActionName(),
+                        "整段扣住，爆發時立刻放；爆發時也不管「只在首領戰」設定。"),
+                    new((int)VprBurstPolicy.Slot.Reawaken, Reawaken.ActionName(),
+                        "靈力值留到爆發；靈力值 ≥ 90（下一個參之牙會溢出）或祖靈降臨預備剩 8 秒內照放。\n" +
+                        "爆發時靈力值夠就開，不等 1 分鐘／2 分鐘的對齊窗；連擊、狀態快到期的前置照舊。"),
+                    new((int)VprBurstPolicy.Slot.UncoiledFury, UncoiledFury.ActionName(),
+                        "飛蛇之魂存到上限，滿了照放；離開近戰時也只在滿層才放，平常改用飛蛇之牙。爆發時不留保留層數。"),
+                    new((int)VprBurstPolicy.Slot.Vicewinder, Vicewinder.ActionName(),
+                        "只扣最後一次：滿 2 次時照放一次，充能不會停。爆發時不等蛇靈氣。"),
+                    new((int)VprBurstPolicy.Slot.Vicepit, Vicepit.ActionName(),
+                        "範圍循環，規則同上（與壹之蛇共用次數）。"),
+                ],
+                "毒蛇：65 級前這些技能都還沒學會，保留期間照一般循環打、什麼都不扣。\n" +
+                "死者宮殿 51 層以上同步 60 級，所以在 180 層這一列不會改變出招；簡易模式照各項預設勾選。");
+
         #region Variables
 
         public static UserInt
@@ -148,12 +173,18 @@ internal partial class VPR
             VPR_AoE_SecondWind_Threshold = new("VPR_AoE_SecondWindThreshold", 40),
             VPR_AoE_Bloodbath_Threshold = new("VPR_AoE_BloodbathThreshold", 30),
             VPR_ReawakenLegacyButton = new("VPR_ReawakenLegacyButton", 0),
-            VPR_VariantCure = new("VPR_VariantCure", 50);
+            VPR_VariantCure = new("VPR_VariantCure", 50),
+            VPR_Burst_HoldFrom = new("VPR_Burst_HoldFrom", 40),
+            VPR_Burst_BurstAt = new("VPR_Burst_BurstAt", 15);
 
         public static UserBool
             VPR_Opener_ExcludeUF = new("VPR_Opener_ExcludeUF"),
             VPR_ST_RangedUptimeUncoiledFury = new("VPR_ST_RangedUptimeUncoiledFury"),
-            VPR_TrueNortVicewinder = new("VPR_TrueNortVicewinder");
+            VPR_TrueNortVicewinder = new("VPR_TrueNortVicewinder"),
+            VPR_Burst_Participate = new("VPR_Burst_Participate", true);
+
+        public static UserBoolArray
+            VPR_Burst_Hold = new("VPR_Burst_Hold", BurstJobKit.DefaultMask(VprBurstPolicy.Profile));
 
         #endregion
     }

@@ -1,4 +1,5 @@
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.VPR.Config;
 namespace WrathCombo.Combos.PvE;
 
@@ -53,6 +54,9 @@ internal partial class VPR : Melee
             if (actionID is not SteelFangs)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.VPR_Variant_Cure, VPR_VariantCure))
                 return Variant.Cure;
@@ -73,7 +77,7 @@ internal partial class VPR : Melee
             {
                 //Serpents Ire
                 if (InCombat() && !CappedOnCoils() &&
-                    ActionReady(SerpentsIre))
+                    ActionReady(SerpentsIre) && !IreHeld(burst, hold))
                     return SerpentsIre;
 
                 // Legacy Weaves
@@ -101,7 +105,7 @@ internal partial class VPR : Melee
 
             //Ranged
             if (LevelChecked(WrithingSnap) && !InMeleeRange() && HasBattleTarget())
-                return HasRattlingCoilStack()
+                return HasRattlingCoilStack() && !UncoiledHeld(burst, hold)
                     ? UncoiledFury
                     : WrithingSnap;
 
@@ -129,7 +133,7 @@ internal partial class VPR : Melee
             }
 
             //Reawakend Usage
-            if (UseReawaken())
+            if (UseReawaken(ReawakenBurstNow(burst)) && !ReawakenHeld(burst, hold))
                 return Reawaken;
 
             //Overcap protection
@@ -143,8 +147,8 @@ internal partial class VPR : Melee
             if (HasStatusEffect(Buffs.Swiftscaled) && !IsComboExpiring(3) &&
                 ActionReady(Vicewinder) && !HasStatusEffect(Buffs.Reawakened) &&
                 InMeleeRange() &&
-                ((IreCD >= GCD * 5) || !LevelChecked(SerpentsIre)) &&
-                !IsVenomExpiring(3) && !IsHoningExpiring(3))
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait, (IreCD >= GCD * 5) || !LevelChecked(SerpentsIre)) &&
+                !IsVenomExpiring(3) && !IsHoningExpiring(3) && !VicewinderHeld(burst, hold))
                 return TrueNorthBeforeVicewinder()
                     ? Role.TrueNorth
                     : Vicewinder;
@@ -159,7 +163,7 @@ internal partial class VPR : Melee
                 !HasStatusEffect(Buffs.Reawakened) && !HasStatusEffect(Buffs.ReadyToReawaken) &&
                 !WasLastWeaponskill(Ouroboros) &&
                 !IsEmpowermentExpiring(6) && !IsVenomExpiring(3) &&
-                !IsHoningExpiring(3))
+                !IsHoningExpiring(3) && !UncoiledHeld(burst, hold))
                 return UncoiledFury;
 
             //Reawaken combo
@@ -217,6 +221,9 @@ internal partial class VPR : Melee
             if (actionID is not SteelFangs)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+
             // Opener for VPR
             if (IsEnabled(CustomComboPreset.VPR_ST_Opener) &&
                 Opener().FullOpener(ref actionID))
@@ -242,7 +249,8 @@ internal partial class VPR : Melee
                 //Serpents Ire
                 if (IsEnabled(CustomComboPreset.VPR_ST_SerpentsIre) && InCombat() &&
                     !CappedOnCoils() && ActionReady(SerpentsIre) &&
-                    (VPR_ST_SerpentsIre_SubOption == 0 || InBossEncounter()))
+                    BurstRules.GateOpen(burst, GateKind.BossOnly, VPR_ST_SerpentsIre_SubOption == 0 || InBossEncounter()) &&
+                    !IreHeld(burst, hold))
                     return SerpentsIre;
 
                 // Death Rattle / Legacy Weaves
@@ -278,7 +286,7 @@ internal partial class VPR : Melee
             if (IsEnabled(CustomComboPreset.VPR_ST_RangedUptime) &&
                 LevelChecked(WrithingSnap) && !InMeleeRange() && HasBattleTarget())
                 return VPR_ST_RangedUptimeUncoiledFury &&
-                       HasRattlingCoilStack()
+                       HasRattlingCoilStack() && !UncoiledHeld(burst, hold)
                     ? UncoiledFury
                     : WrithingSnap;
 
@@ -310,8 +318,9 @@ internal partial class VPR : Melee
 
             //Reawakend Usage
             if (IsEnabled(CustomComboPreset.VPR_ST_Reawaken) &&
-                UseReawaken() &&
-                (VPR_ST_ReAwaken_SubOption == 0 || InBossEncounter()))
+                UseReawaken(ReawakenBurstNow(burst)) &&
+                BurstRules.GateOpen(burst, GateKind.BossOnly, VPR_ST_ReAwaken_SubOption == 0 || InBossEncounter()) &&
+                !ReawakenHeld(burst, hold))
                 return Reawaken;
 
             //Overcap protection
@@ -325,8 +334,9 @@ internal partial class VPR : Melee
             if (IsEnabled(CustomComboPreset.VPR_ST_Vicewinder) &&
                 HasStatusEffect(Buffs.Swiftscaled) && !IsComboExpiring(3) &&
                 ActionReady(Vicewinder) && !HasStatusEffect(Buffs.Reawakened) && InMeleeRange() &&
-                (IreCD >= GCD * 5 && InBossEncounter() || !InBossEncounter() || !LevelChecked(SerpentsIre)) &&
-                !IsVenomExpiring(3) && !IsHoningExpiring(3))
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                    IreCD >= GCD * 5 && InBossEncounter() || !InBossEncounter() || !LevelChecked(SerpentsIre)) &&
+                !IsVenomExpiring(3) && !IsHoningExpiring(3) && !VicewinderHeld(burst, hold))
                 return VPR_TrueNortVicewinder &&
                        TrueNorthBeforeVicewinder()
                     ? Role.TrueNorth
@@ -335,12 +345,12 @@ internal partial class VPR : Melee
             // Uncoiled Fury usage
             if (IsEnabled(CustomComboPreset.VPR_ST_UncoiledFury) && !IsComboExpiring(2) &&
                 ActionReady(UncoiledFury) && HasStatusEffect(Buffs.Swiftscaled) && HasStatusEffect(Buffs.HuntersInstinct) &&
-                (RattlingCoilStacks > VPR_ST_UncoiledFury_HoldCharges ||
+                (RattlingCoilStacks > BurstJobKit.PoolOrZero(burst, VPR_ST_UncoiledFury_HoldCharges) ||
                  GetTargetHPPercent() < VPR_ST_UncoiledFury_Threshold && HasRattlingCoilStack()) &&
                 !VicewinderReady && !HuntersCoilReady && !SwiftskinsCoilReady &&
                 !HasStatusEffect(Buffs.Reawakened) && !HasStatusEffect(Buffs.ReadyToReawaken) &&
                 !WasLastWeaponskill(Ouroboros) && !IsEmpowermentExpiring(3) &&
-                !IsVenomExpiring(2) && !IsHoningExpiring(2))
+                !IsVenomExpiring(2) && !IsHoningExpiring(2) && !UncoiledHeld(burst, hold))
                 return UncoiledFury;
 
             //Reawaken combo
@@ -414,6 +424,9 @@ internal partial class VPR : Melee
             if (!LevelChecked(SteelMaw))
                 return LowLevelSTFallback();
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.VPR_Variant_Cure, VPR_VariantCure))
                 return Variant.Cure;
@@ -455,7 +468,7 @@ internal partial class VPR : Melee
                         return OriginalHook(Twinblood);
 
                     //Serpents Ire usage
-                    if (!CappedOnCoils() && ActionReady(SerpentsIre))
+                    if (!CappedOnCoils() && ActionReady(SerpentsIre) && !IreHeld(burst, hold))
                         return SerpentsIre;
                 }
             }
@@ -482,7 +495,8 @@ internal partial class VPR : Melee
                 HasStatusEffect(Buffs.Swiftscaled) && HasStatusEffect(Buffs.HuntersInstinct) &&
                 !HasStatusEffect(Buffs.Reawakened) &&
                 !HasStatusEffect(Buffs.FellhuntersVenom) && !HasStatusEffect(Buffs.FellskinsVenom) &&
-                !HasStatusEffect(Buffs.PoisedForTwinblood) && !HasStatusEffect(Buffs.PoisedForTwinfang))
+                !HasStatusEffect(Buffs.PoisedForTwinblood) && !HasStatusEffect(Buffs.PoisedForTwinfang) &&
+                !ReawakenHeld(burst, hold))
                 return Reawaken;
 
             //Overcap protection
@@ -494,7 +508,8 @@ internal partial class VPR : Melee
             if (ActionReady(Vicepit) &&
                 !HasStatusEffect(Buffs.Reawakened) &&
                 InActionRange(Vicepit) &&
-                (IreCD >= GCD * 5 || !LevelChecked(SerpentsIre)))
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait, IreCD >= GCD * 5 || !LevelChecked(SerpentsIre)) &&
+                !VicepitHeld(burst, hold))
                 return Vicepit;
 
             // Uncoiled Fury usage
@@ -504,7 +519,8 @@ internal partial class VPR : Melee
                 !VicepitReady && !HuntersDenReady && !SwiftskinsDenReady &&
                 !HasStatusEffect(Buffs.Reawakened) && !HasStatusEffect(Buffs.FellskinsVenom) &&
                 !HasStatusEffect(Buffs.FellhuntersVenom) &&
-                !WasLastWeaponskill(JaggedMaw) && !WasLastWeaponskill(BloodiedMaw) && !WasLastAbility(SerpentsIre))
+                !WasLastWeaponskill(JaggedMaw) && !WasLastWeaponskill(BloodiedMaw) && !WasLastAbility(SerpentsIre) &&
+                !UncoiledHeld(burst, hold))
                 return UncoiledFury;
 
             //Reawaken combo
@@ -561,6 +577,9 @@ internal partial class VPR : Melee
             if (!LevelChecked(SteelMaw))
                 return LowLevelSTFallback();
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+
             // Variant Cure
             if (Variant.CanCure(CustomComboPreset.VPR_Variant_Cure, VPR_VariantCure))
                 return Variant.Cure;
@@ -610,7 +629,7 @@ internal partial class VPR : Melee
 
                     //Serpents Ire usage
                     if (IsEnabled(CustomComboPreset.VPR_AoE_SerpentsIre) &&
-                        !CappedOnCoils() && ActionReady(SerpentsIre))
+                        !CappedOnCoils() && ActionReady(SerpentsIre) && !IreHeld(burst, hold))
                         return SerpentsIre;
                 }
             }
@@ -634,14 +653,15 @@ internal partial class VPR : Melee
 
             //Reawakend Usage
             if (IsEnabled(CustomComboPreset.VPR_AoE_Reawaken) &&
-                GetTargetHPPercent() > VPR_AoE_Reawaken_Usage &&
+                BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() > VPR_AoE_Reawaken_Usage) &&
                 (HasStatusEffect(Buffs.ReadyToReawaken) || SerpentOffering >= 50) &&
                 LevelChecked(Reawaken) &&
                 HasStatusEffect(Buffs.Swiftscaled) && HasStatusEffect(Buffs.HuntersInstinct) &&
                 !HasStatusEffect(Buffs.Reawakened) &&
                 (InActionRange(Reawaken) || VPR_AoE_Reawaken_SubOption == 1) &&
                 !HasStatusEffect(Buffs.FellhuntersVenom) && !HasStatusEffect(Buffs.FellskinsVenom) &&
-                !HasStatusEffect(Buffs.PoisedForTwinblood) && !HasStatusEffect(Buffs.PoisedForTwinfang))
+                !HasStatusEffect(Buffs.PoisedForTwinblood) && !HasStatusEffect(Buffs.PoisedForTwinfang) &&
+                !ReawakenHeld(burst, hold))
                 return Reawaken;
 
             //Overcap protection
@@ -654,20 +674,22 @@ internal partial class VPR : Melee
             if (IsEnabled(CustomComboPreset.VPR_AoE_Vicepit) &&
                 ActionReady(Vicepit) && !HasStatusEffect(Buffs.Reawakened) &&
                 (InActionRange(Vicepit) || VPR_AoE_Vicepit_SubOption == 1) &&
-                (IreCD >= GCD * 5 || !LevelChecked(SerpentsIre)))
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait, IreCD >= GCD * 5 || !LevelChecked(SerpentsIre)) &&
+                !VicepitHeld(burst, hold))
                 return Vicepit;
 
             // Uncoiled Fury usage
             if (IsEnabled(CustomComboPreset.VPR_AoE_UncoiledFury) &&
                 ActionReady(UncoiledFury) &&
-                (RattlingCoilStacks > VPR_AoE_UncoiledFury_HoldCharges ||
+                (RattlingCoilStacks > BurstJobKit.PoolOrZero(burst, VPR_AoE_UncoiledFury_HoldCharges) ||
                  GetTargetHPPercent() < VPR_AoE_UncoiledFury_Threshold &&
                  HasRattlingCoilStack()) &&
                 HasStatusEffect(Buffs.Swiftscaled) && HasStatusEffect(Buffs.HuntersInstinct) &&
                 !VicepitReady && !HuntersDenReady && !SwiftskinsDenReady &&
                 !HasStatusEffect(Buffs.Reawakened) && !HasStatusEffect(Buffs.FellskinsVenom) &&
                 !HasStatusEffect(Buffs.FellhuntersVenom) &&
-                !WasLastWeaponskill(JaggedMaw) && !WasLastWeaponskill(BloodiedMaw) && !WasLastAbility(SerpentsIre))
+                !WasLastWeaponskill(JaggedMaw) && !WasLastWeaponskill(BloodiedMaw) && !WasLastAbility(SerpentsIre) &&
+                !UncoiledHeld(burst, hold))
                 return UncoiledFury;
 
             //Reawaken combo
