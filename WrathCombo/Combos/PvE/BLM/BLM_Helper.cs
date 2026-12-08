@@ -21,7 +21,7 @@ internal partial class BLM
         FirePhase && !ActionReady(Despair) && !ActionReady(FireSpam) && !ActionReady(FlareStar);
 
     internal static bool EndOfIcePhase =>
-        IcePhase && CurMp is MP.MaxMP && HasMaxUmbralHeartStacks;
+        IcePhase && BlmPolicy.IceDone(TraitLevelChecked(Traits.UmbralHeart), UmbralHearts, CurMp is MP.MaxMP);
 
     internal static bool EndOfIcePhaseAoEMaxLevel =>
         IcePhase && HasMaxUmbralHeartStacks && TraitLevelChecked(Traits.EnhancedAstralFire);
@@ -52,7 +52,7 @@ internal partial class BLM
             : Blizzard;
 
     internal static bool HasMaxUmbralHeartStacks =>
-        !TraitLevelChecked(Traits.UmbralHeart) || UmbralHearts is 3; //Returns true before you can have Umbral Hearts out of design
+        BlmPolicy.UmbralHeartsFull(UmbralHearts);
 
     internal static bool HasPolyglotStacks() =>
         PolyglotStacks > 0;

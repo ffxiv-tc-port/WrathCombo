@@ -489,7 +489,7 @@ internal partial class BLM : Caster
 
             if (IcePhase)
             {
-                if ((CurMp is MP.MaxMP || HasMaxUmbralHeartStacks) &&
+                if (BlmPolicy.AoEIceExit(TraitLevelChecked(Traits.UmbralHeart), UmbralHearts, CurMp, ActionReady(Flare)) &&
                     ActionReady(Transpose))
                     return Transpose;
 
@@ -595,7 +595,7 @@ internal partial class BLM : Caster
 
             if (IcePhase)
             {
-                if (HasMaxUmbralHeartStacks || CurMp is MP.MaxMP)
+                if (BlmPolicy.AoEIceExit(TraitLevelChecked(Traits.UmbralHeart), UmbralHearts, CurMp, ActionReady(Flare)))
                 {
                     if (IsNotEnabled(CustomComboPreset.BLM_AoE_Transpose) &&
                         LevelChecked(Fire2) && TraitLevelChecked(Traits.AspectMasteryIII))

@@ -39,4 +39,18 @@ internal static class BlmPolicy
     /// <summary> 冰階段 MP 已滿、沒有大火焰也沒有星靈移位（1～3 級）時打火焰解除靈極冰，否則會一直打暴雪。 </summary>
     internal static bool IceFullToFire(bool fire3Learned, bool transposeLearned) =>
         !fire3Learned && !transposeLearned;
+
+    /// <summary> 靈極心滿 3 層。58 級前沒有靈極心，恆為假（不再當成「已滿」）。 </summary>
+    internal static bool UmbralHeartsFull(int hearts) => hearts == 3;
+
+    /// <summary> 冰階段收尾：MP 已滿且靈極心已滿；58 級前沒有靈極心，只看 MP。 </summary>
+    internal static bool IceDone(bool heartTraitLearned, int hearts, bool mpFull) =>
+        mpFull && (!heartTraitLearned || hearts == 3);
+
+    /// <summary>
+    ///     範圍冰階段要不要回火：靈極心滿 3 層；58 級前能放火光時 MP ≥ 5000；或 MP 全滿。
+    ///     58 級前若照「靈極心已滿」判，冰階段第一發就離開，帶著不滿的 MP 回火。
+    /// </summary>
+    internal static bool AoEIceExit(bool heartTraitLearned, int hearts, uint mp, bool flareReady) =>
+        hearts == 3 || !heartTraitLearned && flareReady && mp >= 5000 || mp >= MaxMp;
 }
