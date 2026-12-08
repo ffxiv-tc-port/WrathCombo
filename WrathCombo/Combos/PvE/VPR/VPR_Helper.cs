@@ -100,7 +100,9 @@ internal partial class VPR
         if (LevelChecked(Reawaken) && !HasStatusEffect(Buffs.Reawakened) && InActionRange(Reawaken) &&
             !HasStatusEffect(Buffs.HuntersVenom) && !HasStatusEffect(Buffs.SwiftskinsVenom) &&
             !HasStatusEffect(Buffs.PoisedForTwinblood) && !HasStatusEffect(Buffs.PoisedForTwinfang) &&
-            !IsEmpowermentExpiring(6))
+            !IsEmpowermentExpiring(6) &&
+            VprPolicy.ReawakenComboGate(ComboTimer, GCD,
+                HasStatusEffect(Buffs.ReadyToReawaken), GetStatusEffectRemainingTime(Buffs.ReadyToReawaken)))
         {
             //Use whenever
             if (SerpentOffering >= 50 && TargetIsBoss() &&

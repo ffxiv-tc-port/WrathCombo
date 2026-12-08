@@ -114,14 +114,18 @@ internal partial class VPR : Melee
                     (!OnTargetsFlank() ||
                      !TargetNeedsPositionals()) ||
                     HuntersCoilReady)
-                    return SwiftskinsCoil;
+                    return HuntersCoilReady && TrueNorthForSecondCoil(SwiftskinsCoil)
+                        ? Role.TrueNorth
+                        : SwiftskinsCoil;
 
                 // Hunter's Coil
                 if (VicewinderReady &&
                     (!OnTargetsRear() ||
                      !TargetNeedsPositionals()) ||
                     SwiftskinsCoilReady)
-                    return HuntersCoil;
+                    return SwiftskinsCoilReady && TrueNorthForSecondCoil(HuntersCoil)
+                        ? Role.TrueNorth
+                        : HuntersCoil;
             }
 
             //Reawakend Usage
@@ -141,7 +145,7 @@ internal partial class VPR : Melee
                 InMeleeRange() &&
                 ((IreCD >= GCD * 5) || !LevelChecked(SerpentsIre)) &&
                 !IsVenomExpiring(3) && !IsHoningExpiring(3))
-                return Role.CanTrueNorth()
+                return TrueNorthBeforeVicewinder()
                     ? Role.TrueNorth
                     : Vicewinder;
 
@@ -183,7 +187,7 @@ internal partial class VPR : Melee
                         LevelChecked(HindstingStrike))
                         return Role.CanTrueNorth() &&
                                (!OnTargetsRear() && HasStatusEffect(Buffs.HindsbaneVenom) ||
-                                OnTargetsFlank() && HasStatusEffect(Buffs.FlanksbaneVenom))
+                                !OnTargetsFlank() && HasStatusEffect(Buffs.FlanksbaneVenom))
                             ? Role.TrueNorth
                             : OriginalHook(ReavingFangs);
                 }
@@ -260,12 +264,12 @@ internal partial class VPR : Melee
 
                 //Vice Twin Weaves
                 if (IsEnabled(CustomComboPreset.VPR_ST_VicewinderWeaves) &&
-                    !HasStatusEffect(Buffs.Reawakened) && InMeleeRange())
+                    !HasStatusEffect(Buffs.Reawakened))
                 {
-                    if (HasStatusEffect(Buffs.HuntersVenom))
+                    if (HasStatusEffect(Buffs.HuntersVenom) && InActionRange(OriginalHook(Twinfang)))
                         return OriginalHook(Twinfang);
 
-                    if (HasStatusEffect(Buffs.SwiftskinsVenom))
+                    if (HasStatusEffect(Buffs.SwiftskinsVenom) && InActionRange(OriginalHook(Twinblood)))
                         return OriginalHook(Twinblood);
                 }
             }
@@ -288,14 +292,20 @@ internal partial class VPR : Melee
                     (!OnTargetsFlank() ||
                      !TargetNeedsPositionals()) ||
                     HuntersCoilReady)
-                    return SwiftskinsCoil;
+                    return (IsEnabled(CustomComboPreset.VPR_TrueNorthDynamic) || VPR_TrueNortVicewinder) &&
+                           HuntersCoilReady && TrueNorthForSecondCoil(SwiftskinsCoil)
+                        ? Role.TrueNorth
+                        : SwiftskinsCoil;
 
                 // Hunter's Coil
                 if (VicewinderReady &&
                     (!OnTargetsRear() ||
                      !TargetNeedsPositionals()) ||
                     SwiftskinsCoilReady)
-                    return HuntersCoil;
+                    return (IsEnabled(CustomComboPreset.VPR_TrueNorthDynamic) || VPR_TrueNortVicewinder) &&
+                           SwiftskinsCoilReady && TrueNorthForSecondCoil(HuntersCoil)
+                        ? Role.TrueNorth
+                        : HuntersCoil;
             }
 
             //Reawakend Usage
@@ -318,7 +328,7 @@ internal partial class VPR : Melee
                 (IreCD >= GCD * 5 && InBossEncounter() || !InBossEncounter() || !LevelChecked(SerpentsIre)) &&
                 !IsVenomExpiring(3) && !IsHoningExpiring(3))
                 return VPR_TrueNortVicewinder &&
-                       Role.CanTrueNorth()
+                       TrueNorthBeforeVicewinder()
                     ? Role.TrueNorth
                     : Vicewinder;
 
@@ -329,7 +339,8 @@ internal partial class VPR : Melee
                  GetTargetHPPercent() < VPR_ST_UncoiledFury_Threshold && HasRattlingCoilStack()) &&
                 !VicewinderReady && !HuntersCoilReady && !SwiftskinsCoilReady &&
                 !HasStatusEffect(Buffs.Reawakened) && !HasStatusEffect(Buffs.ReadyToReawaken) &&
-                !WasLastWeaponskill(Ouroboros) && !IsEmpowermentExpiring(3))
+                !WasLastWeaponskill(Ouroboros) && !IsEmpowermentExpiring(3) &&
+                !IsVenomExpiring(2) && !IsHoningExpiring(2))
                 return UncoiledFury;
 
             //Reawaken combo
@@ -455,6 +466,10 @@ internal partial class VPR : Melee
                 if (SwiftskinsDenReady &&
                     InActionRange(HuntersDen))
                     return HuntersDen;
+
+                if (HuntersDenReady &&
+                    InActionRange(SwiftskinsDen))
+                    return SwiftskinsDen;
 
                 if (VicepitReady &&
                     InActionRange(SwiftskinsDen))
@@ -608,6 +623,10 @@ internal partial class VPR : Melee
                     (InActionRange(HuntersDen) || VPR_AoE_VicepitCombo_SubOption == 1))
                     return HuntersDen;
 
+                if (HuntersDenReady &&
+                    (InActionRange(SwiftskinsDen) || VPR_AoE_VicepitCombo_SubOption == 1))
+                    return SwiftskinsDen;
+
                 if (VicepitReady &&
                     (InActionRange(SwiftskinsDen) || VPR_AoE_VicepitCombo_SubOption == 1))
                     return SwiftskinsDen;
@@ -757,6 +776,9 @@ internal partial class VPR : Melee
 
                     if (SwiftskinsDenReady)
                         return HuntersDen;
+
+                    if (HuntersDenReady)
+                        return SwiftskinsDen;
 
                     if (VicepitReady)
                         return SwiftskinsDen;
