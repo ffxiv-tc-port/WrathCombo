@@ -53,13 +53,8 @@ internal partial class DNC
     /// </remarks>
     private static bool EnemyIn15Yalms => NumberOfEnemiesInRange(FinishingMove) > 0;
 
-    /// <summary>
-    ///     Checks if any enemy is within 8 yalms.
-    /// </summary>
-    /// <remarks>
-    ///     This is used for <see cref="Improvisation" />.
-    /// </remarks>
-    private static bool EnemyIn8Yalms => NumberOfEnemiesInRange(Improvisation) > 0;
+    /// <summary> 即興表演（自身 8 米）範圍內的隊友數。 </summary>
+    private static int AlliesIn8Yalms => NumberOfAlliesInRange(Improvisation);
 
     /// <summary> 技巧舞步結束窗內壓住標準舞步，只在學會結束動作後（讓結束動作接手）。 </summary>
     private static bool ShouldHoldStandardForFinishingMove =>

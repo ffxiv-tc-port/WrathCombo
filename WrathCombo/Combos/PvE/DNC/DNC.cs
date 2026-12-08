@@ -301,9 +301,9 @@ internal partial class DNC : PhysicalRanged
                 // ST Improvisation
                 if (IsEnabled(Preset.DNC_ST_Adv_Improvisation) &&
                     ActionReady(Improvisation) &&
-                    !HasStatusEffect(Buffs.TechnicalFinish) &&
                     InCombat() &&
-                    EnemyIn8Yalms)
+                    !HasStatusEffect(Buffs.TechnicalFinish) &&
+                    DncPolicy.EnoughAlliesForImprovisation(AlliesIn8Yalms))
                     return Improvisation;
             }
 
@@ -376,14 +376,9 @@ internal partial class DNC : PhysicalRanged
                 return Tillana;
 
             // ST Saber Dance
-            if (IsEnabled(Preset.DNC_ST_Adv_SaberDance) &&
-                ActionReady(SaberDance) &&
-                Gauge.Esprit >=
-                Config.DNC_ST_Adv_SaberThreshold || // Above esprit threshold use
-                (HasStatusEffect(Buffs.TechnicalFinish) &&
-                 Gauge.Esprit >= 50) && // Burst
-                (GetCooldownRemainingTime(TechnicalStep) > 5 ||
-                 IsOffCooldown(TechnicalStep))) // Tech is up
+            if (DncPolicy.AdvancedSaberDance(IsEnabled(Preset.DNC_ST_Adv_SaberDance), ActionReady(SaberDance),
+                    Gauge.Esprit, Config.DNC_ST_Adv_SaberThreshold, HasStatusEffect(Buffs.TechnicalFinish),
+                    GetCooldownRemainingTime(TechnicalStep), IsOffCooldown(TechnicalStep)))
                 return SaberDance;
 
             // ST combos and burst attacks
@@ -882,8 +877,9 @@ internal partial class DNC : PhysicalRanged
                 // AoE Improvisation
                 if (IsEnabled(Preset.DNC_AoE_Adv_Improvisation) &&
                     ActionReady(Improvisation) &&
-                    !HasStatusEffect(Buffs.TechnicalStep) &&
-                    InCombat())
+                    InCombat() &&
+                    !HasStatusEffect(Buffs.TechnicalFinish) &&
+                    DncPolicy.EnoughAlliesForImprovisation(AlliesIn8Yalms))
                     return Improvisation;
             }
 
@@ -956,14 +952,9 @@ internal partial class DNC : PhysicalRanged
                 return Tillana;
 
             // AoE Saber Dance
-            if (IsEnabled(Preset.DNC_AoE_Adv_SaberDance) &&
-                ActionReady(SaberDance) &&
-                Gauge.Esprit >=
-                Config.DNC_ST_Adv_SaberThreshold || // Above esprit threshold use
-                (HasStatusEffect(Buffs.TechnicalFinish) &&
-                 Gauge.Esprit >= 50) && // Burst
-                (GetCooldownRemainingTime(TechnicalStep) > 5 ||
-                 IsOffCooldown(TechnicalStep))) // Tech is up
+            if (DncPolicy.AdvancedSaberDance(IsEnabled(Preset.DNC_AoE_Adv_SaberDance), ActionReady(SaberDance),
+                    Gauge.Esprit, Config.DNC_AoE_Adv_SaberThreshold, HasStatusEffect(Buffs.TechnicalFinish),
+                    GetCooldownRemainingTime(TechnicalStep), IsOffCooldown(TechnicalStep)))
                 return SaberDance;
 
             // AoE combos and burst attacks

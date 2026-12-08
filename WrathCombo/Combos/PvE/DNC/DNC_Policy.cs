@@ -27,6 +27,22 @@ internal static class DncPolicy
         int esprit) =>
         tillanaLearned && hasFlourishingFinish && remaining < gcd * 1.5f && esprit < 100;
 
+    /// <summary>
+    ///     進階模式的劍舞（排在提拉納之後那一格）：子選項開著、劍舞可用，而且伶俐達門檻，
+    ///     或技巧舞步結束窗內伶俐 ≥50 且技巧舞步不會在 5 秒內轉好。
+    /// </summary>
+    internal static bool AdvancedSaberDance(bool enabled, bool ready, int esprit, int threshold,
+        bool hasTechnicalFinish, float technicalStepCd, bool technicalStepOffCd) =>
+        enabled && ready &&
+        (esprit >= threshold ||
+         (hasTechnicalFinish && esprit >= 50 && (technicalStepCd > 5 || technicalStepOffCd)));
+
+    /// <summary>
+    ///     即興表演：8 米內友方角色（含自己）超過 2 名才放，沒人吃得到就不放。
+    ///     數友方要走訪物件表，呼叫端放在「可用、戰鬥中、結束窗外」之後。
+    /// </summary>
+    internal static bool EnoughAlliesForImprovisation(int alliesIn8Yalms) => alliesIn8Yalms > 2;
+
     /// <summary> 風車（15 級）學會前範圍預設的 GCD 退路：連擊在瀑瀉之後且噴泉學會了就接噴泉，否則瀑瀉。 </summary>
     internal static bool LowLevelAoeUsesFountain(bool fountainLearned, bool comboIsCascade, float comboTimer) =>
         fountainLearned && comboIsCascade && comboTimer > 0;
