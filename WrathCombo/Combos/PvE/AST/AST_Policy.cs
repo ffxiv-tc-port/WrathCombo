@@ -11,4 +11,8 @@ internal static class AstPolicy
     /// <param name="subOption"> 1＝所有敵人都檢查；0＝只檢查非首領。 </param>
     internal static int DivinationHpThreshold(int subOption, bool inBossEncounter, int option) =>
         subOption == 1 || !inBossEncounter ? option : 0;
+
+    /// <summary> 進階移動光速的目標血量閘門：門檻 0＝不檢查（設定頁承諾的語意，沒有目標也放，同簡易）。 </summary>
+    internal static bool LightspeedHpGate(float targetHpPercent, int option) =>
+        option <= 0 || targetHpPercent > option;
 }

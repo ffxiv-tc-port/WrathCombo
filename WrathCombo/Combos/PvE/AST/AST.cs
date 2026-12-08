@@ -156,7 +156,7 @@ internal partial class AST : Healer
                 //Lightspeed Movement
                 if (IsEnabled(CustomComboPreset.AST_DPS_LightSpeed) &&
                     ActionReady(Lightspeed) &&
-                    GetTargetHPPercent() > Config.AST_ST_DPS_LightSpeedOption &&
+                    AstPolicy.LightspeedHpGate(GetTargetHPPercent(), Config.AST_ST_DPS_LightSpeedOption) &&
                     IsMoving() && !HasStatusEffect(Buffs.Lightspeed) &&
                     (IsNotEnabled(CustomComboPreset.AST_DPS_LightSpeedHold) ||
                     LightspeedChargeCD < DivinationCD ||
@@ -359,7 +359,7 @@ internal partial class AST : Healer
             //Lightspeed Movement
             if (IsEnabled(CustomComboPreset.AST_AOE_LightSpeed) &&
                 ActionReady(Lightspeed) &&
-                GetTargetHPPercent() > Config.AST_AOE_LightSpeedOption &&
+                AstPolicy.LightspeedHpGate(GetTargetHPPercent(), Config.AST_AOE_LightSpeedOption) &&
                 IsMoving() && !HasStatusEffect(Buffs.Lightspeed) &&
                 (IsNotEnabled(CustomComboPreset.AST_AOE_LightSpeedHold) ||
                 LightspeedChargeCD < DivinationCD  ||
