@@ -61,6 +61,18 @@ internal static class BlmPolicy
     internal static bool PolyglotCastable(bool foulInstant, bool moving) => foulInstant || !moving;
 
     /// <summary>
+    ///     通曉保留數夾到「目前等級上限 − 1」（70～79 級上限 1、80～97 級 2、98 級起 3）。
+    ///     不夾的話設定 ≥ 上限＝火階段永遠不放，只剩溢出保護在滿層快到期時放。
+    /// </summary>
+    internal static int PolyglotPool(int setting, int maxPolyglot) =>
+        System.Math.Clamp(setting, 0, System.Math.Max(0, maxPolyglot - 1));
+
+    /// <summary> 火階段要不要消耗通曉：層數多於「手動保留」，移動選項的通曉開著時也要多於「移動保留」。 </summary>
+    internal static bool SpendPolyglotInFire(int stacks, int maxPolyglot, int save, int movement, bool movementOptionOn) =>
+        stacks > PolyglotPool(save, maxPolyglot) &&
+        (!movementOptionOn || stacks > PolyglotPool(movement, maxPolyglot));
+
+    /// <summary>
     ///     黑魔紋的額外門檻。<paramref name="hpStop" /> ≤ 0＝不看血量；<paramref name="hpAllEnemies" /> 為 false 時首領戰不套用。
     ///     <paramref name="stillSecondsRequired" /> ≤ 0＝不看移動；否則要沒在移動且已站定滿這麼多秒。
     /// </summary>

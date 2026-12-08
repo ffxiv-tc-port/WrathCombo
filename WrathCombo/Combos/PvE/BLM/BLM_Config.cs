@@ -85,6 +85,8 @@ internal partial class BLM
                         "How many charges to save for movement?"))
                         if (BLM_ST_Polyglot_Save > 3 - BLM_ST_Polyglot_Movement)
                             BLM_ST_Polyglot_Save.Value = 3 - BLM_ST_Polyglot_Movement;
+
+                    ImGui.TextDisabled("通曉上限較少的等級，兩個保留數各自最多算到「上限減 1」：\n70～79 級（1 層）不保留；80～97 級（2 層）最多留 1。");
                     break;
 
                 case CustomComboPreset.BLM_ST_Triplecast:

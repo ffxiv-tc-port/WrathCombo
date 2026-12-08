@@ -328,11 +328,8 @@ internal partial class BLM : Caster
             {
                 // TODO: Revisit when Raid Buff checks are in place
                 if (IsEnabled(CustomComboPreset.BLM_ST_UsePolyglot) && PolyglotCastableNow &&
-                    ((BLM_ST_MovementOption[3] &&
-                      PolyglotStacks > BLM_ST_Polyglot_Movement &&
-                      PolyglotStacks > BLM_ST_Polyglot_Save) ||
-                     (!BLM_ST_MovementOption[3] &&
-                      PolyglotStacks > BLM_ST_Polyglot_Save)))
+                    BlmPolicy.SpendPolyglotInFire(PolyglotStacks, MaxPolyglot,
+                        BLM_ST_Polyglot_Save, BLM_ST_Polyglot_Movement, BLM_ST_MovementOption[3]))
                     return LevelChecked(Xenoglossy)
                         ? Xenoglossy
                         : Foul;
