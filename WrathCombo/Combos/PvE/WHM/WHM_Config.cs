@@ -38,6 +38,11 @@ internal partial class WHM
                         descriptionColor:ImGuiColors.DalamudWhite);
                     DrawHorizontalRadioButton(WHM_ST_MainCombo_Actions, "On Stone II", "Apply options to Stone II.", 2,
                         descriptionColor:ImGuiColors.DalamudWhite);
+                    DrawBurstOptions(false);
+                    break;
+
+                case Preset.WHM_ST_Simple_DPS:
+                    DrawBurstOptions(true);
                     break;
 
                 case Preset.WHM_ST_MainCombo_Opener:
@@ -590,6 +595,43 @@ internal partial class WHM
         /// <seealso cref="CustomComboPreset.WHM_AoE_MainCombo_DoT" />
         internal static UserInt WHM_AoE_MainCombo_DoT_MaxTargets = 
             new("WHM_AoE_MainCombo_DoT_MaxTargets", 4);
+
+        #endregion
+
+        #region 爆發控制
+
+        // 新鍵。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
+        internal static UserBool WHM_Burst_Participate = new("WHM_Burst_Participate", true);
+
+        internal static UserInt
+            WHM_Burst_HoldFrom = new("WHM_Burst_HoldFrom", 40),
+            WHM_Burst_BurstAt = new("WHM_Burst_BurstAt", 15);
+
+        internal static UserBoolArray WHM_Burst_Hold =
+            new("WHM_Burst_Hold", BurstJobKit.DefaultMask(WhmBurstPolicy.Profile));
+
+        private const string BurstFootnote =
+            "補血優先：治療、復活、減傷不受保留／爆發影響；勁風／天輝照常維持。死者宮殿（最高 60 級）只扣得到神速詠唱與法令。";
+
+        /// <summary> 簡易模式沒有勾選：固定照預設扣，只畫參與與門檻。 </summary>
+        private static void DrawBurstOptions(bool simple) =>
+            BurstJobSettingsUi.Draw(WHM_Burst_Participate, WHM_Burst_HoldFrom, WHM_Burst_BurstAt, WHM_Burst_Hold,
+                WhmBurstPolicy.SlotCount,
+                simple
+                    ? []
+                    :
+                    [
+                        new((int)WhmBurstPolicy.Slot.PresenceOfMind, PresenceOfMind.ActionName(),
+                            "保留期間不放（30 級起）；92 級起附帶的閃颯跟著它走。爆發時冷卻好就放。"),
+                        new((int)WhmBurstPolicy.Slot.Assize, Assize.ActionName(),
+                            "保留期間輸出循環不放（56 級起）；治療循環照常可以用它補血。\n爆發時照樣要首領在範圍內才放。"),
+                        new((int)WhmBurstPolicy.Slot.AfflatusMisery, AfflatusMisery.ActionName(),
+                            "保留期間不放（74 級起）。血百合滿了時，輸出循環也不再用狂喜之心／安慰之心消化百合\n" +
+                            "（不會再加血百合＝白花一個 GCD）；治療循環照常用百合。"),
+                    ],
+                simple
+                    ? $"簡易模式固定扣住：{PresenceOfMind.ActionName()}、{Assize.ActionName()}、{AfflatusMisery.ActionName()}（要自己選請改用進階模式）。\n" + BurstFootnote
+                    : BurstFootnote);
 
         #endregion
 
