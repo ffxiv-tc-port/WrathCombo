@@ -93,4 +93,61 @@ internal static class SchPolicy
         burstOption && chainLearned && chainCooldown <= 10f && chainCanLand;
 
     #endregion
+
+    #region Dissipation
+
+    /// <summary> 轉化當輸出技時，乙太超流至少還要這麼多個 GCD 才轉好；否則等乙太超流就好，不必收走小仙女。 </summary>
+    internal const int DissipationMinAetherflowGcds = 3;
+
+    /// <summary>
+    ///     轉化當輸出技（拿 3 層去打吸取能量）：戰鬥中、0 層、乙太超流還要超過 3 個 GCD、小仙女在場且沒在放技能、
+    ///     隊伍不需要補。連環計已經在目標身上就立刻放；連環計 10 秒內轉好而且接得到時先等它。
+    /// </summary>
+    /// <param name="fairyReady"> 小仙女在場、而且這 2 秒內沒放過小仙女技能。 </param>
+    /// <param name="partyNeedsHeal"> 見 <see cref="PartyNeedsHeal" />。 </param>
+    /// <param name="chainLearned"> 已學會、而且循環會放連環計（子選項開著）。 </param>
+    internal static bool DissipationForDps(bool inCombat, int aetherflowStacks, float aetherflowCooldown, float gcdSeconds,
+        bool fairyReady, bool partyNeedsHeal, bool chainLearned, bool chainOnTarget, float chainCooldown, bool chainCanLand)
+    {
+        if (!inCombat || aetherflowStacks > 0 || !fairyReady || partyNeedsHeal)
+            return false;
+
+        var gcd = gcdSeconds > 0 ? gcdSeconds : 2.5f;
+        if (aetherflowCooldown <= DissipationMinAetherflowGcds * gcd)
+            return false;
+
+        return chainOnTarget || !HoldEnergyDrainForChain(true, chainLearned, chainCooldown, chainCanLand);
+    }
+
+    /// <summary> 隊伍裡最低血量 ≤ 單體治療門檻，或平均血量 ≤ 範圍治療門檻＝需要補（門檻取自動循環的治療設定）。 </summary>
+    internal static bool PartyNeedsHeal(float lowestHpPercent, float averageHpPercent, int singleTargetThreshold,
+        int aoeThreshold) =>
+        lowestHpPercent <= singleTargetThreshold || averageHpPercent <= aoeThreshold;
+
+    /// <summary>
+    ///     治療分支的轉化：輸出分支的「轉化當輸出技」開著時一律讓給它；否則乙太超流剩餘冷卻 ≥ 設定秒數、
+    ///     而且血量 ≤ 設定 % 才放（預設 0 秒、100%＝與舊版相同、不限；血量含護盾時可能超過 100）。
+    /// </summary>
+    internal static bool HealDissipationAllowed(bool dpsBranchOwns, float aetherflowCooldown, int minAetherflowCooldown,
+        float hpPercent, int maxHpPercent) =>
+        !dpsBranchOwns && aetherflowCooldown >= minAetherflowCooldown &&
+        (maxHpPercent >= 100 || hpPercent <= maxHpPercent);
+
+    /// <summary> 「轉化當輸出技」開著、身上有轉化效果、手上有層數：不等乙太超流快轉好，直接用吸取能量清層。 </summary>
+    internal static bool SpendDissipationStacks(bool dpsOptionOn, bool hasDissipationBuff, int aetherflowStacks) =>
+        dpsOptionOn && hasDissipationBuff && aetherflowStacks > 0;
+
+    /// <summary>
+    ///     替轉化騰出 0 層：轉化可以放、乙太超流還要超過「層數 + 3」個 GCD 時，先用吸取能量把層數打掉。
+    ///     平常吸取能量留到乙太超流快轉好才清層，手上幾乎一直有層數，不先清的話轉化永遠等不到 0 層。
+    /// </summary>
+    internal static bool PreDumpForDissipation(int aetherflowStacks, bool dissipationReady, float aetherflowCooldown,
+        float gcdSeconds)
+    {
+        var gcd = gcdSeconds > 0 ? gcdSeconds : 2.5f;
+        return aetherflowStacks > 0 && dissipationReady &&
+               aetherflowCooldown > (aetherflowStacks + DissipationMinAetherflowGcds) * gcd;
+    }
+
+    #endregion
 }

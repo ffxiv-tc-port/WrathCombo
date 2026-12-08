@@ -6412,6 +6412,13 @@ public enum CustomComboPreset
     [ParentCombo(SCH_ST_ADV_DPS)]
     [CustomComboInfo("Lucid Dreaming Weave Option", "Adds Lucid Dreaming when MP drops below slider value:", SCH.JobID)]
     SCH_ST_ADV_DPS_Lucid = 16002,
+
+    [ParentCombo(SCH_ST_ADV_DPS)]
+    [CustomComboInfo("轉化當輸出技（60 級起）",
+        "轉化可以放、乙太超流還久時，先用吸取能量把手上的層數打掉再放轉化，換來的 3 層在轉化效果期間立刻打吸取能量。\n" +
+        "條件：戰鬥中、小仙女在場且沒在放技能、隊伍沒人低於自動循環的治療門檻；連環計 10 秒內轉好時先等連環計。\n" +
+        "小仙女會離場 30 秒。要同時開吸取能量的子選項。開著時治療模式不再放轉化。", SCH.JobID)]
+    SCH_ST_ADV_DPS_Dissipation = 16073,
     
     #endregion
     
@@ -6453,6 +6460,13 @@ public enum CustomComboPreset
     [ParentCombo(SCH_AoE_ADV_DPS)]
     [CustomComboInfo("Aetherflow Weave Option", "Use Aetherflow when out of Aetherflow stacks.", SCH.JobID)]
     SCH_AoE_ADV_DPS_Aetherflow = 16012,
+
+    [ParentCombo(SCH_AoE_ADV_DPS)]
+    [CustomComboInfo("轉化當輸出技（60 級起）",
+        "轉化可以放、乙太超流還久時，先用吸取能量把手上的層數打掉再放轉化，換來的 3 層在轉化效果期間立刻打吸取能量。\n" +
+        "條件：戰鬥中、小仙女在場且沒在放技能、隊伍沒人低於自動循環的治療門檻；連環計 10 秒內轉好時先等連環計。\n" +
+        "小仙女會離場 30 秒。要同時開吸取能量的子選項。開著時治療模式不再放轉化。", SCH.JobID)]
+    SCH_AoE_ADV_DPS_Dissipation = 16074,
 
     #endregion
 

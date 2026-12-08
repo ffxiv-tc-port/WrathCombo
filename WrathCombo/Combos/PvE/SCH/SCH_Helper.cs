@@ -64,7 +64,68 @@ internal partial class SCH
         SchPolicy.EnergyDrainThreshold(configured, Gauge.Aetherflow, GcdSeconds);
     
     internal static float ChainStrategemCD => GetCooldownRemainingTime(ChainStratagem);
-    
+
+    #region Dissipation
+
+    /// <summary> 單體或範圍的「轉化當輸出技」任一開著（含上層連擊）＝治療分支的轉化讓給輸出分支。 </summary>
+    internal static bool DpsDissipationOwns =>
+        IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS) && IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation) ||
+        IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS) && IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation);
+
+    /// <summary> 見 <see cref="SchPolicy.DissipationForDps" />；隊伍血量要走過 8 格隊員，放在最後才查。 </summary>
+    /// <param name="chainEnabled"> 這個連擊會放連環計（子選項開著）。 </param>
+    /// <param name="chainCanLand"> 連環計放得出去的其他條件（目標血量門檻等），與吸取能量的保留同一套。 </param>
+    internal static bool DissipationForDpsNow(bool chainEnabled, bool chainCanLand) =>
+        ActionReady(Dissipation) &&
+        SchPolicy.DissipationForDps(InCombat(), Gauge.Aetherflow, AetherflowCD, GcdSeconds,
+            HasPetPresent() && !FairyBusy, false, chainEnabled && LevelChecked(ChainStratagem),
+            HasStatusEffect(Debuffs.ChainStratagem, CurrentTarget, true), ChainStrategemCD, ChainTargetOk && chainCanLand) &&
+        !PartyNeedsHealNow();
+
+    /// <summary> 見 <see cref="SchPolicy.PartyNeedsHeal" />；門檻用自動循環的生效值（含 IPC 覆寫）。 </summary>
+    internal static bool PartyNeedsHealNow()
+    {
+        float lowest = float.MaxValue, sum = 0f;
+        var n = 0;
+        for (var i = 1; i <= 8; i++)
+        {
+            if (SimpleTarget.GetPartyMemberInSlotSlot(i) is not IBattleChara { IsDead: false } member)
+                continue;
+            var hp = GetTargetHPPercent(member);
+            lowest = MathF.Min(lowest, hp);
+            sum += hp;
+            n++;
+        }
+
+        if (n == 0)
+        {
+            lowest = sum = PlayerHealthPercentageHp();
+            n = 1;
+        }
+
+        var hs = global::WrathCombo.AutoRotation.AutoRotationController.cfg?.HealerSettings;
+        var raw = global::WrathCombo.Services.Service.Configuration.RotationConfig.HealerSettings;
+        return SchPolicy.PartyNeedsHeal(lowest, sum / n, hs?.SingleTargetHPP ?? raw.SingleTargetHPP,
+            hs?.AoETargetHPP ?? raw.AoETargetHPP);
+    }
+
+    /// <summary>
+    ///     「轉化當輸出技」開著時吸取能量不等乙太超流快轉好、直接清層的兩種情況：
+    ///     <see cref="SchPolicy.SpendDissipationStacks" />（轉化給的層數）與 <see cref="SchPolicy.PreDumpForDissipation" />（替轉化騰出 0 層）。
+    /// </summary>
+    internal static bool SpendForDissipation(CustomComboPreset dpsOption)
+    {
+        if (!IsEnabled(dpsOption) || Gauge.Aetherflow == 0)
+            return false;
+        if (SchPolicy.SpendDissipationStacks(true, HasStatusEffect(Buffs.Dissipation), Gauge.Aetherflow))
+            return true;
+        return InCombat() &&
+               SchPolicy.PreDumpForDissipation(Gauge.Aetherflow, ActionReady(Dissipation) && HasPetPresent(), AetherflowCD, GcdSeconds) &&
+               !PartyNeedsHealNow();
+    }
+
+    #endregion
+
     #region Raidwides
     
     internal static bool RaidwideSacredSoil()

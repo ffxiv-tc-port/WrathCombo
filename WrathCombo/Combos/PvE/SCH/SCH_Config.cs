@@ -14,6 +14,15 @@ internal partial class SCH
 {
     internal static class Config
     {
+        private static void DrawDissipationOwnedNote()
+        {
+            if (!DpsDissipationOwns)
+                return;
+            ImGui.Indent();
+            ImGui.TextColored(ImGuiColors.DalamudYellow, "輸出模式的「轉化當輸出技」開著：治療模式不會放轉化。");
+            ImGui.Unindent();
+        }
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -255,6 +264,15 @@ internal partial class SCH
                 case CustomComboPreset.SCH_AoE_Heal_Dissipation:
                     DrawAdditionalBoolChoice(SCH_AoE_Heal_Dissipation_Indomitability,
                         "Indomitability Ready Only Option", "Only uses Dissipation if Indomitability is ready to use.");
+                    DrawSliderInt(0, 60, SCH_AoE_Heal_Dissipation_MinAetherflowCD, "乙太超流剩餘冷卻至少幾秒才放（0＝不限）");
+                    DrawSliderInt(0, 100, SCH_AoE_Heal_Dissipation_MaxHP, "隊伍平均血量 ≤ 此 % 才放（100＝不限）");
+                    DrawDissipationOwnedNote();
+                    break;
+
+                case CustomComboPreset.SCH_ST_Heal_Dissipation:
+                    DrawSliderInt(0, 60, SCH_ST_Heal_Dissipation_MinAetherflowCD, "乙太超流剩餘冷卻至少幾秒才放（0＝不限）");
+                    DrawSliderInt(0, 100, SCH_ST_Heal_Dissipation_MaxHP, "治療目標血量 ≤ 此 % 才放（100＝不限）");
+                    DrawDissipationOwnedNote();
                     break;
                 
                 #endregion
@@ -368,7 +386,11 @@ internal partial class SCH
             SCH_ST_Heal_FeyIlluminationOption = new("SCH_ST_Heal_FeyIlluminationOption", 70),
             SCH_ST_Heal_FeyBlessingOption = new("SCH_ST_Heal_FeyBlessingOption", 70),
             SCH_ST_Heal_EsunaOption = new("SCH_ST_Heal_EsunaOption", 30),
-            SCH_ST_Heal_EsunaCriticalHP = new("SCH_ST_Heal_EsunaCriticalHP", 50);
+            SCH_ST_Heal_EsunaCriticalHP = new("SCH_ST_Heal_EsunaCriticalHP", 50),
+            SCH_ST_Heal_Dissipation_MinAetherflowCD = new("SCH_ST_Heal_Dissipation_MinAetherflowCD", 0),
+            SCH_ST_Heal_Dissipation_MaxHP = new("SCH_ST_Heal_Dissipation_MaxHP", 100),
+            SCH_AoE_Heal_Dissipation_MinAetherflowCD = new("SCH_AoE_Heal_Dissipation_MinAetherflowCD", 0),
+            SCH_AoE_Heal_Dissipation_MaxHP = new("SCH_AoE_Heal_Dissipation_MaxHP", 100);
         public static UserIntArray
             SCH_ST_Heals_Priority = new("SCH_ST_Heals_Priority"),
             SCH_AoE_Heals_Priority = new("SCH_AoE_Heals_Priority");

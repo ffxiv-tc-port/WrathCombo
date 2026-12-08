@@ -123,9 +123,14 @@ internal partial class SCH : Healer
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_ChainStrat) && ActionWatching.NumberOfGcdsUsed > 3 && CanChainStrategem &&
                     GetTargetHPPercent() > chainThreshold)
                     return ChainStratagem;
+
+                if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation) && IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_EnergyDrain) &&
+                    DissipationForDpsNow(IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_ChainStrat), GetTargetHPPercent() > chainThreshold))
+                    return Dissipation;
                     
                 if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                    AetherflowCD <= EnergyDrainWindow(Config.SCH_ST_DPS_EnergyDrain) &&
+                    (AetherflowCD <= EnergyDrainWindow(Config.SCH_ST_DPS_EnergyDrain) ||
+                     SpendForDissipation(CustomComboPreset.SCH_ST_ADV_DPS_Dissipation)) &&
                     !SchPolicy.HoldEnergyDrainForChain(Config.SCH_ST_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
                         ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold))
                     return EnergyDrain;
@@ -262,9 +267,16 @@ internal partial class SCH : Healer
                 GetTargetHPPercent() > chainThreshold && CanWeave() &&
                 (LevelChecked(BanefulImpaction)|| !Config.SCH_AoE_DPS_ChainStratagemBanefulOption))
                 return ChainStratagem;
+
+            if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation) && IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && CanWeave() &&
+                DissipationForDpsNow(IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_ChainStrat),
+                    GetTargetHPPercent() > chainThreshold &&
+                    (LevelChecked(BanefulImpaction) || !Config.SCH_AoE_DPS_ChainStratagemBanefulOption)))
+                return Dissipation;
                     
             if (IsEnabled(CustomComboPreset.SCH_AoE_ADV_DPS_EnergyDrain) && ActionReady(EnergyDrain) && 
-                AetherflowCD <= EnergyDrainWindow(Config.SCH_AoE_DPS_EnergyDrain) && CanWeave() &&
+                (AetherflowCD <= EnergyDrainWindow(Config.SCH_AoE_DPS_EnergyDrain) ||
+                 SpendForDissipation(CustomComboPreset.SCH_AoE_ADV_DPS_Dissipation)) && CanWeave() &&
                 !SchPolicy.HoldEnergyDrainForChain(Config.SCH_AoE_DPS_EnergyDrain_Burst, LevelChecked(ChainStratagem),
                     ChainStrategemCD, ChainTargetOk && GetTargetHPPercent() > chainThreshold &&
                                       (LevelChecked(BanefulImpaction) || !Config.SCH_AoE_DPS_ChainStratagemBanefulOption)))
@@ -337,7 +349,9 @@ internal partial class SCH : Healer
                 && ActionReady(Dissipation)
                 && !HasAetherflow
                 && InCombat()
-                && !FairyBusy)
+                && !FairyBusy
+                && SchPolicy.HealDissipationAllowed(DpsDissipationOwns, AetherflowCD, Config.SCH_ST_Heal_Dissipation_MinAetherflowCD,
+                    GetTargetHPPercent(healTarget, Config.SCH_ST_Heal_IncludeShields), Config.SCH_ST_Heal_Dissipation_MaxHP))
                 return Dissipation;
 
             // Lucid Dreaming
@@ -397,7 +411,9 @@ internal partial class SCH : Healer
                     return Aetherflow;
 
                 if (IsEnabled(CustomComboPreset.SCH_AoE_Heal_Dissipation) && ActionReady(Dissipation) && !FairyBusy &&
-                    (!Config.SCH_AoE_Heal_Dissipation_Indomitability || GetCooldownRemainingTime(Indomitability) <= 1))
+                    (!Config.SCH_AoE_Heal_Dissipation_Indomitability || GetCooldownRemainingTime(Indomitability) <= 1) &&
+                    SchPolicy.HealDissipationAllowed(DpsDissipationOwns, AetherflowCD, Config.SCH_AoE_Heal_Dissipation_MinAetherflowCD,
+                        GetPartyAvgHPPercent(), Config.SCH_AoE_Heal_Dissipation_MaxHP))
                     return Dissipation;
             }
             if (IsEnabled(CustomComboPreset.SCH_AoE_Heal_Lucid) && Role.CanLucidDream(Config.SCH_AoE_Heal_LucidOption))
