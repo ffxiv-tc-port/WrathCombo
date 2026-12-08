@@ -94,6 +94,13 @@ internal static class MchPolicy
     internal static bool BurstHyperchargeNow(int order, bool drillLearned, bool drillReady) =>
         order != 1 || !(drillLearned && drillReady);
 
+    /// <summary>
+    ///     爆發中不主動超檔：砲塔運轉時間結束時會自動執行超負荷，提早超檔＝丟掉剩下的齊射。
+    ///     其他階段照使用者的超檔設定。
+    /// </summary>
+    internal static bool QueenOverdriveDeferred(BossHpPhase phase, bool optionOn) =>
+        phase == BossHpPhase.Burst && optionOn;
+
     /// <summary> 爆發中浮游砲塔電能夠就叫：砲塔的傷害是持續打出來的，越早叫打得越多。 </summary>
     internal static bool BurstQueenNow(bool queenReady, bool robotActive, int battery) =>
         queenReady && !robotActive && battery >= 50;

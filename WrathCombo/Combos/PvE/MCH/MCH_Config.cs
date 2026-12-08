@@ -239,6 +239,28 @@ internal partial class MCH
                 "熱量夠就先開超荷配野火，熱衝擊最早打出去；鑽頭在過熱結束後補。", 0);
             DrawHorizontalRadioButton(MCH_DD180_BurstOrder, $"先{Reassemble.ActionName()}＋{Drill.ActionName()}",
                 "鑽頭可用時先打整備＋鑽頭，鑽頭進冷卻後才開超荷配野火。", 1);
+
+            DrawHoverCheckbox(MCH_DD180_NoEarlyOverdrive, $"爆發時不主動{RookOverdrive.ActionName()}，讓砲塔打滿",
+                "砲塔運轉 9 秒結束時會自動執行超負荷，提早超檔＝丟掉剩下的齊射；只影響這隻首領的爆發窗，其他時候照「超檔」選項的血量設定。");
+        }
+
+        private static void DrawHoverCheckbox(UserBool config, string label, string tooltip)
+        {
+            ImGui.Indent();
+            bool value = config;
+            if (ImGui.Checkbox($"{label}##{config.pName}", ref value))
+            {
+                PluginConfiguration.SetCustomBoolValue(config, value);
+                Service.Configuration.Save();
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.BeginTooltip();
+                ImGui.TextUnformatted(tooltip);
+                ImGui.EndTooltip();
+            }
+            ImGui.Unindent();
         }
 
         private static void DrawHoldChoice(MchPolicy.HoldSlot slot, string name, string tooltip) =>
@@ -316,7 +338,8 @@ internal partial class MCH
 
         // 死者宮殿 180 層首領血量窗。UserData 在鍵不存在時把預設值寫進設定，既有使用者也拿到這組預設。
         public static UserBool
-            MCH_DD180_Enabled = new("MCH_DD180_Enabled", true);
+            MCH_DD180_Enabled = new("MCH_DD180_Enabled", true),
+            MCH_DD180_NoEarlyOverdrive = new("MCH_DD180_NoEarlyOverdrive", true);
 
         public static UserInt
             MCH_DD180_HoldFrom = new("MCH_DD180_HoldFrom", 40),

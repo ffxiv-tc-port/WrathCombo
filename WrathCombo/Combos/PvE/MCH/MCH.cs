@@ -216,7 +216,7 @@ internal partial class MCH : PhysicalRanged
             if (CanWeave())
             {
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_QueenOverdrive) &&
-                    RobotActive && ActionReady(RookOverdrive) &&
+                    RobotActive && !QueenOverdriveDeferredByBossWindow(phase) && ActionReady(RookOverdrive) &&
                     GetTargetHPPercent() <= MCH_ST_QueenOverDrive)
                     return OriginalHook(RookOverdrive);
 

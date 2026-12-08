@@ -207,6 +207,9 @@ internal partial class MCH
         phase == BossHpPhase.Hold &&
         MchPolicy.GaussHeld(phase, HoldOption(MchPolicy.HoldSlot.GaussRicochet), IsOverheated);
 
+    internal static bool QueenOverdriveDeferredByBossWindow(BossHpPhase phase) =>
+        phase == BossHpPhase.Burst && MchPolicy.QueenOverdriveDeferred(phase, MCH_DD180_NoEarlyOverdrive);
+
     private static BossHpPhase _lastBossPhase;
 
     /// <summary> 目前目標落在哪個血量窗；每次呼叫都重查目標，不保存物件。階段改變時記一行 Information。 </summary>
