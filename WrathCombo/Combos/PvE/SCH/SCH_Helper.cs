@@ -2,6 +2,7 @@
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
+using ECommons.GameFunctions;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using System;
 using System.Collections.Frozen;
@@ -254,7 +255,32 @@ internal partial class SCH
     }
     
     #endregion
-    
+
+    #region Art of War (46～53)
+
+    /// <summary>
+    ///     破陣法（自身周圍）會不會順手打到 <paramref name="target" /> 以外、還沒開打的敵人。
+    ///     開打判準同 <see cref="DeepDungeonPullSafety.IsEngaged" />；只在當下讀、不保存任何物件。
+    /// </summary>
+    internal static bool ArtOfWarHitsUnengaged(IGameObject? target)
+    {
+        if (LocalPlayer is not { } player)
+            return true;
+        var radius = ActionWatching.ActionSheet.TryGetValue(ArtOfWar, out var row) ? row.EffectRange : 5f;
+        var exemptId = target?.GameObjectId ?? 0;
+        foreach (var o in Svc.Objects)
+        {
+            if (o is not IBattleNpc npc || !npc.IsTargetable || npc.IsDead || !npc.IsHostile())
+                continue;
+            if (SchPolicy.PullsStray(DeepDungeonPullSafety.IsEngaged(npc), npc.GameObjectId, exemptId,
+                    (npc.Position - player.Position).LengthSquared(), radius, npc.HitboxRadius))
+                return true;
+        }
+        return false;
+    }
+
+    #endregion
+
     #region Dot Checker
     internal static bool NeedsDoT()
     {

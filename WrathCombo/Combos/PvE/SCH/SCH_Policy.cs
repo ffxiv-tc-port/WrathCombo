@@ -76,6 +76,19 @@ internal static class SchPolicy
 
     #endregion
 
+    #region Art of War (46～53)
+
+    /// <summary>
+    ///     破陣法（自身周圍 <paramref name="radius" /> 米）會順手拉到這隻：還沒開打、不是本來要打的目標（<paramref name="targetId" />，0＝沒有），
+    ///     而且命中圈碰到範圍。距離用三維平方距離，同 <c>NumberOfObjectsInRange</c> 的自身圓形判定。
+    /// </summary>
+    internal static bool PullsStray(bool engaged, ulong objectId, ulong targetId, float distanceSquared, float radius,
+        float hitboxRadius) =>
+        !engaged && (targetId == 0 || objectId != targetId) &&
+        distanceSquared <= (radius + hitboxRadius) * (radius + hitboxRadius);
+
+    #endregion
+
     #region Energy Drain
 
     /// <summary>

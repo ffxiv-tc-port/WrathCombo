@@ -157,10 +157,12 @@ internal partial class SCH : Healer
 
             // 46～53 級破陣法與毀滅同威力但瞬發；54 級起氣炎法較強，交還單體。
             // 目前目標要在 5 米內：自動循環對目標判射程，目標在外就送不出去、會一直卡在這招。
+            // 會打到還沒開打的怪就不回傳、落到毀滅；不在控制器擋：擋了預設每幀仍回這招，自動循環會卡住。
             if (IsEnabled(CustomComboPreset.SCH_ST_ADV_DPS_ArtOfWarLowLevel) && InCombat() &&
                 LevelChecked(ArtOfWar) && !LevelChecked(Broil) && ActionReady(ArtOfWar) &&
                 InActionRange(ArtOfWar, OptionalTarget) &&
-                NumberOfEnemiesInRange(ArtOfWar, engagedOnly: true) >= 1)
+                NumberOfEnemiesInRange(ArtOfWar, engagedOnly: true) >= 1 &&
+                !ArtOfWarHitsUnengaged(OptionalTarget ?? CurrentTarget))
                 return ArtOfWar;
 
             //Ruin 2 Movement
