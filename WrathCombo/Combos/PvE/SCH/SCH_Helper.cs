@@ -296,7 +296,20 @@ internal partial class SCH
                !JustUsedOn(dotAction, CurrentTarget, 5f) &&
                HasBattleTarget() &&
                GetTargetHPPercent() > hpThreshold &&
-               dotRemaining <= dotRefresh;
+               dotRemaining <= dotRefresh &&
+               DotOutlivesBreakeven();
+    }
+
+    /// <summary>
+    ///     進階模式的「目標快死時不上毒化」：預計活不到 <see cref="SchPolicy.BioBreakevenSeconds" /> 就不上。
+    ///     首領戰或目標是首領、估不出來、簡易模式＝照舊上。
+    /// </summary>
+    private static bool DotOutlivesBreakeven()
+    {
+        if (!Config.SCH_DPS_BioTTK || IsEnabled(CustomComboPreset.SCH_ST_Simple_DPS))
+            return true;
+        var known = TryGetTimeToKill(out var seconds);
+        return SchPolicy.BioPaysOff(known, seconds, LocalPlayer?.Level ?? 0) || InBossEncounter() || TargetIsBoss();
     }
     #endregion
     

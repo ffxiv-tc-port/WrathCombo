@@ -89,6 +89,30 @@ internal static class SchPolicy
 
     #endregion
 
+    #region Bio (time to kill)
+
+    /// <summary>
+    ///     毒化系要目標再活多少秒才比拿這個 GCD 打一發主力技划算：每 3 秒一跳 ⇒ 3 × 主力威力 ÷ 每跳威力。
+    ///     威力取台服 7.30 EXD（技能與特性說明）；傷害特性倍率兩邊相同、互相抵銷。
+    ///     72～93 級的每跳威力用 94 級特性後的 80（說明只寫最終值；較低的真值只會讓門檻更高）。
+    /// </summary>
+    internal static float BioBreakevenSeconds(int level) => level switch
+    {
+        < 26 => 3f * 150 / 20,
+        < 54 => 3f * 150 / 40,
+        < 64 => 3f * 220 / 40,
+        < 72 => 3f * 240 / 40,
+        < 82 => 3f * 255 / 80,
+        < 94 => 3f * 310 / 80,
+        _ => 3f * 320 / 80,
+    };
+
+    /// <summary> 上不上毒化：估不出來（<paramref name="ttkKnown" /> 為假）照舊上；估得出來時預計活到回本秒數才上。 </summary>
+    internal static bool BioPaysOff(bool ttkKnown, float ttkSeconds, int level) =>
+        !ttkKnown || ttkSeconds >= BioBreakevenSeconds(level);
+
+    #endregion
+
     #region Energy Drain
 
     /// <summary>

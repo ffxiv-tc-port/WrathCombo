@@ -85,6 +85,11 @@ internal partial class SCH
 
                     DrawRoundedSliderFloat(0, 4, SCH_DPS_BioUptime_Threshold, "重新應用DoT前剩餘秒數。設定為零以禁用此檢查。", digits: 1);
 
+                    DrawAdditionalBoolChoice(SCH_DPS_BioTTK, "目標快死時不上毒化",
+                        "照目標最近幾秒的掉血速度估計還能活幾秒，活不到毒化回本（比拿這個 GCD 打一發毀滅系多）就不上：\n" +
+                        "25 級前約 23 秒、26～53 級約 11 秒、54～71 級 17～18 秒、72 級起 10～12 秒。\n" +
+                        "首領戰、目標是首領、剛開打還估不出來時照舊上。");
+
                     ImGui.Unindent();
 
                     break;
@@ -376,6 +381,9 @@ internal partial class SCH
         // 爆發控制（新鍵）。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
         internal static UserBool
             SCH_Burst_Row = new("SCH_Burst_Row", true);
+
+        internal static UserBool
+            SCH_DPS_BioTTK = new("SCH_DPS_BioTTK", true);
 
         internal static UserInt
             SCH_Burst_HoldFrom = new("SCH_Burst_HoldFrom", 40),
