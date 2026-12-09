@@ -29,6 +29,10 @@ internal partial class MCH
     internal static bool UseRicochet =>
         GetRemainingCharges(OriginalHook(Ricochet)) > GetRemainingCharges(OriginalHook(GaussRound));
 
+    /// <summary> 見 <see cref="MchPolicy.ChargeNearCap" />；<paramref name="action" /> 傳 OriginalHook 後的 ID。 </summary>
+    internal static bool GaussNearCap(uint action) =>
+        MchPolicy.ChargeNearCap(GetRemainingCharges(action), GetMaxCharges(action), GetCooldownChargeRemainingTime(action), GCDTotal);
+
     internal static bool HasNotWeaved =>
         GetAttackType(LastAction) != ActionAttackType.Ability;
 

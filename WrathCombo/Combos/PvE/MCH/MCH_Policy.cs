@@ -72,6 +72,14 @@ internal static class MchPolicy
         wildfireLearned && wildfireRemaining <= gcd && wildfireAllowed();
 
     /// <summary>
+    ///     層數技快溢出：已滿層，或差一層且下一層 <paramref name="gcd" /> 秒內回來。
+    ///     虹吸彈／跳彈射擊平時只在工具技後 2 秒內放，低等級工具技少時層數會長時間停在上限。
+    ///     <paramref name="maxCharges" /> ≤ 0（讀不到上限）＝不算快溢出。
+    /// </summary>
+    internal static bool ChargeNearCap(uint charges, int maxCharges, float nextChargeIn, float gcd) =>
+        maxCharges > 0 && (charges >= maxCharges || charges + 1 >= maxCharges && nextChargeIn <= gcd);
+
+    /// <summary>
     ///     首領血量窗「保留」時要扣住的技能（設定 <c>MCH_DD180_Hold</c> 的索引）。
     ///     新項目只能加在尾端：設定檔存的是依索引排列的布林陣列。
     /// </summary>

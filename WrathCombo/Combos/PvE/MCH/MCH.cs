@@ -105,17 +105,20 @@ internal partial class MCH : PhysicalRanged
                     if (Reassembled())
                         return Reassemble;
 
-                    // Gauss Round and Ricochet outside HC
-                    if (JustUsed(OriginalHook(AirAnchor), 2f) ||
-                        JustUsed(Chainsaw, 2f) ||
-                        JustUsed(Drill, 2f) ||
-                        JustUsed(Excavator, 2f))
+                    // Gauss Round and Ricochet outside HC；工具技窗以外，快溢出的那一招也放。
+                    bool toolWindow = JustUsed(OriginalHook(AirAnchor), 2f) ||
+                                      JustUsed(Chainsaw, 2f) ||
+                                      JustUsed(Drill, 2f) ||
+                                      JustUsed(Excavator, 2f);
+                    bool gaussCap = GaussNearCap(OriginalHook(GaussRound));
+                    bool ricoCap = GaussNearCap(OriginalHook(Ricochet));
+                    if (toolWindow || gaussCap || ricoCap)
                     {
-                        if (ActionReady(GaussRound) && GaussSplashSafe &&
+                        if (ActionReady(GaussRound) && GaussSplashSafe && (toolWindow || gaussCap) &&
                             !JustUsed(OriginalHook(GaussRound), 2f))
                             return OriginalHook(GaussRound);
 
-                        if (ActionReady(Ricochet) && RicochetSplashSafe &&
+                        if (ActionReady(Ricochet) && RicochetSplashSafe && (toolWindow || ricoCap) &&
                             !JustUsed(OriginalHook(Ricochet), 2f))
                             return OriginalHook(Ricochet);
                     }
@@ -309,23 +312,25 @@ internal partial class MCH : PhysicalRanged
                          StHpAllows(MCH_ST_ToolsHPOption, MCH_ST_ToolsHPBossOption, TargetIsBossCheck)))
                         return Reassemble;
 
-                    // Gauss Round and Ricochet outside HC；爆發時不等工具技，有層數就放。
-                    if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet) &&
-                        MchPolicy.GateOpen(phase,
-                         JustUsed(OriginalHook(AirAnchor), 2f) ||
-                         JustUsed(Chainsaw, 2f) ||
-                         JustUsed(Drill, 2f) ||
-                         JustUsed(Excavator, 2f)))
+                    // Gauss Round and Ricochet outside HC；爆發時不等工具技，有層數就放；工具技窗以外，快溢出的那一招也放。
+                    if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet))
                     {
+                        bool toolWindow = MchPolicy.GateOpen(phase,
+                            JustUsed(OriginalHook(AirAnchor), 2f) ||
+                            JustUsed(Chainsaw, 2f) ||
+                            JustUsed(Drill, 2f) ||
+                            JustUsed(Excavator, 2f));
                         int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
 
                         if (ActionReady(GaussRound) && GaussSplashSafe &&
+                            (toolWindow || GaussNearCap(OriginalHook(GaussRound))) &&
                             !GaussHeldByBossWindow(win, OriginalHook(GaussRound)) &&
                             PoolAllows(OriginalHook(GaussRound), pool) &&
                             !JustUsed(OriginalHook(GaussRound), 2f))
                             return OriginalHook(GaussRound);
 
                         if (ActionReady(Ricochet) && RicochetSplashSafe &&
+                            (toolWindow || GaussNearCap(OriginalHook(Ricochet))) &&
                             !GaussHeldByBossWindow(win, OriginalHook(Ricochet)) &&
                             PoolAllows(OriginalHook(Ricochet), pool) &&
                             !JustUsed(OriginalHook(Ricochet), 2f))
