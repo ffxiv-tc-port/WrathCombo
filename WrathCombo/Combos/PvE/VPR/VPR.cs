@@ -345,7 +345,7 @@ internal partial class VPR : Melee
             // Uncoiled Fury usage
             if (IsEnabled(CustomComboPreset.VPR_ST_UncoiledFury) && !IsComboExpiring(2) &&
                 ActionReady(UncoiledFury) && HasStatusEffect(Buffs.Swiftscaled) && HasStatusEffect(Buffs.HuntersInstinct) &&
-                (RattlingCoilStacks > BurstJobKit.PoolOrZero(burst, VPR_ST_UncoiledFury_HoldCharges) ||
+                (RattlingCoilStacks > CoilHold(BurstJobKit.PoolOrZero(burst, VPR_ST_UncoiledFury_HoldCharges)) ||
                  GetTargetHPPercent() < VPR_ST_UncoiledFury_Threshold && HasRattlingCoilStack()) &&
                 !VicewinderReady && !HuntersCoilReady && !SwiftskinsCoilReady &&
                 !HasStatusEffect(Buffs.Reawakened) && !HasStatusEffect(Buffs.ReadyToReawaken) &&
@@ -681,7 +681,7 @@ internal partial class VPR : Melee
             // Uncoiled Fury usage
             if (IsEnabled(CustomComboPreset.VPR_AoE_UncoiledFury) &&
                 ActionReady(UncoiledFury) &&
-                (RattlingCoilStacks > BurstJobKit.PoolOrZero(burst, VPR_AoE_UncoiledFury_HoldCharges) ||
+                (RattlingCoilStacks > CoilHold(BurstJobKit.PoolOrZero(burst, VPR_AoE_UncoiledFury_HoldCharges)) ||
                  GetTargetHPPercent() < VPR_AoE_UncoiledFury_Threshold &&
                  HasRattlingCoilStack()) &&
                 HasStatusEffect(Buffs.Swiftscaled) && HasStatusEffect(Buffs.HuntersInstinct) &&

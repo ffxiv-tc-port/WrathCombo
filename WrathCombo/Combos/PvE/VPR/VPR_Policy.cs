@@ -86,4 +86,14 @@ internal static class VprPolicy
         bool readyExpiring = hasReady && readyRemain < gcd * 3;
         return !comboExpiring || readyExpiring;
     }
+
+    internal const float IreOfferingSaveWindow = 15f;
+
+    /// <summary> 蛇靈氣 (0, 15] 秒內轉好＝留靈力值給蛇靈氣窗的第二次祖靈降臨；首領戰與否由呼叫端判。 </summary>
+    internal static bool SaveOfferingForIre(bool ireLearned, float ireCd) =>
+        ireLearned && ireCd > 0f && ireCd <= IreOfferingSaveWindow;
+
+    /// <summary> 飛蛇之魂保留數夾在 0..上限−1（82～87 級上限 2、88 級起 3）：保留數 ≥ 上限＝這一段永遠不放。 </summary>
+    internal static int CoilHold(int configured, bool enhancedRattle) =>
+        System.Math.Max(0, System.Math.Min(configured, (enhancedRattle ? 3 : 2) - 1));
 }

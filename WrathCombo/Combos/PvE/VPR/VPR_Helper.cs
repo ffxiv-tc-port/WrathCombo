@@ -26,6 +26,9 @@ internal partial class VPR
     internal static bool HasRattlingCoilStack() =>
         RattlingCoilStacks > 0;
 
+    internal static int CoilHold(int configured) =>
+        VprPolicy.CoilHold(configured, TraitLevelChecked(Traits.EnhancedVipersRattle));
+
     internal static bool HasHindVenom() =>
         HasStatusEffect(Buffs.HindstungVenom) ||
         HasStatusEffect(Buffs.HindsbaneVenom);
@@ -202,7 +205,8 @@ internal partial class VPR
 
             //Lower lvl
             if (SerpentOffering >= 50 &&
-                WasLastWeaponskill(FourthGeneration) && !LevelChecked(Ouroboros))
+                WasLastWeaponskill(FourthGeneration) && !LevelChecked(Ouroboros) &&
+                !(VprPolicy.SaveOfferingForIre(LevelChecked(SerpentsIre), IreCD) && InBossEncounter()))
                 return true;
         }
 
