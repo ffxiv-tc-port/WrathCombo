@@ -233,11 +233,16 @@ internal partial class SAM : Melee
                     SecondStepAction(AfterHakaze(true, true, true)) is var second and not 0)
                     return second;
 
+                // 方向不對時先開真北，同明鏡止水分支。
                 if (ComboAction is Jinpu && LevelChecked(Gekko))
-                    return Gekko;
+                    return Role.CanTrueNorth() && !OnTargetsRear()
+                        ? Role.TrueNorth
+                        : Gekko;
 
                 if (ComboAction is Shifu && LevelChecked(Kasha))
-                    return Kasha;
+                    return Role.CanTrueNorth() && !OnTargetsFlank()
+                        ? Role.TrueNorth
+                        : Kasha;
             }
             return actionID;
         }
@@ -430,12 +435,19 @@ internal partial class SAM : Melee
                         IsEnabled(CustomComboPreset.SAM_ST_Yukikaze))) is var second and not 0)
                     return second;
 
+                // 方向不對時先開真北，同明鏡止水分支（要勾真北子項）。
                 if (ComboAction is Jinpu && LevelChecked(Gekko))
-                    return Gekko;
+                    return IsEnabled(CustomComboPreset.SAM_ST_TrueNorth) &&
+                           Role.CanTrueNorth() && !OnTargetsRear()
+                        ? Role.TrueNorth
+                        : Gekko;
 
                 if (IsEnabled(CustomComboPreset.SAM_ST_Kasha) &&
                     ComboAction is Shifu && LevelChecked(Kasha))
-                    return Kasha;
+                    return IsEnabled(CustomComboPreset.SAM_ST_TrueNorth) &&
+                           Role.CanTrueNorth() && !OnTargetsFlank()
+                        ? Role.TrueNorth
+                        : Kasha;
             }
 
             return actionID;
