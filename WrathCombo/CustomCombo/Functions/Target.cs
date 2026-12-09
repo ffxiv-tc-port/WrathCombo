@@ -43,6 +43,13 @@ internal abstract partial class CustomComboFunctions
         return ActionWatching.BNPCSheet.TryGetValue(chara.BaseId, out var charaSheet) && charaSheet.Rank is 2 or 6;
     }
 
+    /// <summary>
+    ///     目標（預設目前目標）照最近的掉血速度還能活幾秒，見 <see cref="TimeToKill" />。
+    ///     估不出來（樣本不足、血量沒降、不是敵對 NPC）回 false：呼叫端一律當「照舊」，不要當成快死或不會死。
+    /// </summary>
+    internal static bool TryGetTimeToKill(out float seconds, IGameObject? optionalTarget = null) =>
+        TimeToKill.TryGetSeconds(optionalTarget ?? CurrentTarget, out seconds);
+
     /// <summary> Checks if an object is quest-related. Defaults to CurrentTarget unless specified. </summary>
     internal static unsafe bool IsQuestMob(IGameObject? optionalTarget = null)
     {
