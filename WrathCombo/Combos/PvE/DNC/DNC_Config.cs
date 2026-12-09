@@ -127,13 +127,12 @@ internal partial class DNC
                         "此功能的設定不提供支援！");
                     ImGui.PopStyleColor();
 
-                    ImGui.PushStyleColor(ImGuiCol.Text, ImGuiColors.DalamudGrey);
-                    ImGui.TextWrapped(
+                    if (TcUiKit.TcUi.InfoMarker())
+                        TcUiKit.TcUi.Tooltip((
                         "\n你可以透過為每個舞步輸入技能ID來更改相應的動作。" +
                         "\n預設值為瀑瀉、百花爭艷、扇舞・序和扇舞・破。" +
                         "\n如果設定為0，它們將重置為這些技能。" +
-                        "\n（你可以透過Garland Tools搜尋技能並點選齒輪圖示獲取技能ID。）");
-                    ImGui.PopStyleColor();
+                        "\n（你可以透過Garland Tools搜尋技能並點選齒輪圖示獲取技能ID。）").TrimStart('\n'));
 
                     int[] actions = Service.Configuration.DancerDanceCompatActionIDs
                         .Select(x => (int) x).ToArray();

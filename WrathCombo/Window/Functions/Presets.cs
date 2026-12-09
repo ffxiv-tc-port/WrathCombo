@@ -28,6 +28,7 @@ using ECommons.LanguageHelpers;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using static WrathCombo.Attributes.PossiblyRetargetedAttribute;
 using ECommons.Throttlers;
+using TcUiKit;
 
 namespace WrathCombo.Window.Functions
 {
@@ -35,6 +36,9 @@ namespace WrathCombo.Window.Functions
     {
         internal static Dictionary<CustomComboPreset, PresetAttributes> Attributes = new();
         private static bool _animFrame = false;
+
+        /// <summary> 說明收起時被點開的 preset；只存記憶體。 </summary>
+        private static readonly HashSet<CustomComboPreset> ExpandedDescriptions = new();
         internal class PresetAttributes
         {
             private CustomComboPreset Preset;
@@ -290,8 +294,15 @@ namespace WrathCombo.Window.Functions
 
             Vector2 length = new();
             var shownNumber = PresetSearch.ShownNumber(preset, currentPreset);
+            // 收起時編號與說明圖示接在名稱那一行；勾「顯示全部說明」＝原本的畫法。
+            var hasDescription = !string.IsNullOrEmpty(info.Description) || Attributes[preset].HoverInfo != null;
+            var foldDescription = !Service.Configuration.ShowAllPresetDescriptions;
+            var descriptionOpen = !foldDescription || ExpandedDescriptions.Contains(preset);
+            var markerHovered = false;
             using (var styleCol = ImRaii.PushColor(ImGuiCol.Text, ImGuiColors.DalamudGrey))
             {
+                if (foldDescription && (shownNumber != -1 || hasDescription))
+                    ImGui.SameLine();
                 if (shownNumber != -1)
                 {
                     ImGui.Text($"#{shownNumber}: ");
@@ -300,6 +311,19 @@ namespace WrathCombo.Window.Functions
                     ImGui.PushItemWidth(length.Length());
                 }
 
+                if (foldDescription && hasDescription)
+                {
+                    markerHovered = TcUi.InfoMarker(sameLine: false, clickable: true);
+                    if (ImGui.IsItemClicked())
+                    {
+                        if (!ExpandedDescriptions.Remove(preset))
+                            ExpandedDescriptions.Add(preset);
+                        descriptionOpen = !descriptionOpen;
+                    }
+                }
+
+                if (descriptionOpen)
+                {
                 ImGui.TextWrapped($"{info.Description}");
 
                 if (Attributes[preset].HoverInfo != null)
@@ -311,7 +335,11 @@ namespace WrathCombo.Window.Functions
                         ImGui.EndTooltip();
                     }
                 }
+                }
             }
+
+            if (markerHovered && !descriptionOpen)
+                DrawDescriptionTooltip(preset, info);
 
 
             ImGui.Spacing();
@@ -581,6 +609,21 @@ namespace WrathCombo.Window.Functions
                     currentPreset += AllChildren(presetChildren[preset]);
 
                 }
+            }
+        }
+
+        // 收起時 HoverInfo 沒有說明文字可指，改附在說明圖示的 tooltip 裡。
+        private static void DrawDescriptionTooltip(CustomComboPreset preset, CustomComboInfoAttribute info)
+        {
+            using var tip = TcUi.BeginTooltip();
+            var hasText = !string.IsNullOrEmpty(info.Description);
+            if (hasText)
+                ImGui.TextUnformatted(info.Description);
+            if (Attributes[preset].HoverInfo is { } hoverInfo)
+            {
+                if (hasText)
+                    ImGui.Separator();
+                ImGui.TextUnformatted(hoverInfo.HoverText);
             }
         }
 

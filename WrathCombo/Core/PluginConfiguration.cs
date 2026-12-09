@@ -129,6 +129,9 @@ namespace WrathCombo.Core
         /// <summary> Gets or sets a value indicating whether to hide the children of a feature if it is disabled. </summary>
         public bool HideChildren { get; set; } = false;
 
+        /// <summary> 功能清單的說明全部攤開（舊畫法）；關著時說明收進名稱那一行的說明圖示。 </summary>
+        public bool ShowAllPresetDescriptions { get; set; } = false;
+
         /// <summary> Gets or sets the offset of the melee range check. Default is 0. </summary>
         public double MeleeOffset { get; set; } = 0;
 

@@ -74,6 +74,13 @@ internal static class PresetSearch
                              "只搜目前這個職業、這個頁籤；換職業或頁籤會清空。");
         ImGui.SameLine();
         ImGui.Checkbox("比對說明##WrathPresetSearchDescription", ref _matchDescription);
+        ImGui.SameLine();
+        var showAllDescriptions = Service.Configuration.ShowAllPresetDescriptions;
+        if (ImGui.Checkbox("顯示全部說明##WrathPresetShowAllDescriptions", ref showAllDescriptions))
+        {
+            Service.Configuration.ShowAllPresetDescriptions = showAllDescriptions;
+            Service.Configuration.Save();
+        }
         ImGui.Spacing();
     }
 
