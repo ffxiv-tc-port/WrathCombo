@@ -11,4 +11,8 @@ internal static class SgePolicy
         (dosisRemaining is null && dyskrasiaRemaining is null) ||
         dosisRemaining <= refreshAt ||
         dyskrasiaRemaining <= refreshAt;
+
+    /// <summary> 「發炎配心神風息」選項：心神風息好了或剛放過才放；滿層一律放（扣著＝充能白走，最多 40 秒）。 </summary>
+    internal static bool PhlegmaWithPsyche(bool maxPhlegma, bool psycheReady, bool justUsedPsyche) =>
+        maxPhlegma || psycheReady || justUsedPsyche;
 }

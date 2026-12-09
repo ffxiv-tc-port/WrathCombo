@@ -123,9 +123,7 @@ internal partial class SGE : Healer
                     //If enabled and high enough level, burst
                     if (SGE_ST_DPS_Phlegma_Burst &&
                         SgeBurstPolicy.PhlegmaAligned(burst,
-                            (GetCooldownRemainingTime(Psyche) > 40 && MaxPhlegma) ||
-                            IsOffCooldown(Psyche) ||
-                            JustUsed(Psyche, 5f)))
+                            SgePolicy.PhlegmaWithPsyche(MaxPhlegma, IsOffCooldown(Psyche), JustUsed(Psyche, 5f))))
                         return OriginalHook(Phlegma);
                 }
 
