@@ -26,7 +26,7 @@ internal partial class RDM : Caster
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
                 
-            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, Config.RDM_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, VariantCurePolicy.Health(Config.RDM_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.RDM_Variant_Rampart))
@@ -128,7 +128,7 @@ internal partial class RDM : Caster
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
                 
-            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, Config.RDM_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, VariantCurePolicy.Health(Config.RDM_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.RDM_Variant_Rampart))
@@ -247,7 +247,7 @@ internal partial class RDM : Caster
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
                 
-            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, Config.RDM_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, VariantCurePolicy.Health(Config.RDM_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.RDM_Variant_Rampart))
@@ -381,7 +381,7 @@ internal partial class RDM : Caster
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
                 
-            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, Config.RDM_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.RDM_Variant_Cure, VariantCurePolicy.Health(Config.RDM_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.RDM_Variant_Rampart))

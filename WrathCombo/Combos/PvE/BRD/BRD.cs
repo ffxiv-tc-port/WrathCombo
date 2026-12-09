@@ -273,7 +273,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Special Content
 
-            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, Config.BRD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, VariantCurePolicy.Health(Config.BRD_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.BRD_Variant_Rampart, WeaveTypes.Weave))
@@ -476,7 +476,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Special Content
 
-            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, Config.BRD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, VariantCurePolicy.Health(Config.BRD_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.BRD_Variant_Rampart, WeaveTypes.Weave))

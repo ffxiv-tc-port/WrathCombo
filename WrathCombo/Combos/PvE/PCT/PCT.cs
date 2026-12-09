@@ -44,7 +44,7 @@ internal partial class PCT : Caster
             
             #region Special Content
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, Config.PCT_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, VariantCurePolicy.Health(Config.PCT_VariantCure)))
                 return Variant.Cure;
 
             // Variant Rampart
@@ -275,7 +275,7 @@ internal partial class PCT : Caster
             
             #region Special Content
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, Config.PCT_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, VariantCurePolicy.Health(Config.PCT_VariantCure)))
                 return Variant.Cure;
 
             // Variant Rampart
@@ -477,7 +477,7 @@ internal partial class PCT : Caster
 
             #region Special Content
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, Config.PCT_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, VariantCurePolicy.Health(Config.PCT_VariantCure)))
                 return Variant.Cure;
 
             // Variant Rampart
@@ -701,7 +701,7 @@ internal partial class PCT : Caster
 
             #region Special Content
             // Variant Cure
-            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, Config.PCT_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.PCT_Variant_Cure, VariantCurePolicy.Health(Config.PCT_VariantCure)))
                 return Variant.Cure;
 
             // Variant Rampart

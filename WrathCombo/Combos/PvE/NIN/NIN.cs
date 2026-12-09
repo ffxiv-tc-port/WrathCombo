@@ -128,7 +128,7 @@ internal partial class NIN : Melee
                 MudraState.CastHyoshoRanryu(ref actionID))
                 return actionID;
 
-            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, Config.NIN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, VariantCurePolicy.Health(Config.NIN_VariantCure)))
                 return Variant.Cure;
 
             if (Role.CanLegSweepMarkedCast())
@@ -437,7 +437,7 @@ internal partial class NIN : Melee
             if (IsEnabled(CustomComboPreset.NIN_AoE_AdvancedMode_GokaMekkyaku) && HasStatusEffect(Buffs.Kassatsu))
                 MudraState.CurrentMudra = MudraCasting.MudraState.CastingGokaMekkyaku;
 
-            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, Config.NIN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, VariantCurePolicy.Health(Config.NIN_VariantCure)))
                 return Variant.Cure;
 
             if (Role.CanLegSweepMarkedCast())
@@ -662,7 +662,7 @@ internal partial class NIN : Melee
                     return OriginalHook(Jin);
             }
 
-            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, Config.NIN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, VariantCurePolicy.Health(Config.NIN_VariantCure)))
                 return Variant.Cure;
 
             if (Role.CanLegSweepMarkedCast())
@@ -899,7 +899,7 @@ internal partial class NIN : Melee
                 }
             }
 
-            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, Config.NIN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.NIN_Variant_Cure, VariantCurePolicy.Health(Config.NIN_VariantCure)))
                 return Variant.Cure;
 
             if (Role.CanLegSweepMarkedCast())

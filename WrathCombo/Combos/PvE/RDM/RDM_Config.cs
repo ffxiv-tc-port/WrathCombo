@@ -68,6 +68,7 @@ internal partial class RDM
 
                 case CustomComboPreset.RDM_Variant_Cure:
                     DrawSliderInt(1, 100, RDM_VariantCure, "HP% to be at or under", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝50");
                     break;
 
                 case CustomComboPreset.RDM_ST_MeleeCombo:

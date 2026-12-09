@@ -198,6 +198,7 @@ internal partial class SMN
 
                 case CustomComboPreset.SMN_Variant_Cure:
                     DrawSliderInt(1, 100, SMN_VariantCure, "HP% to be at or under", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝50");
 
                     break;
 

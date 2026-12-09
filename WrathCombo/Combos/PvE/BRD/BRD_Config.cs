@@ -170,6 +170,7 @@ internal partial class BRD
 
                 case CustomComboPreset.BRD_Variant_Cure:
                     DrawSliderInt(1, 100, BRD_VariantCure, "HP% to be at or under", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝50");
 
                     break;
             }

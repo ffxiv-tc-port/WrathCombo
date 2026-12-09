@@ -202,7 +202,7 @@ internal partial class SMN : Caster
             #endregion
 
             #region Special Content
-            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, Config.SMN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, VariantCurePolicy.Health(Config.SMN_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.SMN_Variant_Rampart, WeaveTypes.Weave))
@@ -373,7 +373,7 @@ internal partial class SMN : Caster
             #endregion
 
             #region Special Content
-            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, Config.SMN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, VariantCurePolicy.Health(Config.SMN_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.SMN_Variant_Rampart, WeaveTypes.Weave))
@@ -573,7 +573,7 @@ internal partial class SMN : Caster
             #endregion
 
             #region Special Content
-            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, Config.SMN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, VariantCurePolicy.Health(Config.SMN_VariantCure)))
                 return Variant.Cure;
             if (Variant.CanRampart(CustomComboPreset.SMN_Variant_Rampart, WeaveTypes.Weave))
                 return Variant.Rampart;
@@ -791,7 +791,7 @@ internal partial class SMN : Caster
             #endregion
 
             #region Special Content
-            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, Config.SMN_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.SMN_Variant_Cure, VariantCurePolicy.Health(Config.SMN_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.SMN_Variant_Rampart, WeaveTypes.Weave))

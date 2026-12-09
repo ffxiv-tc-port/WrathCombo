@@ -1,3 +1,4 @@
+using Dalamud.Bindings.ImGui;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
 using WrathCombo.Extensions;
@@ -218,6 +219,7 @@ internal partial class NIN
 
                 case CustomComboPreset.NIN_Variant_Cure:
                     UserConfig.DrawSliderInt(1, 100, NIN_VariantCure, "HP% to be at or under", 200);
+                    ImGui.TextDisabled("設為 1（出廠值）＝50");
 
                     break;
                                    
