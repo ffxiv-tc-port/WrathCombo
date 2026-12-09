@@ -462,6 +462,7 @@ internal partial class WAR
                         "All Enemies", "Uses ?? regardless of targeted enemy type".Loc(Role.Reprisal.ActionName()), 0);
                     UserConfig.DrawHorizontalRadioButton(WAR_ST_Reprisal_SubOption,
                         "Bosses Only", "Only uses ?? when the targeted enemy is a boss".Loc(Role.Reprisal.ActionName()), 1);
+                    ImGui.TextDisabled("有隊伍的首領戰不看血量，改配合 BMR 全體傷害預告放；單人照舊看血量");
                     break;
 
                 case CustomComboPreset.WAR_AoE_Reprisal:
@@ -471,6 +472,7 @@ internal partial class WAR
                         "All Enemies", "Uses ?? regardless of targeted enemy type".Loc(Role.Reprisal.ActionName()), 0);
                     UserConfig.DrawHorizontalRadioButton(WAR_AoE_Reprisal_SubOption,
                         "Bosses Only", "Only uses ?? when the targeted enemy is a boss".Loc(Role.Reprisal.ActionName()), 1);
+                    ImGui.TextDisabled("有隊伍的首領戰不看血量，改配合 BMR 全體傷害預告放；單人照舊看血量");
                     break;
 
                 case CustomComboPreset.WAR_ST_ArmsLength:

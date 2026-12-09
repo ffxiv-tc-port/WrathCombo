@@ -48,7 +48,8 @@ internal partial class WAR : Tank
                         return OriginalHook(Vengeance);
                     if (Role.CanRampart(80))
                         return Role.Rampart;
-                    if (Role.CanReprisal(90))
+                    if (RoleActions.Tank.CanReprisalBossAware(90, out var reprisalPartyBoss) &&
+                        RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                         return Role.Reprisal;
                 }
                 if (mitWeave && ActionReady(ThrillOfBattle) && PlayerHealthPercentageHp() < 70)
@@ -142,8 +143,9 @@ internal partial class WAR : Tank
                         (Config.WAR_ST_Rampart_SubOption == 0 || (TargetIsBoss() && Config.WAR_ST_Rampart_SubOption == 1)))
                         return Role.Rampart;
                     if (IsEnabled(CustomComboPreset.WAR_ST_Reprisal) &&
-                        Role.CanReprisal(Config.WAR_ST_Reprisal_Health) &&
-                        (Config.WAR_ST_Reprisal_SubOption == 0 || (TargetIsBoss() && Config.WAR_ST_Reprisal_SubOption == 1)))
+                        RoleActions.Tank.CanReprisalBossAware(Config.WAR_ST_Reprisal_Health, out var reprisalPartyBoss) &&
+                        (Config.WAR_ST_Reprisal_SubOption == 0 || (TargetIsBoss() && Config.WAR_ST_Reprisal_SubOption == 1)) &&
+                        RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                         return Role.Reprisal;
                     if (IsEnabled(CustomComboPreset.WAR_ST_ArmsLength) && Role.CanArmsLength() &&
                         PlayerHealthPercentageHp() <= Config.WAR_ST_ArmsLength_Health)
@@ -254,7 +256,8 @@ internal partial class WAR : Tank
                             return OriginalHook(Vengeance);
                         if (Role.CanRampart(80))
                             return Role.Rampart;
-                        if (Role.CanReprisal(90, checkTargetForDebuff: false))
+                        if (RoleActions.Tank.CanReprisalBossAware(90, out var reprisalPartyBoss, checkTargetForDebuff: false) &&
+                            RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                             return Role.Reprisal;
                     }
                     if (mitWeave && ActionReady(ThrillOfBattle) && PlayerHealthPercentageHp() < 70)
@@ -342,11 +345,13 @@ internal partial class WAR : Tank
                     if (IsEnabled(CustomComboPreset.WAR_AoE_Rampart) && Role.CanRampart(Config.WAR_AoE_Rampart_Health) &&
                         (Config.WAR_AoE_Rampart_SubOption == 0 || (TargetIsBoss() && Config.WAR_AoE_Rampart_SubOption == 1)))
                         return Role.Rampart;
-                    if (IsEnabled(CustomComboPreset.WAR_AoE_Reprisal) && Role.CanReprisal(Config.WAR_AoE_Reprisal_Health, checkTargetForDebuff: false) &&
+                    if (IsEnabled(CustomComboPreset.WAR_AoE_Reprisal) &&
+                        RoleActions.Tank.CanReprisalBossAware(Config.WAR_AoE_Reprisal_Health, out var reprisalPartyBoss, checkTargetForDebuff: false) &&
                         HiddenFeaturesData.IsEnabledWith( // Skip mit if in 6
                                 CustomComboPreset.WAR_Hid_R6SNoAutoGroupMits,
                                 () => !HiddenFeaturesData.Content.InR6S) &&
-                        (Config.WAR_AoE_Reprisal_SubOption == 0 || (TargetIsBoss() && Config.WAR_AoE_Reprisal_SubOption == 1)))
+                        (Config.WAR_AoE_Reprisal_SubOption == 0 || (TargetIsBoss() && Config.WAR_AoE_Reprisal_SubOption == 1)) &&
+                        RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                         return Role.Reprisal;
                     if (IsEnabled(CustomComboPreset.WAR_AoE_ArmsLength) && PlayerHealthPercentageHp() <= Config.WAR_AoE_ArmsLength_Health && Role.CanArmsLength())
                         return Role.ArmsLength;

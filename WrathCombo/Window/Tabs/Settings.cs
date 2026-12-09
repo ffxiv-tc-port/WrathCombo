@@ -513,7 +513,7 @@ namespace WrathCombo.Window.Tabs
                 ImGuiComponents.HelpMarker((
                     "When BossMod (Reborn) predicts the next raidwide and rates how dangerous it is, automatic party mitigation follows that rating: high uses everything (big cooldowns and GCD shields); medium or unrated uses only cooldowns of 60 seconds or less (Reprisal, Sacred Soil, Kerachole, Collective Unconscious; Addle only against magic damage); low uses nothing, so the cooldowns are saved.\n" +
                     "Mitigation is used shortly before the predicted hit: within the lead time below, and never so early that the effect runs out first.\n\n" +
-                    "Applies to: the healer raidwide options (Astrologian, Scholar, Sage, White Mage), Dark Knight Reprisal / Dark Missionary, and Red Mage raidwide Addle / Magick Barrier (Red Mage keeps its own lead time).\n\n" +
+                    "Applies to: the healer raidwide options (Astrologian, Scholar, Sage, White Mage), Dark Knight Reprisal / Dark Missionary, Paladin / Warrior / Gunbreaker Reprisal in party boss fights (solo keeps the HP threshold), and Red Mage raidwide Addle / Magick Barrier (Red Mage keeps its own lead time).\n\n" +
                     "BossMod (Reborn) missing, an older version without danger ratings, or no prediction: everything works exactly as before (enemy raidwide casts). Each mitigation used or skipped this way is written to the log (Information level).\n\n" +
                     "Default: On").Loc());
 

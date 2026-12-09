@@ -126,7 +126,7 @@ internal partial class PLD
                 "不等能插能力技、不看自己是否被鎖定、沒有目標也放（兩者各自的選項仍要勾）。\n" +
                 "關＝只在下方減傷區塊裡判斷（能插能力技＋被鎖定＋有目標）。");
             UserConfig.DrawSliderInt(0, 100, reprisalHealth,
-                $"被鎖定時血量 ≤ 此值（%）放{Role.Reprisal.ActionName()}。\n設為 0＝不放", 200);
+                $"被鎖定時血量 ≤ 此值（%）放{Role.Reprisal.ActionName()}。\n設為 0＝不放；有隊伍的首領戰不看血量，改配合 BMR 全體傷害預告放；單人照舊看血量", 200);
             UserConfig.DrawSliderInt(0, 100, bulwarkHealth,
                 $"被鎖定時血量 < 此值（%）放{Bulwark.ActionName()}。\n設為 0＝不放", 200);
         }

@@ -57,7 +57,8 @@ internal partial class GNB : Tank
                                 return OriginalHook(Nebula);
                             if (ActionReady(Role.Rampart) && HPP < 80)
                                 return Role.Rampart;
-                            if (Role.CanReprisal(90))
+                            if (RoleActions.Tank.CanReprisalBossAware(90, out var reprisalPartyBoss) &&
+                                RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                                 return Role.Reprisal;
                         }
                         if (ActionReady(Camouflage) && HPP < 70)
@@ -187,8 +188,10 @@ internal partial class GNB : Tank
                         if (IsEnabled(CustomComboPreset.GNB_ST_Rampart) && Role.CanRampart(Config.GNB_ST_Rampart_Health) &&
                             (Config.GNB_ST_Rampart_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Rampart_SubOption == 1))
                             return Role.Rampart;
-                        if (IsEnabled(CustomComboPreset.GNB_ST_Reprisal) && Role.CanReprisal(GnbPolicy.ReprisalHealth(Config.GNB_ST_Reprisal_Health)) &&
-                            (Config.GNB_ST_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Reprisal_SubOption == 1))
+                        if (IsEnabled(CustomComboPreset.GNB_ST_Reprisal) &&
+                            RoleActions.Tank.CanReprisalBossAware(GnbPolicy.ReprisalHealth(Config.GNB_ST_Reprisal_Health), out var reprisalPartyBoss) &&
+                            (Config.GNB_ST_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_ST_Reprisal_SubOption == 1) &&
+                            RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                             return Role.Reprisal;
                         if (IsEnabled(CustomComboPreset.GNB_ST_ArmsLength) &&
                             HPP < GnbPolicy.ArmsLengthHealth(Config.GNB_ST_ArmsLength_Health) &&
@@ -323,7 +326,8 @@ internal partial class GNB : Tank
                                 return OriginalHook(Nebula);
                             if (Role.CanRampart(80))
                                 return Role.Rampart;
-                            if (Role.CanReprisal(90, checkTargetForDebuff: false))
+                            if (RoleActions.Tank.CanReprisalBossAware(90, out var reprisalPartyBoss, checkTargetForDebuff: false) &&
+                                RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                                 return Role.Reprisal;
                         }
                         if (ActionReady(Camouflage) && HPP < 70)
@@ -425,8 +429,9 @@ internal partial class GNB : Tank
                             GnbPolicy.BossOnlyOptionAllows(Config.GNB_AoE_Rampart_SubOption, TargetIsBoss()))
                             return Role.Rampart;
                         if (IsEnabled(CustomComboPreset.GNB_AoE_Reprisal) &&
-                            Role.CanReprisal(GnbPolicy.ReprisalHealth(Config.GNB_AoE_Reprisal_Health), checkTargetForDebuff: false) &&
-                            (Config.GNB_AoE_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Reprisal_SubOption == 1))
+                            RoleActions.Tank.CanReprisalBossAware(GnbPolicy.ReprisalHealth(Config.GNB_AoE_Reprisal_Health), out var reprisalPartyBoss, checkTargetForDebuff: false) &&
+                            (Config.GNB_AoE_Reprisal_SubOption == 0 || TargetIsBoss() && Config.GNB_AoE_Reprisal_SubOption == 1) &&
+                            RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                             return Role.Reprisal;
                         if (IsEnabled(CustomComboPreset.GNB_AoE_ArmsLength) &&
                             HPP < GnbPolicy.ArmsLengthHealth(Config.GNB_AoE_ArmsLength_Health) &&

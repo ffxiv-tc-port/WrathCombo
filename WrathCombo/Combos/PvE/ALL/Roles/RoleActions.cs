@@ -213,6 +213,25 @@ internal static partial class RoleActions
             (enemyCount is null ? InActionRange(Reprisal) : NumberOfEnemiesInRange(Reprisal) >= enemyCount) &&
             ActionReady(Reprisal) && PlayerHealthPercentageHp() <= healthPercent && CanApplyStatus(CurrentTarget, Debuffs.Reprisal);
 
+        /// <summary>
+        ///     騎士／戰士／絕槍戰士自動循環的雪仇：有隊伍的首領戰不看血量（見 <see cref="TankReprisalPolicy" />），單人與雜兵用 <paramref name="legacyHealthPercent" />。
+        ///     成立時呼叫端要在條件鏈最後接 <see cref="ReprisalTimingAllows" />(<paramref name="raidwideTiming" />)。
+        /// </summary>
+        /// <remarks>雪仇沒轉好就不查首領戰與隊伍（要掃物件表），此時 <paramref name="raidwideTiming" /> 為假、本式也必為假。</remarks>
+        public static bool CanReprisalBossAware(int legacyHealthPercent, out bool raidwideTiming, int? enemyCount = null, bool checkTargetForDebuff = true)
+        {
+            var boss = ActionReady(Reprisal) && InBossEncounter();
+            raidwideTiming = TankReprisalPolicy.UsesRaidwideTiming(boss, boss ? GetPartyMembers().Count : 0);
+            return CanReprisal(TankReprisalPolicy.HealthThreshold(raidwideTiming, legacyHealthPercent), enemyCount, checkTargetForDebuff);
+        }
+
+        /// <summary>有隊伍的首領戰：照 BMR 全體傷害預告（沒有預告＝看敵方全體範圍詠唱）；其餘恆真。</summary>
+        public static bool ReprisalTimingAllows(bool raidwideTiming) =>
+            TankReprisalPolicy.TimingAllows(raidwideTiming, ReprisalRaidwideDue);
+
+        // 持續時間給各等級最短值 10 秒（98 級起 15 秒），與暗黑騎士同一接法。
+        private static readonly System.Func<bool> ReprisalRaidwideDue = () => RaidwideMitigationPolicy.Due(Reprisal, 10f);
+
         public static bool CanShirk() =>
             ActionReady(Shirk);
     }

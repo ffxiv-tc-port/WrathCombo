@@ -327,7 +327,7 @@ internal partial class GNB
                         "All Enemies", $"Uses {Role.Reprisal.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_ST_Reprisal_SubOption,
                         "Bosses Only", $"Only uses {Role.Reprisal.ActionName()} when the targeted enemy is a boss.", 1);
-                    ImGui.TextDisabled("設為 1（出廠值）＝沿用簡易模式的 90");
+                    ImGui.TextDisabled("設為 1（出廠值）＝沿用簡易模式的 90；有隊伍的首領戰不看血量，改配合 BMR 全體傷害預告放；單人照舊看血量");
                     break;
 
                 case CustomComboPreset.GNB_AoE_Reprisal:
@@ -337,7 +337,7 @@ internal partial class GNB
                         "All Enemies", $"Uses {Role.Reprisal.ActionName()} regardless of targeted enemy type.", 0);
                     UserConfig.DrawHorizontalRadioButton(GNB_AoE_Reprisal_SubOption,
                         "Bosses Only", $"Only uses {Role.Reprisal.ActionName()} when the targeted enemy is a boss.", 1);
-                    ImGui.TextDisabled("設為 1（出廠值）＝沿用簡易模式的 90");
+                    ImGui.TextDisabled("設為 1（出廠值）＝沿用簡易模式的 90；有隊伍的首領戰不看血量，改配合 BMR 全體傷害預告放；單人照舊看血量");
                     break;
 
                 case CustomComboPreset.GNB_ST_ArmsLength:

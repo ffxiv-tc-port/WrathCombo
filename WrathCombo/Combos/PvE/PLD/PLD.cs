@@ -123,7 +123,8 @@ internal partial class PLD : Tank
                                 return Role.Rampart;
 
                             //Reprisal
-                            if (Role.CanReprisal(90)) //Player's health is below 80%
+                            if (RoleActions.Tank.CanReprisalBossAware(90, out var reprisalPartyBoss) &&
+                                RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                                 return Role.Reprisal;
                         }
 
@@ -340,7 +341,8 @@ internal partial class PLD : Tank
                                 return Role.Rampart;
 
                             //Reprisal
-                            if (Role.CanReprisal(90, checkTargetForDebuff: false))
+                            if (RoleActions.Tank.CanReprisalBossAware(90, out var reprisalPartyBoss, checkTargetForDebuff: false) &&
+                                RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                                 return Role.Reprisal;
                         }
 
@@ -625,7 +627,9 @@ internal partial class PLD : Tank
                             return Role.Rampart;
 
                         // Reprisal
-                        if (Config.PLD_ST_Mit_Reprisal_Health > 0 && Role.CanReprisal(Config.PLD_ST_Mit_Reprisal_Health))
+                        if (Config.PLD_ST_Mit_Reprisal_Health > 0 &&
+                            RoleActions.Tank.CanReprisalBossAware(Config.PLD_ST_Mit_Reprisal_Health, out var reprisalPartyBoss) &&
+                            RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                             return Role.Reprisal;
 
                         // Bulwark
@@ -868,7 +872,8 @@ internal partial class PLD : Tank
 
                         // Reprisal
                         if (Config.PLD_AoE_Mit_Reprisal_Health > 0 &&
-                            Role.CanReprisal(Config.PLD_AoE_Mit_Reprisal_Health, checkTargetForDebuff: false))
+                            RoleActions.Tank.CanReprisalBossAware(Config.PLD_AoE_Mit_Reprisal_Health, out var reprisalPartyBoss, checkTargetForDebuff: false) &&
+                            RoleActions.Tank.ReprisalTimingAllows(reprisalPartyBoss))
                             return Role.Reprisal;
 
                         // Bulwark
