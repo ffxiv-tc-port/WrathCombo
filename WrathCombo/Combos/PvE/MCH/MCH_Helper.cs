@@ -298,6 +298,7 @@ internal partial class MCH
         $"野火冷卻 {GetCooldownRemainingTime(Wildfire):F1} 秒｜熱量 {Heat}｜電能 {Battery}｜" +
         $"整備 {GetRemainingCharges(Reassemble)} 層｜鑽頭冷卻 {GetCooldownRemainingTime(Drill):F1} 秒｜" +
         $"內丹冷卻 {GetCooldownRemainingTime(Role.SecondWind):F1} 秒｜" +
+        $"{HealPotionName}{(HealPotionOnCooldown(out float potion) ? $"冷卻 {potion:F1} 秒" : "可用或未帶／讀不到")}｜" +
         $"虹吸彈 {GetRemainingCharges(OriginalHook(GaussRound))}／跳彈射擊 {GetRemainingCharges(OriginalHook(Ricochet))} 層｜" +
         $"砲塔{(RobotActive ? "在場" : "未叫")}";
 
@@ -328,12 +329,48 @@ internal partial class MCH
         return _gate.Waiting;
     }
 
-    // 爆發要用的四樣：野火、整備、鑽頭、內丹（沒學會的不算缺）。
+    // 爆發要用的五樣：野火、整備、鑽頭、內丹（沒學會的不算缺）、聖級治療劑（見 HealPotionOnCooldown）。
     private static bool BurstResourcesReady() =>
         (!LevelChecked(Wildfire) || GetCooldownRemainingTime(Wildfire) <= 0f) &&
         (!LevelChecked(Reassemble) || GetRemainingCharges(Reassemble) >= 1) &&
         (!LevelChecked(Drill) || GetRemainingCharges(Drill) >= 1) &&
-        (!LevelChecked(Role.SecondWind) || GetCooldownRemainingTime(Role.SecondWind) <= 0f);
+        (!LevelChecked(Role.SecondWind) || GetCooldownRemainingTime(Role.SecondWind) <= 0f) &&
+        !HealPotionOnCooldown(out _);
+
+    /// <summary> 聖級治療劑（道具 38956；HQ 的道具 ID 是 ＋1,000,000，NQ／HQ 共用冷卻群組）。 </summary>
+    private const uint HealPotionItem = 38956;
+
+    private const string HealPotionName = "聖級治療劑";
+
+    /// <summary>
+    ///     身上有聖級治療劑（HQ 或 NQ）而且冷卻還沒好。判定見 <see cref="MchPolicy.PotionWaits" />：讀不到一律回 false（不等）。
+    ///     冷卻群組照 BMR 送道具時的讀法（GetRecastGroup(道具, HQ ID) → GetRecastGroupDetail）。
+    /// </summary>
+    private static unsafe bool HealPotionOnCooldown(out float remaining)
+    {
+        remaining = 0f;
+        try
+        {
+            var inv = InventoryManager.Instance();
+            var am = ActionManager.Instance();
+            if (inv == null || am == null)
+                return false;
+            bool has = inv->GetInventoryItemCount(HealPotionItem, true) + inv->GetInventoryItemCount(HealPotionItem) > 0;
+            if (!has)
+                return false;
+            int group = am->GetRecastGroup((int)ActionType.Item, HealPotionItem + 1_000_000);
+            var d = group >= 0 ? am->GetRecastGroupDetail(group) : null;
+            if (d == null || !MchPolicy.PotionWaits(true, true, d->IsActive, d->Total, d->Elapsed))
+                return false;
+            remaining = d->Total - d->Elapsed;
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            // CS 函式位址解不到：當作讀不到、不等。
+            return false;
+        }
+    }
 
     private static string MissingResources()
     {
@@ -342,6 +379,7 @@ internal partial class MCH
         if (LevelChecked(Reassemble) && GetRemainingCharges(Reassemble) < 1) missing.Add(Reassemble.ActionName());
         if (LevelChecked(Drill) && GetRemainingCharges(Drill) < 1) missing.Add(Drill.ActionName());
         if (LevelChecked(Role.SecondWind) && GetCooldownRemainingTime(Role.SecondWind) > 0f) missing.Add(Role.SecondWind.ActionName());
+        if (HealPotionOnCooldown(out float potion)) missing.Add($"{HealPotionName}（剩 {potion:F0} 秒）");
         return missing.Count == 0 ? "（無）" : string.Join("／", missing);
     }
 

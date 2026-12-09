@@ -80,6 +80,13 @@ internal static class MchPolicy
         maxCharges > 0 && (charges >= maxCharges || charges + 1 >= maxCharges && nextChargeIn <= gcd);
 
     /// <summary>
+    ///     爆發前閘門要不要等治療劑：身上有、冷卻群組讀得到、正在冷卻且剩餘 &gt; 0 才等。
+    ///     沒帶或讀不到（群組 &lt; 0、細節為 null、剩餘不是正數）＝不等：讀錯時寧可少等，不要每次白等滿。
+    /// </summary>
+    internal static bool PotionWaits(bool hasPotion, bool detailRead, bool active, float total, float elapsed) =>
+        hasPotion && detailRead && active && total - elapsed > 0f;
+
+    /// <summary>
     ///     首領血量窗「保留」時要扣住的技能（設定 <c>MCH_DD180_Hold</c> 的索引）。
     ///     新項目只能加在尾端：設定檔存的是依索引排列的布林陣列。
     /// </summary>
