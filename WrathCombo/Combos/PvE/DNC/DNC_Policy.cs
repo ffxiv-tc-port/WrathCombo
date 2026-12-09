@@ -46,4 +46,30 @@ internal static class DncPolicy
     /// <summary> 風車（15 級）學會前範圍預設的 GCD 退路：連擊在瀑瀉之後且噴泉學會了就接噴泉，否則瀑瀉。 </summary>
     internal static bool LowLevelAoeUsesFountain(bool fountainLearned, bool comboIsCascade, float comboTimer) =>
         fountainLearned && comboIsCascade && comboTimer > 0;
+
+    /// <summary> 自動循環送舞步收尾時依序會經過的閘門；開舞預檢問同一組。 </summary>
+    internal enum DanceGate { None, PullSafety, AoeSpare, AoeAvoid }
+
+    /// <summary> 問一道閘門此刻放不放行（實作在框架執行緒當場問，不保存遊戲物件）。 </summary>
+    internal interface IDanceGateQuery
+    {
+        bool Allows(DanceGate gate);
+    }
+
+    /// <summary>
+    ///     開舞預檢：收尾（自身 15 米圓）此刻送出會被擋的第一道閘門，<see cref="DanceGate.None" />＝放行。
+    ///     單體預設與自動循環單體路徑相同（拉怪安全、不可波及），範圍預設另加「不波及還沒開打的敵人」。
+    /// </summary>
+    /// <remarks> 只會多擋開舞、不放寬任何閘門；不在自動循環中一律放行；已經在跳的舞步不經過這裡。 </remarks>
+    internal static DanceGate FirstBlockingDanceGate<T>(bool inRotation, bool aoe, ref T query)
+        where T : struct, IDanceGateQuery
+    {
+        if (!inRotation)
+            return DanceGate.None;
+        if (!query.Allows(DanceGate.PullSafety))
+            return DanceGate.PullSafety;
+        if (aoe && !query.Allows(DanceGate.AoeSpare))
+            return DanceGate.AoeSpare;
+        return query.Allows(DanceGate.AoeAvoid) ? DanceGate.None : DanceGate.AoeAvoid;
+    }
 }

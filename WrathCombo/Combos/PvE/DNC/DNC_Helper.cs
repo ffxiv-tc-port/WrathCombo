@@ -8,6 +8,7 @@ using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
 using ECommons.GameHelpers;
+using WrathCombo.AutoRotation;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
@@ -167,6 +168,59 @@ internal partial class DNC
         // If there is an enemy in range, or as a fallback, return the desired finish
         return desiredFinish;
     }
+
+    #region Dance Open Preflight
+
+    private const long DanceHeldLogIntervalMs = 10_000;
+    private static readonly long[] DanceHeldLogNextAt = new long[8];
+
+    /// <summary>
+    ///     自動循環開舞前先問：收尾此刻送出會不會被自動循環的安全閘擋；會＝不開舞，照常打其他 GCD。
+    ///     <paramref name="dance" /> 是 <see cref="StandardStep" /> 或 <see cref="TechnicalStep" />。只在框架執行緒呼叫。
+    /// </summary>
+    /// <remarks> 刻意不做「舞步快過期就無視閘門收尾」：閘門擋的是拉到還沒開打的敵人。 </remarks>
+    private static bool DanceFinishClear(uint dance, IGameObject? target, bool aoe)
+    {
+        var finish = dance == TechnicalStep ? TechnicalFinish4 : StandardFinish2;
+        var query = new FinishGateQuery(finish, target, aoe);
+        var blocked = DncPolicy.FirstBlockingDanceGate(AutoRotationController.InRotation, aoe, ref query);
+        if (blocked == DncPolicy.DanceGate.None)
+            return true;
+        LogDanceHeld(dance, finish, blocked);
+        return false;
+    }
+
+    // 參數與自動循環送收尾時相同：收尾不直接打目標；單體路徑不管目標本身是否不可波及，範圍路徑要管。
+    private readonly struct FinishGateQuery(uint finish, IGameObject? target, bool aoe) : DncPolicy.IDanceGateQuery
+    {
+        public bool Allows(DncPolicy.DanceGate gate) => gate switch
+        {
+            DncPolicy.DanceGate.PullSafety => DeepDungeonPullSafety.AllowsAction(finish, target, false),
+            DncPolicy.DanceGate.AoeSpare => DeepDungeonAoeSpare.AllowsAction(finish, target),
+            DncPolicy.DanceGate.AoeAvoid => BossModAoeAvoid.AllowsAction(finish, target, false, exemptTarget: !aoe),
+            _ => true,
+        };
+    }
+
+    private static void LogDanceHeld(uint dance, uint finish, DncPolicy.DanceGate gate)
+    {
+        var slot = (dance == TechnicalStep ? 4 : 0) + (int)gate;
+        var now = Environment.TickCount64;
+        if (now < DanceHeldLogNextAt[slot])
+            return;
+        DanceHeldLogNextAt[slot] = now + DanceHeldLogIntervalMs;
+        var (tag, why) = gate switch
+        {
+            DncPolicy.DanceGate.PullSafety => ("深宮", "BossMod 判開打會一次拉太多隻"),
+            DncPolicy.DanceGate.AoeSpare => ("深宮", "作用範圍內有還沒開打的敵人"),
+            _ => ("範圍技避讓", "會波及 BossMod 標成不可波及的敵人"),
+        };
+        Svc.Log.Information(
+            $"[AutoRotation][{tag}] 舞者：「{finish.ActionName()}」此刻送出會被擋（{why}），先不開始「{dance.ActionName()}」，" +
+            $"照常打其他招；同一情況 {DanceHeldLogIntervalMs / 1000} 秒內不再記。");
+    }
+
+    #endregion
 
     #region GCD Evaluation
 

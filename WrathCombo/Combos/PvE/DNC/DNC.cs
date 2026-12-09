@@ -141,7 +141,8 @@ internal partial class DNC : PhysicalRanged
                     !HasStatusEffect(Buffs.FinishingMoveReady) &&
                     !HasStatusEffect(Buffs.TechnicalFinish) &&
                     IsOffCooldown(TechnicalStep) &&
-                    IsOffCooldown(StandardStep))
+                    IsOffCooldown(StandardStep) &&
+                    DanceFinishClear(StandardStep, OptionalTarget ?? CurrentTarget, aoe: false))
                     return StandardStep;
 
                 // ST Standard Steps (Pre-pull)
@@ -325,7 +326,8 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // ST Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld &&
+                DanceFinishClear(TechnicalStep, OptionalTarget ?? CurrentTarget, aoe: false))
                 return TechnicalStep;
 
             // ST Last Dance
@@ -345,7 +347,8 @@ internal partial class DNC : PhysicalRanged
                 return OriginalHook(FinishingMove);
 
             // ST Standard Step
-            if (needToStandardOrFinish && needToStandard)
+            if (needToStandardOrFinish && needToStandard &&
+                DanceFinishClear(StandardStep, OptionalTarget ?? CurrentTarget, aoe: false))
                 return StandardStep;
 
             // Emergency Starfall usage
@@ -496,7 +499,8 @@ internal partial class DNC : PhysicalRanged
                         !HasStatusEffect(Buffs.FinishingMoveReady) &&
                         !HasStatusEffect(Buffs.TechnicalFinish) &&
                         IsOffCooldown(TechnicalStep) &&
-                        IsOffCooldown(StandardStep))
+                        IsOffCooldown(StandardStep) &&
+                        DanceFinishClear(StandardStep, OptionalTarget ?? CurrentTarget, aoe: false))
                         return StandardStep;
 
                     // ST Standard Steps (Pre-pull)
@@ -641,7 +645,8 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // ST Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld &&
+                DanceFinishClear(TechnicalStep, OptionalTarget ?? CurrentTarget, aoe: false))
                 return TechnicalStep;
 
             // ST Last Dance
@@ -660,7 +665,8 @@ internal partial class DNC : PhysicalRanged
                 return OriginalHook(FinishingMove);
 
             // ST Standard Step
-            if (needToStandardOrFinish && needToStandard)
+            if (needToStandardOrFinish && needToStandard &&
+                DanceFinishClear(StandardStep, OptionalTarget ?? CurrentTarget, aoe: false))
                 return StandardStep;
 
             // Emergency Starfall usage
@@ -931,7 +937,8 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // AoE Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld &&
+                DanceFinishClear(TechnicalStep, OptionalTarget ?? CurrentTarget, aoe: true))
                 return TechnicalStep;
 
             // AoE Last Dance
@@ -951,7 +958,8 @@ internal partial class DNC : PhysicalRanged
                 return OriginalHook(FinishingMove);
 
             // AoE Standard Step
-            if (needToStandardOrFinish && needToStandard)
+            if (needToStandardOrFinish && needToStandard &&
+                DanceFinishClear(StandardStep, OptionalTarget ?? CurrentTarget, aoe: true))
                 return StandardStep;
 
             // Emergency Starfall usage
@@ -1201,7 +1209,8 @@ internal partial class DNC : PhysicalRanged
             #region GCD
 
             // AoE Technical Step
-            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld)
+            if (needToTech && !HasStatusEffect(Buffs.FlourishingFinish) && !techHeld &&
+                DanceFinishClear(TechnicalStep, OptionalTarget ?? CurrentTarget, aoe: true))
                 return TechnicalStep;
 
             // AoE Last Dance
@@ -1220,7 +1229,8 @@ internal partial class DNC : PhysicalRanged
                 return OriginalHook(FinishingMove);
 
             // AoE Standard Step
-            if (needToStandardOrFinish && needToStandard)
+            if (needToStandardOrFinish && needToStandard &&
+                DanceFinishClear(StandardStep, OptionalTarget ?? CurrentTarget, aoe: true))
                 return StandardStep;
 
             // Emergency Starfall usage
