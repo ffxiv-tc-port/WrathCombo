@@ -116,11 +116,12 @@ internal static class SchPolicy
     #region Energy Drain
 
     /// <summary>
-    ///     乙太超流剩餘冷卻低於此值就開始用吸取能量清層：設定值與「剩餘層數 × GCD」取大，
-    ///     因為讀條 GCD 之間只插得下一個能力技。GCD 讀不到（≤0、NaN）時只看設定值。
+    ///     乙太超流剩餘冷卻低於此值就開始用吸取能量清層：設定值與「(剩餘層數 + 1) × GCD」取大，
+    ///     因為讀條 GCD 之間只插得下一個能力技，多留的一格給治療 GCD（自動循環那一輪只跑治療預設、插不了吸取能量）。
+    ///     GCD 讀不到（≤0、NaN）或 0 層時只看設定值。
     /// </summary>
     internal static float EnergyDrainThreshold(float configured, int stacks, float gcdSeconds) =>
-        gcdSeconds > 0 ? MathF.Max(configured, stacks * gcdSeconds) : configured;
+        gcdSeconds > 0 && stacks > 0 ? MathF.Max(configured, (stacks + 1) * gcdSeconds) : configured;
 
     /// <summary>
     ///     爆發保留：連環計 10 秒內轉好、而且現在的目標接得到時，吸取能量先留著。
