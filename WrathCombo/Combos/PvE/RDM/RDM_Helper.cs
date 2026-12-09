@@ -2,6 +2,7 @@
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
+using ECommons.GameFunctions;
 using ECommons.GameHelpers;
 using ECommons.Logging;
 using System;
@@ -123,6 +124,15 @@ internal partial class RDM
             uint next = RdmPolicy.NextComboStep(ComboAction);
             return RdmPolicy.ManaficationBreaksCombo(ComboTimer > 0, next, next != 0 && LevelChecked(next));
         }
+    }
+
+    /// <summary> 見 <see cref="RdmPolicy.BuffTrashGate" />；門檻 0 時不掃首領（<c>InBossEncounter</c> 要走整張物件表）。 </summary>
+    internal static bool BuffTrashGateOpen(int floor, IGameObject? optionalTarget)
+    {
+        if (floor <= 0)
+            return true;
+        var target = optionalTarget ?? CurrentTarget;
+        return RdmPolicy.BuffTrashGate(floor, InBossEncounter(), target is IBattleChara && target.IsHostile(), GetTargetHPPercent(target));
     }
     
     // Gauge Stuff

@@ -46,6 +46,16 @@ internal partial class RDM
             RDM_Burst_HoldFrom = new("RDM_Burst_HoldFrom", 40),
             RDM_Burst_BurstAt = new("RDM_Burst_BurstAt", 15);
 
+        // 非首領戰的鼓勵／魔元化血量門檻：照戰士 WAR_*_IRTrashFloor，0＝不檢查。
+        public static UserInt
+            RDM_ST_EmboldenTrashFloor = new("RDM_ST_EmboldenTrashFloor", 25),
+            RDM_ST_ManaficationTrashFloor = new("RDM_ST_ManaficationTrashFloor", 25),
+            RDM_AoE_EmboldenTrashFloor = new("RDM_AoE_EmboldenTrashFloor", 25),
+            RDM_AoE_ManaficationTrashFloor = new("RDM_AoE_ManaficationTrashFloor", 25);
+
+        private const string BuffTrashFloorLabel =
+            "非首領戰時，目標血量低於此值（%）就不開（增益時間用不完）。\n首領戰、沒有目標時不套用；爆發控制的爆發時段不套用；設為 0＝不檢查";
+
         public static UserBoolArray
             RDM_Burst_Hold = new("RDM_Burst_Hold", [.. RdmBurstPolicy.DefaultHold]);
 
@@ -107,6 +117,22 @@ internal partial class RDM
                 case CustomComboPreset.RDM_AoE_MeleeCombo_GapCloser:
                     DrawSliderInt(0, 5, RDM_AoE_GapCloseCorpsacorps_Time,
                         " How long you need to be stationary to use. Zero to disable");
+                    break;
+
+                case CustomComboPreset.RDM_ST_Embolden:
+                    DrawSliderInt(0, 75, RDM_ST_EmboldenTrashFloor, BuffTrashFloorLabel);
+                    break;
+
+                case CustomComboPreset.RDM_ST_Manafication:
+                    DrawSliderInt(0, 75, RDM_ST_ManaficationTrashFloor, BuffTrashFloorLabel);
+                    break;
+
+                case CustomComboPreset.RDM_AoE_Embolden:
+                    DrawSliderInt(0, 75, RDM_AoE_EmboldenTrashFloor, BuffTrashFloorLabel);
+                    break;
+
+                case CustomComboPreset.RDM_AoE_Manafication:
+                    DrawSliderInt(0, 75, RDM_AoE_ManaficationTrashFloor, BuffTrashFloorLabel);
                     break;
 
                 case CustomComboPreset.RDM_ST_Lucid:

@@ -270,10 +270,12 @@ internal partial class RDM : Caster
                     return Corpsacorps;
                  
                 if (IsEnabled(CustomComboPreset.RDM_ST_Manafication) && ActionReady(Manafication) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, EmboldenCD <= 5 || HasEmbolden) &&
+                    BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, BuffTrashGateOpen(Config.RDM_ST_ManaficationTrashFloor, OptionalTarget)) &&
                     !CanPrefulgence && !ManaficationWouldBreakCombo && !b.HoldManafication) 
                     return Manafication;
                 
-                if (IsEnabled(CustomComboPreset.RDM_ST_Embolden) && ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden) 
+                if (IsEnabled(CustomComboPreset.RDM_ST_Embolden) && ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden &&
+                    BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, BuffTrashGateOpen(Config.RDM_ST_EmboldenTrashFloor, OptionalTarget))) 
                     return Embolden;
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_ContreSixte) && ActionReady(ContreSixte)) 
@@ -404,10 +406,12 @@ internal partial class RDM : Caster
                     return Corpsacorps;
                  
                 if (IsEnabled(CustomComboPreset.RDM_AoE_Manafication) && ActionReady(Manafication) && BurstRules.GateOpen(burst, GateKind.AlignmentWait, EmboldenCD <= 5 || HasEmbolden) &&
+                    BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, BuffTrashGateOpen(Config.RDM_AoE_ManaficationTrashFloor, OptionalTarget)) &&
                     !CanPrefulgence && !ManaficationWouldBreakCombo && !b.HoldManafication) 
                     return Manafication;
                 
-                if (IsEnabled(CustomComboPreset.RDM_AoE_Embolden) && ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden) 
+                if (IsEnabled(CustomComboPreset.RDM_AoE_Embolden) && ActionReady(Embolden) && !HasEmbolden && !b.HoldEmbolden &&
+                    BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, BuffTrashGateOpen(Config.RDM_AoE_EmboldenTrashFloor, OptionalTarget))) 
                     return Embolden;
                 
                 if (IsEnabled(CustomComboPreset.RDM_AoE_ContreSixte) && ActionReady(ContreSixte)) 

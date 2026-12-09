@@ -26,4 +26,11 @@ internal static class RdmPolicy
     /// </summary>
     internal static bool ManaficationBreaksCombo(bool comboLive, uint nextStep, bool nextLearned) =>
         comboLive && nextStep != 0 && nextLearned;
+
+    /// <summary>
+    ///     鼓勵／魔元化的雜兵血量門檻：目標血量低於 <paramref name="floor" />% 就不開（增益時間用不完）。
+    ///     <paramref name="floor" /> ≤ 0、首領戰、沒有敵對目標＝不檢查（沒目標時照舊放，不改開怪前的行為）。
+    /// </summary>
+    internal static bool BuffTrashGate(int floor, bool inBossEncounter, bool hasHostileTarget, float targetHpPercent) =>
+        floor <= 0 || inBossEncounter || !hasHostileTarget || targetHpPercent >= floor;
 }
