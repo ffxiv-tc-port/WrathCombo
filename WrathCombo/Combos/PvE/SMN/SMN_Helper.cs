@@ -250,6 +250,42 @@ internal partial class SMN
         }
     }
     public static bool NeedToSummon => DateTime.Now > SummonTime && !HasPetPresent() && ActionReady(SummonCarbuncle);
+
+    // 自動循環移動中一律不送詠唱技（不看移動寬限秒數），這裡跟它用同一把尺。
+    private static bool MovingForCast => IsMoving() || TimeMoving.Ticks > 0;
+
+    /// <summary> <see cref="NeedToSummon" /> 成立時這一回合回什麼；見 <see cref="SmnPolicy.WhenCarbuncleMissing" />。 </summary>
+    /// <param name="aoe"> 範圍連段：改用能量抽取／痛苦火光。 </param>
+    /// <param name="useEnergy"> 吸取能量與潰爛爆發可用（進階＝對應子選項）。 </param>
+    /// <param name="useRuin4"> 超毀滅可用（進階＝對應子選項）。 </param>
+    internal static uint CarbuncleMissingAction(IGameObject? target, bool simple, bool aoe, bool useEnergy, bool useRuin4)
+    {
+        if (!MovingForCast || HasStatusEffect(Role.Buffs.Swiftcast))
+            return SummonCarbuncle;
+
+        uint energy = aoe && LevelChecked(EnergySiphon) ? EnergySiphon : OriginalHook(EnergyDrain);
+        uint fester = aoe && LevelChecked(Painflare) ? OriginalHook(Painflare) : OriginalHook(Fester);
+        bool stacks = Gauge.HasAetherflowStacks;
+
+        var step = SmnPolicy.WhenCarbuncleMissing(
+            moving: true,
+            hasSwiftcast: false,
+            canWeave: CanWeave(),
+            gcdIdle: RemainingGCD <= 0,
+            swiftcastReady: ActionReady(Role.Swiftcast) && SimpleTarget.Stack.AllyToRaise is null,
+            ruin4Ready: useRuin4 && LevelChecked(Ruin4) && HasStatusEffect(Buffs.FurtherRuin) && ActionReady(Ruin4),
+            energyDrainReady: useEnergy && !stacks && ActionReady(EnergyDrain),
+            festerReady: useEnergy && stacks && ActionReady(fester) && !FesterHeld(BurstCtx(target), BurstHold(simple)));
+
+        return step switch
+        {
+            SmnPolicy.CarbuncleStep.Swiftcast => Role.Swiftcast,
+            SmnPolicy.CarbuncleStep.Ruin4 => Ruin4,
+            SmnPolicy.CarbuncleStep.EnergyDrain => energy,
+            SmnPolicy.CarbuncleStep.Fester => fester,
+            _ => SummonCarbuncle,
+        };
+    }
     #endregion
 
     #region Demi Summon Detector

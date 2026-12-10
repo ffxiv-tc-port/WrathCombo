@@ -191,7 +191,7 @@ internal partial class SMN : Caster
                 return actionID;
 
             if (NeedToSummon)
-                return SummonCarbuncle;
+                return CarbuncleMissingAction(OptionalTarget, simple: true, aoe: false, useEnergy: true, useRuin4: true);
 
             #region Variables
             var dontWaitForSearing = SearingCD > (Gauge.SummonTimerRemaining / 1000f) + GCDTotal;
@@ -362,7 +362,7 @@ internal partial class SMN : Caster
                 return actionID;
 
             if (NeedToSummon && ActionReady(SummonCarbuncle))
-                return SummonCarbuncle;
+                return CarbuncleMissingAction(OptionalTarget, simple: true, aoe: true, useEnergy: true, useRuin4: true);
 
             #region Variables
             var dontWaitForSearing = SearingCD > (Gauge.SummonTimerRemaining / 1000f) + GCDTotal;
@@ -549,7 +549,9 @@ internal partial class SMN : Caster
                 return actionID;
 
             if (NeedToSummon)
-                return SummonCarbuncle;
+                return CarbuncleMissingAction(OptionalTarget, simple: false, aoe: false,
+                    useEnergy: IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_EDFester),
+                    useRuin4: IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_Ruin4));
 
             #region Variables
             int lucidThreshold = Config.SMN_ST_Lucid;
@@ -774,7 +776,9 @@ internal partial class SMN : Caster
                 return actionID;
 
             if (NeedToSummon)
-                return SummonCarbuncle;
+                return CarbuncleMissingAction(OptionalTarget, simple: false, aoe: true,
+                    useEnergy: IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_ESPainflare),
+                    useRuin4: IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_Ruin4));
 
             #region Variables
             int lucidThreshold = Config.SMN_AoE_Lucid;

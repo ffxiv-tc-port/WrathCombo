@@ -40,4 +40,36 @@ internal static class SmnPolicy
         swiftcastPhase == 3 && optionOn && raiseTargetExists;
 
     #endregion
+
+    #region Carbuncle missing
+
+    internal enum CarbuncleStep { Summon, Swiftcast, Ruin4, EnergyDrain, Fester, Nothing }
+
+    /// <summary>
+    ///     寶石獸不在時這一回合放什麼。站著或已有即刻詠唱＝召喚；移動中卡邦庫爾召喚要詠唱、自動循環整回合不送，
+    ///     改放即刻詠唱或其他瞬發技。<see cref="CarbuncleStep.Nothing" />＝沒有可放的，呼叫端照舊回召喚。
+    /// </summary>
+    /// <param name="canWeave"> GCD 轉動中、還插得進能力技。 </param>
+    /// <param name="gcdIdle"> GCD 沒在轉：能力技不會擠到 GCD。 </param>
+    /// <param name="swiftcastReady"> 即刻詠唱可用，且沒有等著被復活的隊友（即刻詠唱留給復活）。 </param>
+    internal static CarbuncleStep WhenCarbuncleMissing(bool moving, bool hasSwiftcast, bool canWeave, bool gcdIdle,
+        bool swiftcastReady, bool ruin4Ready, bool energyDrainReady, bool festerReady)
+    {
+        if (!moving || hasSwiftcast)
+            return CarbuncleStep.Summon;
+
+        var weaveSlot = canWeave || gcdIdle;
+        if (swiftcastReady && weaveSlot)
+            return CarbuncleStep.Swiftcast;
+
+        // GCD 轉動中先插能力技；GCD 空著先放超毀滅，免得能力技的硬直把 GCD 往後推。
+        if (canWeave && energyDrainReady) return CarbuncleStep.EnergyDrain;
+        if (canWeave && festerReady) return CarbuncleStep.Fester;
+        if (ruin4Ready) return CarbuncleStep.Ruin4;
+        if (weaveSlot && energyDrainReady) return CarbuncleStep.EnergyDrain;
+        if (weaveSlot && festerReady) return CarbuncleStep.Fester;
+        return CarbuncleStep.Nothing;
+    }
+
+    #endregion
 }
