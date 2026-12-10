@@ -183,8 +183,8 @@ public static class ActionWatching
                 }
             }
 
-            // Skip Mounting or Consumables
-            if (actionType is ActionType.Mount or ActionType.Item)
+            // 以下的紀錄以 Action 表 ID 為鍵；坐騎、道具、重要道具的 ID 屬於別的表（重要道具在戰鬥中也會用到）。
+            if (actionType is ActionType.Mount or ActionType.Item or ActionType.EventItem)
                 return;
 
             // Event: Cast By Player (Excl. Auto-Attacks)
