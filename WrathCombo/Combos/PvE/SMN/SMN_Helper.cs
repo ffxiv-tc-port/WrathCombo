@@ -9,6 +9,7 @@ using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using Dalamud.Game.ClientState.Objects.Types;
 using WrathCombo.Data;
 using System.Diagnostics.Metrics;
+using WrathCombo.Core;
 
 namespace WrathCombo.Combos.PvE;
 
@@ -124,6 +125,9 @@ internal partial class SMN
         // Revive
         Resurrection = 173,
 
+        // Heal
+        Physick = 190,
+
         // Buff 
         RadiantAegis = 25799,
         Aethercharge = 25800,
@@ -140,7 +144,8 @@ internal partial class SMN
             SearingLight = 2703,
             RubysGlimmer = 3873,
             RefulgentLux = 3874,
-            CrimsonStrike = 4403;
+            CrimsonStrike = 4403,
+            RadiantAegis = 2702;
     }
 
     public static class Traits
@@ -286,6 +291,35 @@ internal partial class SMN
             _ => SummonCarbuncle,
         };
     }
+    #endregion
+
+    #region 低血量自保
+
+    /// <summary> 見 <see cref="SmnPolicy.AegisForLowHp" />；守護之光要寶石獸在場才放得出來。 </summary>
+    internal static bool ShouldAegisForLowHp()
+    {
+        int threshold = Config.SMN_SelfDefense_AegisHp;
+        var hp = PlayerHealthPercentageHp();
+        if (hp >= threshold)
+            return false;
+        return SmnPolicy.AegisForLowHp(Config.SMN_SelfDefense, InCombat(), hp, threshold,
+            HasStatusEffect(Buffs.RadiantAegis), HasPetPresent() && ActionReady(RadiantAegis));
+    }
+
+    /// <summary> 見 <see cref="SmnPolicy.SelfPhysick" />。 </summary>
+    internal static bool ShouldSelfPhysick()
+    {
+        int threshold = Config.SMN_SelfDefense_PhysickHp;
+        var hp = PlayerHealthPercentageHp();
+        if (hp >= threshold)
+            return false;
+        return SmnPolicy.SelfPhysick(Config.SMN_SelfDefense, InCombat(), hp, threshold, MovingForCast,
+            HasStatusEffect(Role.Buffs.Swiftcast), ActionReady(Physick), static () => SimpleTarget.AnyLivingHealer is null);
+    }
+
+    // 解析時才取自己，不把物件包裝留到按下按鈕那一幀。
+    [ActionRetargeting.TargetResolver]
+    internal static IGameObject? PhysickSelfResolver() => SimpleTarget.Self;
     #endregion
 
     #region Demi Summon Detector

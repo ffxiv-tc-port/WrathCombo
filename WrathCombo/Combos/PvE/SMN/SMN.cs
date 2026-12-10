@@ -225,6 +225,9 @@ internal partial class SMN : Caster
 
             if (SummonerWeave)
             {
+                if (ShouldAegisForLowHp())
+                    return RadiantAegis;
+
                 // Searing Light
                 if (ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) && !searingHeld)
                 {
@@ -278,6 +281,9 @@ internal partial class SMN : Caster
                     return Role.LucidDreaming;
             }
             #endregion
+
+            if (ShouldSelfPhysick())
+                return Physick.Retarget(actionID, PhysickSelfResolver);
 
             #region Demi Summon
             if (PartyInCombat() && ActionReady(OriginalHook(Aethercharge)) && !DemiHeld(burst, hold))
@@ -396,6 +402,9 @@ internal partial class SMN : Caster
 
             if (SummonerWeave)
             {
+                if (ShouldAegisForLowHp())
+                    return RadiantAegis;
+
                 // Searing Light
                 if (ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) && !searingHeld)
                 {
@@ -463,6 +472,9 @@ internal partial class SMN : Caster
                     return Role.LucidDreaming;
             }
             #endregion
+
+            if (ShouldSelfPhysick())
+                return Physick.Retarget(actionID, PhysickSelfResolver);
 
             #region Demi Summon
             // Demi
@@ -596,6 +608,9 @@ internal partial class SMN : Caster
 
             if (SummonerWeave)
             {
+                if (ShouldAegisForLowHp())
+                    return RadiantAegis;
+
                 // Searing Light
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_SearingLight) && ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) &&
                     !searingHeld)
@@ -671,6 +686,9 @@ internal partial class SMN : Caster
                     return Role.LucidDreaming;
             }
             #endregion
+
+            if (ShouldSelfPhysick())
+                return Physick.Retarget(replacedActions, PhysickSelfResolver);
 
             #region Demi Summon
             // Demi
@@ -818,6 +836,9 @@ internal partial class SMN : Caster
 
             if (SummonerWeave)
             {
+                if (ShouldAegisForLowHp())
+                    return RadiantAegis;
+
                 // Searing Light
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_SearingLight) && ActionReady(SearingLight) && !HasStatusEffect(Buffs.SearingLight, anyOwner: true) &&
                     !searingHeld)
@@ -894,6 +915,9 @@ internal partial class SMN : Caster
                     return Role.LucidDreaming;
             }
             #endregion
+
+            if (ShouldSelfPhysick())
+                return Physick.Retarget([Outburst, Tridisaster], PhysickSelfResolver);
 
             #region Demi Summon
             // Demi

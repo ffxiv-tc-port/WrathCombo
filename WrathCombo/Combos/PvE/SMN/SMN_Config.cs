@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Components;
+using Dalamud.Interface.Utility.Raii;
 using ECommons.LanguageHelpers;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
@@ -35,7 +36,10 @@ internal partial class SMN
             SMN_Balance_Content = new("SMN_Balance_Content", 1),
 
             SMN_Burst_HoldFrom = new("SMN_Burst_HoldFrom", 40),
-            SMN_Burst_BurstAt = new("SMN_Burst_BurstAt", 15);
+            SMN_Burst_BurstAt = new("SMN_Burst_BurstAt", 15),
+
+            SMN_SelfDefense_AegisHp = new("SMN_SelfDefense_AegisHp", 50),
+            SMN_SelfDefense_PhysickHp = new("SMN_SelfDefense_PhysickHp", 40);
 
         public static UserBoolArray
             SMN_ST_Egi_AstralFlow = new("SMN_ST_Egi_AstralFlow"),
@@ -47,7 +51,8 @@ internal partial class SMN
             SMN_AoE_Searing_Any = new("SMN_AoE_Searing_Any"),
             SMN_ST_SwiftcastHoldForRaise = new("SMN_ST_SwiftcastHoldForRaise"),
             SMN_AoE_SwiftcastHoldForRaise = new("SMN_AoE_SwiftcastHoldForRaise"),
-            SMN_Burst_Participate = new("SMN_Burst_Participate", true);
+            SMN_Burst_Participate = new("SMN_Burst_Participate", true),
+            SMN_SelfDefense = new("SMN_SelfDefense", true);
 
         internal static UserIntArray
             SMN_ST_Egi_Priority = new("SMN_ST_Egi_Priority"),
@@ -83,6 +88,21 @@ internal partial class SMN
                 "召喚：死者宮殿 51 層以上同步 60 級，學不到灼熱之光與灼熱之閃，能扣的只有潰爛爆發。\n" +
                 "秘術師沿用召喚的設定；簡易模式照各項預設勾選。");
 
+        // 四個主循環共用同一組鍵；單體與範圍同時開著時兩處都畫，用 preset 隔開 ImGui ID。
+        private static void DrawSelfDefense(CustomComboPreset preset)
+        {
+            using var id = ImRaii.PushId((int)preset);
+            ImGui.NewLine();
+            DrawAdditionalBoolChoice(SMN_SelfDefense, "低血量自保",
+                $"血量低於門檻時：寶石獸在場就放{RadiantAegis.ActionName()}（不等層數快溢出）；\n" +
+                $"單人或隊伍裡沒有活著的治療職業時，站著不動就用{Physick.ActionName()}補自己（移動中不詠唱）。\n" +
+                "單體與範圍、簡易與進階共用這組設定；門檻設 0＝不放該招。");
+            if (!SMN_SelfDefense)
+                return;
+            DrawSliderInt(0, 100, SMN_SelfDefense_AegisHp, $"{RadiantAegis.ActionName()}：血量低於（%）");
+            DrawSliderInt(0, 100, SMN_SelfDefense_PhysickHp, $"{Physick.ActionName()}：血量低於（%）");
+        }
+
         internal static void Draw(CustomComboPreset preset)
         {
             switch (preset)
@@ -90,17 +110,24 @@ internal partial class SMN
                 case CustomComboPreset.SMN_ST_Simple_Combo:
                     DrawHorizontalRadioButton(SMN_ST_Simple_Combo_Gapclose, "Safe Mode (Will not gap close)", "Will only use Crimson Cyclone when in Melee Range", 0);
                     DrawHorizontalRadioButton(SMN_ST_Simple_Combo_Gapclose, "Standard Rotation", "Will gap close with Crimson Cyclone.", 1);
+                    DrawSelfDefense(preset);
                     break;
 
                 case CustomComboPreset.SMN_AoE_Simple_Combo:
                     DrawHorizontalRadioButton(SMN_AoE_Simple_Combo_Gapclose, "Safe Mode (Will not gap close)", "Will only use Crimson Cyclone when in Melee Range", 0);
                     DrawHorizontalRadioButton(SMN_AoE_Simple_Combo_Gapclose, "Standard Rotation", "Will gap close with Crimson Cyclone.", 1);
+                    DrawSelfDefense(preset);
                     break;
 
                 case CustomComboPreset.SMN_ST_Advanced_Combo:
                     DrawRadioButton(SMN_ST_Advanced_Combo_AltMode, "On Ruin 1, 2, and 3", "", 0);
                     DrawRadioButton(SMN_ST_Advanced_Combo_AltMode, "On Ruin 1 and 2 Only", "Alternative DPS Mode. Leaves Ruin 3 alone for pure DPS.", 1);
                     DrawBurstOptions();
+                    DrawSelfDefense(preset);
+                    break;
+
+                case CustomComboPreset.SMN_AoE_Advanced_Combo:
+                    DrawSelfDefense(preset);
                     break;
 
                 case CustomComboPreset.SMN_ST_Advanced_Combo_Balance_Opener:

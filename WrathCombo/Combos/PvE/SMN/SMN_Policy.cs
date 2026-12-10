@@ -1,3 +1,5 @@
+using System;
+
 namespace WrathCombo.Combos.PvE;
 
 /// <summary>
@@ -70,6 +72,24 @@ internal static class SmnPolicy
         if (weaveSlot && festerReady) return CarbuncleStep.Fester;
         return CarbuncleStep.Nothing;
     }
+
+    #endregion
+
+    #region Low HP self defense
+
+    /// <summary> 低血量放守護之光：戰鬥中、血量低於門檻、身上沒有守護之光；門檻 0＝不放。不看「快溢出」。 </summary>
+    internal static bool AegisForLowHp(bool optionOn, bool inCombat, float hpPercent, int threshold, bool hasAegis,
+        bool aegisReady) =>
+        optionOn && inCombat && threshold > 0 && hpPercent < threshold && !hasAegis && aegisReady;
+
+    /// <summary>
+    ///     醫術補自己：戰鬥中、血量低於門檻、站著不動（醫術要詠唱）、沒有即刻詠唱（留給召喚與復活），
+    ///     而且隊伍裡沒有活著的治療職業（單人也算）；門檻 0＝不補。
+    /// </summary>
+    internal static bool SelfPhysick(bool optionOn, bool inCombat, float hpPercent, int threshold, bool moving,
+        bool hasSwiftcast, bool physickReady, Func<bool> noLivingHealer) =>
+        optionOn && inCombat && threshold > 0 && hpPercent < threshold && !moving && !hasSwiftcast && physickReady &&
+        noLivingHealer();
 
     #endregion
 }
