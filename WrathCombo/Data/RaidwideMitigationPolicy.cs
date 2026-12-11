@@ -25,6 +25,7 @@ namespace WrathCombo.Data;
 ///     只減單一屬性的（抗死，<c>only</c>）不論危險度與有沒有預告，屬性對不上一律不放；判不出屬性時由呼叫端的開關決定。
 ///     保留冷卻（開關，BMR 有 <c>NextHighRaidwideIn</c> 才生效）：非高危的這一發要放時，若下一次高危落在這一發之後、冷卻轉好之前，改成不放。
 ///     持續秒數由呼叫端給各等級最短值：技能放下去之前讀不到狀態。
+///     固定比例大招（<see cref="FixedPercentHits" />，開關）減傷無效：本來要放的一律改成不放，有沒有危險度排程都一樣。
 /// </remarks>
 internal static class RaidwideMitigationPolicy
 {
@@ -41,6 +42,7 @@ internal static class RaidwideMitigationPolicy
         Use,
         Skip,
         SkipKind,
+        SkipFixed,
     }
 
     internal const float MinLeadSeconds = 0.8f;
@@ -253,6 +255,8 @@ internal static class RaidwideMitigationPolicy
         if (!snap.Active)
         {
             var legacyDue = legacy?.Invoke() ?? RaidWideCasting();
+            if (legacyDue && SkipForFixedPercent(action))
+                return false;
             if (!legacyDue || only == DamageKind.Unknown)
                 return legacyDue;
 
@@ -269,6 +273,8 @@ internal static class RaidwideMitigationPolicy
                 bias, snap.Incoming, leadSeconds ?? LeadSeconds,
                 Service.Configuration.BossModRaidwideMediumUsesMajor),
             only, snap.Incoming, unknownAllowsOnly);
+        if (verdict == Verdict.Use && FixedPercentHits.SkipsMitigation(Service.Configuration.FixedPercentSkipMitigation, snap.SourceAction))
+            verdict = Verdict.SkipFixed;
 
         var reserved = verdict == Verdict.Use &&
                        ShouldReserve(snap.Severity, snap.SecondsToHit, snap.NextHighIn, recast, GetRemainingCharges(action));
@@ -303,8 +309,38 @@ internal static class RaidwideMitigationPolicy
         return false;
     }
 
+    /// <summary>
+    ///     沒有危險度排程的路徑（舊判斷、赤魔自己的預告判斷）用：BMR 預告快到的那一發是固定比例大招就不放，並記一行。
+    /// </summary>
+    internal static bool SkipForFixedPercent(uint action)
+    {
+        if (!Service.Configuration.FixedPercentSkipMitigation)
+            return false;
+        var seconds = RaidwideForecast.NextRaidwideIn();
+        var source = RaidwideForecast.NextRaidwideSourceAction();
+        if (!FixedPercentHits.Imminent(seconds) || !FixedPercentHits.SkipsMitigation(true, source))
+            return false;
+        LogFixedPercent(action, source, seconds!.Value);
+        return true;
+    }
+
+    private static void LogFixedPercent(uint action, uint source, float seconds)
+    {
+        if (LogThrottled(action, Verdict.SkipFixed, false))
+            return;
+
+        PluginLog.Information(
+            $"[MitPolicy] 固定比例傷害（扣 {FixedPercentHits.FractionOf(source) * 100f:0}%，BMR 預告 {seconds:0.0} 秒後，來源 {source}），減傷無效，不開{action.ActionName()}");
+    }
+
     private static void Log(uint action, Verdict verdict, Snapshot snap, float? reservedRecast, DamageKind only)
     {
+        if (verdict == Verdict.SkipFixed)
+        {
+            LogFixedPercent(action, snap.SourceAction, snap.SecondsToHit);
+            return;
+        }
+
         if (LogThrottled(action, verdict, reservedRecast.HasValue))
             return;
 

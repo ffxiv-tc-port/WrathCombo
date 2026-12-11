@@ -380,6 +380,8 @@ internal partial class RDM
         forecast = RaidwideForecast.NextRaidwideIn();
         // RaidWideCasting(0) 等於不看剩餘秒數；滑桿下限 1，0 只會來自手改設定檔，那時照舊不限。
         var due = RaidwideForecast.Verdict(forecast, lead) ?? RaidWideCasting(lead);
+        if (due && MitPolicy.SkipForFixedPercent(action))
+            return false;
         if (!due || only == MitPolicy.DamageKind.Unknown)
             return due;
 

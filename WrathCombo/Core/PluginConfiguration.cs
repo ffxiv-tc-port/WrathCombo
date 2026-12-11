@@ -274,6 +274,18 @@ namespace WrathCombo.Core
         public bool BossModRaidwideReserveForHigh = true;
 
         /// <summary>
+        ///     BMR 預告 10 秒內是已知固定比例大招、HP 低於 <see cref="FixedPercentSecondWindHpThreshold" /> 時，
+        ///     近戰／遠程物理的主循環把內丹排在所有能力技之前。預設開（使用者指定）。見 <c>Data/FixedPercentHits.cs</c>。
+        /// </summary>
+        public bool FixedPercentSecondWindFirst = true;
+
+        /// <summary>固定比例大招前優先內丹的 HP 門檻（%）：低於這個值才優先。</summary>
+        public int FixedPercentSecondWindHpThreshold = 85;
+
+        /// <summary>BMR 預告的那一發是已知固定比例大招時，自動團減一律不放（減傷無效）。預設開（使用者指定）。</summary>
+        public bool FixedPercentSkipMitigation = true;
+
+        /// <summary>
         ///     爆發控制總開關：內建首領血量表（死者宮殿 180 層）與 <c>/wrath burstmode</c> 手動指令。
         /// </summary>
         /// <remarks>

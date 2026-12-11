@@ -10,6 +10,7 @@ using WrathCombo.Combos;
 using WrathCombo.Combos.PvE;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using WrathCombo.Services;
 using WrathCombo.Services.ActionRequestIPC;
 
@@ -97,6 +98,12 @@ namespace WrathCombo.CustomComboNS
                 return true;
             }
 
+            if (IsSecondWindHost() && !Svc.ClientState.IsPvP && FixedPercentHits.SecondWindFirstNow())
+            {
+                newActionID = RoleActions.Physical.SecondWind;
+                return true;
+            }
+
             OptionalTarget = targetOverride;
             // 位移安全只對「自動循環正在跑的預設」生效，所以要讓判斷知道現在是哪個預設在出招。
             var outerPreset = DashSafety.InvokingPreset;
@@ -136,6 +143,19 @@ namespace WrathCombo.CustomComboNS
             DeepDungeonInterruptFilter.OnComboResult(actionID, resultingActionID);
 
             return true;
+        }
+
+        private bool? _secondWindHost;
+
+        /// <summary>會內丹的職業的主循環（自動循環用的非治療、非 PvP 預設）；屬性還沒建好時回假但不記住。</summary>
+        private bool IsSecondWindHost()
+        {
+            if (_secondWindHost is { } known)
+                return known;
+            if (Preset.Attributes() is not { } attributes)
+                return false;
+            _secondWindHost = FixedPercentHits.HasSecondWind(JobID) && attributes.AutoAction is { IsHeal: false } && !attributes.IsPvP;
+            return _secondWindHost.Value;
         }
 
         /// <summary> Invokes the combo. </summary>

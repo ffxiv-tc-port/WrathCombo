@@ -561,6 +561,48 @@ namespace WrathCombo.Window.Tabs
                     ImGui.Unindent();
                 }
 
+                var fixedSw = Service.Configuration.FixedPercentSecondWindFirst;
+                if (ImGui.Checkbox("Second Wind First Before Fixed-Percentage Big Hits".Loc(), ref fixedSw))
+                {
+                    Service.Configuration.FixedPercentSecondWindFirst = fixedSw;
+                    Service.Configuration.Save();
+                }
+
+                ImGuiComponents.HelpMarker((
+                    "Some boss attacks always take a fixed share of your maximum HP and cannot be mitigated (for example the floor 180 boss's Ecliptic Meteor in Palace of the Dead: 80%). When BossMod (Reborn) predicts one within 10 seconds and your HP is below the threshold below, the melee and physical ranged rotations (Simple and Advanced, single target and AoE) use Second Wind in the next oGCD window, ahead of every other oGCD.\n\n" +
+                    "BossMod (Reborn) missing or no prediction: nothing changes. Each use is written to the log (Information level).\n\n" +
+                    "Default: On").Loc());
+
+                if (fixedSw)
+                {
+                    ImGui.Indent();
+                    var fixedSwHp = Service.Configuration.FixedPercentSecondWindHpThreshold;
+                    ImGui.SetNextItemWidth(150 * ImGui.GetFontSize() / 16);
+                    if (ImGui.SliderInt("###FixedPercentSecondWindHp", ref fixedSwHp, 50, 100, "%d%%"))
+                    {
+                        Service.Configuration.FixedPercentSecondWindHpThreshold = fixedSwHp;
+                        Service.Configuration.Save();
+                    }
+
+                    ImGui.SameLine();
+                    ImGui.Text("HP below this".Loc());
+                    ImGuiComponents.HelpMarker((
+                        "Second Wind is moved ahead only while your HP is below this. To survive an 80% hit you need more than 80% HP plus a margin.\n\n" +
+                        "Default: 85").Loc());
+                    ImGui.Unindent();
+                }
+
+                var fixedSkip = Service.Configuration.FixedPercentSkipMitigation;
+                if (ImGui.Checkbox("No Party Mitigation for Fixed-Percentage Big Hits".Loc(), ref fixedSkip))
+                {
+                    Service.Configuration.FixedPercentSkipMitigation = fixedSkip;
+                    Service.Configuration.Save();
+                }
+
+                ImGuiComponents.HelpMarker((
+                    "Mitigation does nothing against attacks that take a fixed share of your maximum HP. When the raidwide BossMod (Reborn) predicts is one of them, automatic party mitigation is not used for it and stays available for later. Each mitigation skipped this way is written to the log (Information level).\n\n" +
+                    "Default: On").Loc());
+
                 ImGuiEx.Spacing(new Vector2(0, 10));
 
                 #endregion
