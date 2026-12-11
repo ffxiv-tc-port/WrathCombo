@@ -351,16 +351,18 @@ internal partial class RDM
     [ActionRetargeting.TargetResolver]
     internal static IGameObject? VercureSelfResolver() => SimpleTarget.Self;
 
-    private static long _addleLoggedAt, _magickBarrierLoggedAt;
+    private static long _addleLoggedAt, _magickBarrierLoggedAt, _magickBarrierKindSkipLoggedAt;
 
     /// <summary>
     ///     全體傷害是否將至：BMR 給得出危險度時交給 <see cref="MitPolicy" />（自己寫 log，<paramref name="byPolicy" /> 為真）；
     ///     否則照舊：BMR 有預告時只看預告（≤ 提前秒數），沒有預告或 BMR 不可用時退回敵方詠唱判斷，兩條都用同一個提前秒數。
     ///     <paramref name="forecast" /> 為 <see langword="null" />＝這次是詠唱判斷給的答案。
+    ///     <paramref name="only" /> 不是 Unknown 時三條路都再看屬性（預告看 BMR 來源技能、詠唱看敵方詠唱的技能），對不上就不放。
     /// </summary>
     /// <remarks>只在框架執行緒判斷：BMR 端點在別的執行緒會阻塞，詠唱判斷也用了不分執行緒的 EzThrottler。</remarks>
     private static bool RaidwideMitigationDue(uint action, float durationSeconds, MitPolicy.DamageKind bias,
-        out float? forecast, out bool byPolicy)
+        out float? forecast, out bool byPolicy,
+        MitPolicy.DamageKind only = MitPolicy.DamageKind.Unknown, bool unknownAllowsOnly = false)
     {
         forecast = null;
         byPolicy = false;
@@ -371,12 +373,22 @@ internal partial class RDM
         if (MitPolicy.Active)
         {
             byPolicy = true;
-            return MitPolicy.Due(action, durationSeconds, bias, leadSeconds: lead > 0 ? lead : null);
+            return MitPolicy.Due(action, durationSeconds, bias, leadSeconds: lead > 0 ? lead : null,
+                only: only, unknownAllowsOnly: unknownAllowsOnly);
         }
 
         forecast = RaidwideForecast.NextRaidwideIn();
         // RaidWideCasting(0) 等於不看剩餘秒數；滑桿下限 1，0 只會來自手改設定檔，那時照舊不限。
-        return RaidwideForecast.Verdict(forecast, lead) ?? RaidWideCasting(lead);
+        var due = RaidwideForecast.Verdict(forecast, lead) ?? RaidWideCasting(lead);
+        if (!due || only == MitPolicy.DamageKind.Unknown)
+            return due;
+
+        var kind = forecast is null ? RaidWideCastKind(lead) : RaidwideForecast.NextRaidwideKind();
+        if (MitPolicy.KindAllows(only, kind, unknownAllowsOnly))
+            return true;
+
+        LogRaidwideKindSkip(action, forecast, kind, only);
+        return false;
     }
 
     /// <summary>戰鬥中、目標是射程內的敵人且身上沒有任何人的昏亂、全體傷害將至。</summary>
@@ -399,7 +411,8 @@ internal partial class RDM
         if (!InCombat() || !ActionReady(MagickBarrier) ||
             HasStatusEffect(Buffs.MagickBarrier, anyOwner: true) || JustUsed(Role.Addle, 6) ||
             NumberOfAlliesInRange(MagickBarrier) < GetPartyMembers().Count * .75 ||
-            !RaidwideMitigationDue(MagickBarrier, 10f, MitPolicy.DamageKind.Unknown, out var forecast, out var byPolicy))
+            !RaidwideMitigationDue(MagickBarrier, 10f, MitPolicy.DamageKind.Unknown, out var forecast, out var byPolicy,
+                MitPolicy.DamageKind.Magic, Config.RDM_MagickBarrier_UnknownKind))
             return false;
 
         if (!byPolicy)
@@ -418,6 +431,20 @@ internal partial class RDM
         PluginLog.Information(forecast is { } seconds
             ? $"[WrathCombo][自動減傷] {action.ActionName()}：BMR 預告 {seconds:0.0} 秒後全體傷害"
             : $"[WrathCombo][自動減傷] {action.ActionName()}：退回詠唱判斷（敵方全體範圍技詠唱剩 {(int)Config.RDM_RaidwideMit_LeadTime} 秒以內）");
+    }
+
+    // 與上面同一種節流；只有抗死會走到這裡（只減魔法傷害）。
+    private static void LogRaidwideKindSkip(uint action, float? forecast, MitPolicy.DamageKind kind, MitPolicy.DamageKind only)
+    {
+        var now = Environment.TickCount64;
+        if (now - _magickBarrierKindSkipLoggedAt < 10_000)
+            return;
+
+        _magickBarrierKindSkipLoggedAt = now;
+        var why = MitPolicy.KindSkipReason(only, kind);
+        PluginLog.Information(forecast is { } seconds
+            ? $"[WrathCombo][自動減傷] {action.ActionName()}：BMR 預告 {seconds:0.0} 秒後全體傷害是{MitPolicy.KindName(kind)}（{why}），不開"
+            : $"[WrathCombo][自動減傷] {action.ActionName()}：退回詠唱判斷，敵方全體範圍技是{MitPolicy.KindName(kind)}（{why}），不開");
     }
     #endregion
 

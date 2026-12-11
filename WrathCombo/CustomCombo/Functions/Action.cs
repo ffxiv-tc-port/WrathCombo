@@ -335,19 +335,32 @@ internal abstract partial class CustomComboFunctions
     // 快取單一 bool 時後到者會拿到別人參數算出的答案。
     private static bool _raidwideAny;
     private static float _raidwideMinRemaining = float.PositiveInfinity;
+    private static RaidwideMitigationPolicy.DamageKind _raidwideKind;
     public static unsafe bool RaidWideCasting(float timeRemaining = 0f)
     {
         if (EzThrottler.Throttle("RaidWideCheck", 100))
-            (_raidwideAny, _raidwideMinRemaining) = ScanRaidwideCasts();
+            (_raidwideAny, _raidwideMinRemaining, _raidwideKind) = ScanRaidwideCasts();
 
         return _raidwideAny &&
                (timeRemaining == 0f || _raidwideMinRemaining <= timeRemaining);
     }
 
-    private static (bool Any, float MinRemaining) ScanRaidwideCasts()
+    /// <summary>
+    ///     <see cref="RaidWideCasting" /> 成立時，最早命中那一波詠唱的傷害屬性（同波屬性不一致＝不知道）；不成立時恆為不知道。
+    /// </summary>
+    internal static RaidwideMitigationPolicy.DamageKind RaidWideCastKind(float timeRemaining = 0f) =>
+        RaidWideCasting(timeRemaining) ? _raidwideKind : RaidwideMitigationPolicy.DamageKind.Unknown;
+
+    // 重用的掃描暫存，不每次配置；超過容量的詠唱不進屬性判斷，屬性改記成不知道。
+    private static readonly float[] RaidwideCastRemaining = new float[16];
+    private static readonly RaidwideMitigationPolicy.DamageKind[] RaidwideCastKinds = new RaidwideMitigationPolicy.DamageKind[16];
+
+    private static (bool Any, float MinRemaining, RaidwideMitigationPolicy.DamageKind Kind) ScanRaidwideCasts()
     {
         var any = false;
         var minRemaining = float.PositiveInfinity;
+        var count = 0;
+        var overflow = false;
         foreach (var obj in Svc.Objects)
         {
             if (obj is not IBattleChara caster || !caster.IsHostile() || !caster.IsCasting)
@@ -361,11 +374,23 @@ internal abstract partial class CustomComboFunctions
                     var remaining = caster.TotalCastTime - caster.CurrentCastTime;
                     if (remaining < minRemaining)
                         minRemaining = remaining;
+
+                    if (count < RaidwideCastRemaining.Length)
+                    {
+                        RaidwideCastRemaining[count] = remaining;
+                        RaidwideCastKinds[count] = RaidwideMitigationPolicy.KindOfAttackType(spellSheet.AttackType.RowId);
+                        count++;
+                    }
+                    else
+                        overflow = true;
                 }
             }
         }
 
-        return (any, minRemaining);
+        var kind = overflow
+            ? RaidwideMitigationPolicy.DamageKind.Unknown
+            : RaidwideMitigationPolicy.SameHitKind(RaidwideCastRemaining, RaidwideCastKinds, count);
+        return (any, minRemaining, kind);
     }
 
     private static bool _beingTargetedHostile;

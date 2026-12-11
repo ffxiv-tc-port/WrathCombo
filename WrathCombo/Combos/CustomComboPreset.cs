@@ -5368,7 +5368,7 @@ public enum CustomComboPreset
 
     [ParentCombo(RDM_ST_DPS)]
     [CustomComboInfo("Raidwide Magick Barrier Option",
-        "Weaves Magick Barrier in combat shortly before raidwide damage.\nUses the BossMod (Reborn) prediction when there is one; otherwise waits for an enemy to cast a raidwide.\nSkipped while you already have Magick Barrier, or within 6 seconds of using Addle.",
+        "Weaves Magick Barrier in combat shortly before raidwide damage.\nUses the BossMod (Reborn) prediction when there is one; otherwise waits for an enemy to cast a raidwide.\nSkipped while you already have Magick Barrier, or within 6 seconds of using Addle.\nOnly used against magic damage: skipped when the raidwide is physical (Magick Barrier does not reduce it).",
         RDM.JobID)]
     RDM_ST_MagickBarrier = 13025,
 
@@ -5487,7 +5487,7 @@ public enum CustomComboPreset
 
     [ParentCombo(RDM_AoE_DPS)]
     [CustomComboInfo("Raidwide Magick Barrier Option",
-        "Weaves Magick Barrier in combat shortly before raidwide damage.\nUses the BossMod (Reborn) prediction when there is one; otherwise waits for an enemy to cast a raidwide.\nSkipped while you already have Magick Barrier, or within 6 seconds of using Addle.",
+        "Weaves Magick Barrier in combat shortly before raidwide damage.\nUses the BossMod (Reborn) prediction when there is one; otherwise waits for an enemy to cast a raidwide.\nSkipped while you already have Magick Barrier, or within 6 seconds of using Addle.\nOnly used against magic damage: skipped when the raidwide is physical (Magick Barrier does not reduce it).",
         RDM.JobID)]
     RDM_AoE_MagickBarrier = 13291,
 

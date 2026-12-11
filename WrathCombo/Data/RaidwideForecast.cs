@@ -33,6 +33,25 @@ internal static class RaidwideForecast
         return _cached;
     }
 
+    private static readonly PerFrameGate KindGate = new();
+    private static RaidwideMitigationPolicy.DamageKind _kind;
+
+    /// <summary>
+    ///     <see cref="NextRaidwideIn" /> 那一筆預告的傷害屬性（BMR 的來源技能查 Action 表）；
+    ///     BMR 沒有來源端點、來源為 0、查不到或不在框架執行緒＝不知道。
+    /// </summary>
+    internal static RaidwideMitigationPolicy.DamageKind NextRaidwideKind()
+    {
+        if (!Svc.Framework.IsInFrameworkUpdateThread)
+            return RaidwideMitigationPolicy.DamageKind.Unknown;
+
+        if (!KindGate.IsNewFrame())
+            return _kind;
+
+        _kind = RaidwideMitigationPolicy.KindOfAction(ConflictingPluginsChecks.PreferredBossMod?.NextRaidwideSourceAction() ?? 0);
+        return _kind;
+    }
+
     /// <summary>BMR 以 <see cref="float.MaxValue" /> 表示沒有預告；非有限值也當沒有。</summary>
     internal static float? Sanitize(float? raw) =>
         raw is { } s && float.IsFinite(s) && s < float.MaxValue ? s : null;

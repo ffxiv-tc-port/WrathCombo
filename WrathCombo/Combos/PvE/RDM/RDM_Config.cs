@@ -36,7 +36,8 @@ internal partial class RDM
 
         public static UserBool
             RDM_ST_EngageCorpsacorps = new("RDM_ST_EngageCorpsacorps", true),
-            RDM_AoE_EngageCorpsacorps = new("RDM_AoE_EngageCorpsacorps", true);
+            RDM_AoE_EngageCorpsacorps = new("RDM_AoE_EngageCorpsacorps", true),
+            RDM_MagickBarrier_UnknownKind = new("RDM_MagickBarrier_UnknownKind", false);
 
         // 爆發控制（新鍵）。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
         public static UserBool
@@ -167,6 +168,11 @@ internal partial class RDM
                 case CustomComboPreset.RDM_AoE_MagickBarrier:
                     DrawSliderInt(1, 15, RDM_RaidwideMit_LeadTime,
                         "Use it this many seconds or less before a raidwide: the BossMod (Reborn) prediction, or the remaining enemy cast time when there is no prediction (shared by all four options)".Loc(), 200);
+                    if (preset is CustomComboPreset.RDM_ST_MagickBarrier or CustomComboPreset.RDM_AoE_MagickBarrier)
+                        DrawAdditionalBoolChoice(RDM_MagickBarrier_UnknownKind,
+                            "Also use ?? when the damage type cannot be told".Loc(MagickBarrier.ActionName()),
+                            ("?? only reduces magic damage: it waits for a raidwide known to be magic (BossMod (Reborn) prediction, or the enemy cast when there is no prediction) and is never used against physical ones. " +
+                             "Turn this on to also use it when the type cannot be told. Shared by single-target and AoE.").Loc(MagickBarrier.ActionName()));
                     break;
             }
         }

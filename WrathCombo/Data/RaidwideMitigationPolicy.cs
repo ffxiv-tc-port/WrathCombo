@@ -22,6 +22,7 @@ namespace WrathCombo.Data;
 ///     BMR 有 <c>NextMitigableRaidwide*</c> 時看「下一筆值得減傷的」那筆（低危散開不擋後面），沒有就看第一筆。
 ///     有預告時只看預告：命中前 [0.8 秒＋讀條, min(持續−1, 提前量)＋讀條] 內才考慮；高全放、低不放、中與未知只放冷卻 ≤60 秒的 oGCD，
 ///     帶傷害屬性偏向的（昏亂）只在來源技能屬性對上時放；進階開關打開時中危也放大招與 GCD 盾。
+///     只減單一屬性的（抗死，<c>only</c>）不論危險度與有沒有預告，屬性對不上一律不放；判不出屬性時由呼叫端的開關決定。
 ///     保留冷卻（開關，BMR 有 <c>NextHighRaidwideIn</c> 才生效）：非高危的這一發要放時，若下一次高危落在這一發之後、冷卻轉好之前，改成不放。
 ///     持續秒數由呼叫端給各等級最短值：技能放下去之前讀不到狀態。
 /// </remarks>
@@ -39,6 +40,7 @@ internal static class RaidwideMitigationPolicy
         NotDue,
         Use,
         Skip,
+        SkipKind,
     }
 
     internal const float MinLeadSeconds = 0.8f;
@@ -104,12 +106,70 @@ internal static class RaidwideMitigationPolicy
         return high > secondsToHit + SameHitSeconds && cooldownSeconds > high - MinLeadSeconds;
     }
 
+    /// <summary>
+    ///     只減單一屬性的團減（<paramref name="only" /> 不是 <see cref="DamageKind.Unknown" />）：來源屬性對上才放，
+    ///     判不出屬性時看 <paramref name="unknownAllows" />；<paramref name="only" /> 為 Unknown＝不限屬性、恆真。
+    /// </summary>
+    internal static bool KindAllows(DamageKind only, DamageKind incoming, bool unknownAllows) =>
+        only == DamageKind.Unknown || incoming == only || incoming == DamageKind.Unknown && unknownAllows;
+
+    /// <summary>
+    ///     在 <see cref="Decide" />（或舊判斷）的結論上套屬性限制：只有「要放」會被改成 <see cref="Verdict.SkipKind" />，
+    ///     其餘原樣（低危的「不放」仍記成危險度不夠）。
+    /// </summary>
+    internal static Verdict ApplyKind(Verdict verdict, DamageKind only, DamageKind incoming, bool unknownAllows) =>
+        verdict == Verdict.Use && !KindAllows(only, incoming, unknownAllows) ? Verdict.SkipKind : verdict;
+
+    /// <summary>
+    ///     同一波的屬性：只看最早命中後 <see cref="SameHitSeconds" /> 內的詠唱，屬性全一致才算數，
+    ///     不一致、沒有或 <paramref name="count" /> 不合法＝不知道。
+    /// </summary>
+    internal static DamageKind SameHitKind(float[] remaining, DamageKind[] kinds, int count)
+    {
+        if (count <= 0 || count > remaining.Length || count > kinds.Length)
+            return DamageKind.Unknown;
+
+        var first = float.PositiveInfinity;
+        for (var i = 0; i < count; i++)
+            first = Math.Min(first, remaining[i]);
+
+        var kind = DamageKind.Unknown;
+        var seen = false;
+        for (var i = 0; i < count; i++)
+        {
+            if (remaining[i] > first + SameHitSeconds)
+                continue;
+            if (!seen)
+            {
+                kind = kinds[i];
+                seen = true;
+            }
+            else if (kinds[i] != kind)
+                return DamageKind.Unknown;
+        }
+
+        return kind;
+    }
+
     /// <summary>Action 表 AttackType：1～4 斬突打射＝物理、5＝魔法，其餘（0、吐息、音波…）不知道。</summary>
     internal static DamageKind KindOfAttackType(uint attackTypeRowId) => attackTypeRowId switch
     {
         1 or 2 or 3 or 4 => DamageKind.Physical,
         5 => DamageKind.Magic,
         _ => DamageKind.Unknown,
+    };
+
+    /// <summary>技能 id 的傷害屬性（0 或查不到＝不知道）；Action 表是建好的字典，每幀查不配置。</summary>
+    internal static DamageKind KindOfAction(uint actionId) =>
+        actionId != 0 && ActionWatching.ActionSheet.TryGetValue(actionId, out var row)
+            ? KindOfAttackType(row.AttackType.RowId)
+            : DamageKind.Unknown;
+
+    internal static string KindName(DamageKind kind) => kind switch
+    {
+        DamageKind.Physical => "物理",
+        DamageKind.Magic => "魔法",
+        _ => "屬性不明",
     };
 
     internal static string SeverityName(int severity) => severity switch
@@ -161,9 +221,7 @@ internal static class RaidwideMitigationPolicy
         if (source.NextMitigableRaidwide() is { } next)
             (seconds, severity, sourceAction) = next;
 
-        var incoming = sourceAction != 0 && ActionWatching.ActionSheet.TryGetValue(sourceAction, out var row)
-            ? KindOfAttackType(row.AttackType.RowId)
-            : DamageKind.Unknown;
+        var incoming = KindOfAction(sourceAction);
         // 只有非高危才用得到；舊版 BMR 沒有這個端點＝null＝不保留。
         var nextHigh = severity != 3 && Service.Configuration.BossModRaidwideReserveForHigh
             ? source.NextHighRaidwideIn()
@@ -185,18 +243,32 @@ internal static class RaidwideMitigationPolicy
     /// <param name="action">實際要放的技能（冷卻與 GCD 與否從 Action 表讀）。</param>
     /// <param name="durationSeconds">效果持續秒數（各等級最短值）。</param>
     /// <param name="legacy">沒有危險度資訊時的舊判斷；<see langword="null" />＝<c>RaidWideCasting()</c>。</param>
+    /// <param name="only">只減這一種屬性的傷害（抗死＝魔法）；沒有預告時看敵方全體範圍技詠唱的屬性。</param>
+    /// <param name="unknownAllowsOnly">判不出屬性時，<paramref name="only" /> 的團減照樣放。</param>
     internal static bool Due(uint action, float durationSeconds, DamageKind bias = DamageKind.Unknown,
-        float castSeconds = 0f, Func<bool>? legacy = null, float? leadSeconds = null)
+        float castSeconds = 0f, Func<bool>? legacy = null, float? leadSeconds = null,
+        DamageKind only = DamageKind.Unknown, bool unknownAllowsOnly = false)
     {
         var snap = Current();
         if (!snap.Active)
-            return legacy?.Invoke() ?? RaidWideCasting();
+        {
+            var legacyDue = legacy?.Invoke() ?? RaidWideCasting();
+            if (!legacyDue || only == DamageKind.Unknown)
+                return legacyDue;
+
+            var castKind = RaidWideCastKind();
+            if (KindAllows(only, castKind, unknownAllowsOnly))
+                return true;
+            LogLegacyKindSkip(action, castKind, only);
+            return false;
+        }
 
         var recast = RecastSeconds(action);
-        var verdict = Decide(snap.Severity, snap.SecondsToHit, false,
-            recast, durationSeconds, castSeconds, IsGcd(action),
-            bias, snap.Incoming, leadSeconds ?? LeadSeconds,
-            Service.Configuration.BossModRaidwideMediumUsesMajor);
+        var verdict = ApplyKind(Decide(snap.Severity, snap.SecondsToHit, false,
+                recast, durationSeconds, castSeconds, IsGcd(action),
+                bias, snap.Incoming, leadSeconds ?? LeadSeconds,
+                Service.Configuration.BossModRaidwideMediumUsesMajor),
+            only, snap.Incoming, unknownAllowsOnly);
 
         var reserved = verdict == Verdict.Use &&
                        ShouldReserve(snap.Severity, snap.SecondsToHit, snap.NextHighIn, recast, GetRemainingCharges(action));
@@ -204,9 +276,13 @@ internal static class RaidwideMitigationPolicy
             verdict = Verdict.Skip;
 
         if (verdict != Verdict.NotDue)
-            Log(action, verdict, snap, reserved ? recast : null);
+            Log(action, verdict, snap, reserved ? recast : null, only);
         return verdict == Verdict.Use;
     }
+
+    /// <summary>屬性對不上而不放時的說明，例：「只減魔法傷害」「判不出屬性、只減魔法傷害」。</summary>
+    internal static string KindSkipReason(DamageKind only, DamageKind incoming) =>
+        incoming == DamageKind.Unknown ? $"判不出屬性、只減{KindName(only)}傷害" : $"只減{KindName(only)}傷害";
 
     // 查不到的技能當成大招（冷卻無限長），中危時寧可不放。
     private static float RecastSeconds(uint action) =>
@@ -218,25 +294,36 @@ internal static class RaidwideMitigationPolicy
     // 連段每幀問好幾次；同一招同一種結論 15 秒內只記一行。
     private static readonly Dictionary<uint, (Verdict Verdict, bool Reserved, long At)> LoggedAt = [];
 
-    private static void Log(uint action, Verdict verdict, Snapshot snap, float? reservedRecast)
+    private static bool LogThrottled(uint action, Verdict verdict, bool reserved)
     {
         var now = Environment.TickCount64;
-        var reserved = reservedRecast.HasValue;
         if (LoggedAt.TryGetValue(action, out var last) && last.Verdict == verdict && last.Reserved == reserved && now - last.At < 15_000)
-            return;
+            return true;
         LoggedAt[action] = (verdict, reserved, now);
+        return false;
+    }
 
-        var kind = snap.Incoming switch
-        {
-            DamageKind.Physical => "物理",
-            DamageKind.Magic => "魔法",
-            _ => "屬性不明",
-        };
+    private static void Log(uint action, Verdict verdict, Snapshot snap, float? reservedRecast, DamageKind only)
+    {
+        if (LogThrottled(action, verdict, reservedRecast.HasValue))
+            return;
+
         var why = reservedRecast is { } recast
             ? $"；{snap.NextHighIn:0.0} 秒後還有一次高危、冷卻 {recast:0} 秒轉不回來，保留"
-            : "";
+            : verdict == Verdict.SkipKind
+                ? $"；{KindSkipReason(only, snap.Incoming)}"
+                : "";
         PluginLog.Information(
             $"[MitPolicy] 下一發全體傷害判成{SeverityName(snap.Severity)}（BMR 預告 {snap.SecondsToHit:0.0} 秒後，" +
-            $"來源 {snap.SourceAction}，{kind}{why}），{(verdict == Verdict.Use ? "開" : "不開")}{action.ActionName()}");
+            $"來源 {snap.SourceAction}，{KindName(snap.Incoming)}{why}），{(verdict == Verdict.Use ? "開" : "不開")}{action.ActionName()}");
+    }
+
+    private static void LogLegacyKindSkip(uint action, DamageKind castKind, DamageKind only)
+    {
+        if (LogThrottled(action, Verdict.SkipKind, false))
+            return;
+
+        PluginLog.Information(
+            $"[MitPolicy] 沒有 BMR 危險度預告，敵方全體範圍技詠唱是{KindName(castKind)}（{KindSkipReason(only, castKind)}），不開{action.ActionName()}");
     }
 }

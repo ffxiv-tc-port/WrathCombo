@@ -102,6 +102,7 @@ namespace WrathCombo.Resources.Dictionary.Chinese.Description
                 KeyValuePair.Create("Uses the BossMod (Reborn) prediction when there is one; otherwise waits for an enemy to cast a raidwide.", "有 BossMod(Reborn) 的預告時照預告提前放；沒有預告時，等敵人開始詠唱全體範圍技才放。"),
                 KeyValuePair.Create("Skipped while the target already has Addle from anyone.", $"目標身上已有任何人的{RoleActions.Caster.Addle.ActionName()}時不放。"),
                 KeyValuePair.Create("Skipped while you already have Magick Barrier, or within 6 seconds of using Addle.", $"自己身上已有{RDM.MagickBarrier.ActionName()}，或 6 秒內剛放過{RoleActions.Caster.Addle.ActionName()}時不放。"),
+                KeyValuePair.Create("Only used against magic damage: skipped when the raidwide is physical (Magick Barrier does not reduce it).", $"只在魔法傷害時放：全體傷害是物理時不放（{RDM.MagickBarrier.ActionName()}只減輕魔法傷害）。"),
                 KeyValuePair.Create("Mid-Combo Gap Close Option", $"連擊中途出界時用{RDM.Corpsacorps.ActionName()}回到近戰"),
                 KeyValuePair.Create("Uses Corps-a-corps to get back into melee range when you end up out of range in the middle of the melee combo (after Riposte or Zwerchhau).", $"近戰連擊打到一半（放完{RDM.EnchantedRiposte.ActionName()}或{RDM.EnchantedZwerchhau.ActionName()}之後）被擠出近戰距離時，用{RDM.Corpsacorps.ActionName()}衝回目標身邊接完連擊。"),
                 KeyValuePair.Create("Only dashes when BossMod (Reborn) confirms the landing spot is safe; never dashes without BossMod (Reborn).", "只在 BossMod(Reborn) 明確判定落點安全時才衝；沒裝或沒開 BossMod(Reborn) 時一律不衝。"),
