@@ -493,7 +493,7 @@ namespace WrathCombo.Window.Tabs
                     changed |= ImGui.SliderInt("Hold resurrection while your own HP is below (%)".Loc(),
                         ref cfg.HealerSettings.AutoRezSelfSafetyHpp, 0, 100);
                     ImGuiComponents.HelpMarker(
-                        "When your HP is below this and at least 2 enemies are targeting you, Auto-Resurrect waits, keeping ?? and the GCD for healing yourself. 0 = off.".Loc(
+                        "When your HP is below this and at least 2 enemies are targeting you, Auto-Resurrect waits, keeping ?? and the GCD for healing yourself. 0 = off (previous behavior).".Loc(
                             RoleActions.Magic.Swiftcast.ActionName()));
 
                     ImGuiExtensions.Prefix(true);
