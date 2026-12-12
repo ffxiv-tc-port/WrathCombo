@@ -111,7 +111,13 @@ namespace WrathCombo.CustomComboNS.Functions
         ///     雜兵血量門檻用的「首領戰」：目標本身是首領（<see cref="TargetIsBoss" />，null＝目前目標）就算，其次才問 <see cref="InBossEncounter" />。
         ///     只靠名牌判斷時，聯盟戰首領最後一段會被當成雜兵、扣住爆發增益。
         /// </summary>
-        public static bool InBossEncounterOrBossTarget(IGameObject? target) => TargetIsBoss(target) || InBossEncounter();
+        public static bool InBossEncounterOrBossTarget(IGameObject? target)
+        {
+            if (!TargetIsBoss(target))
+                return InBossEncounter();
+            BossEncounterDiag.Check(target ?? CurrentTarget);
+            return true;
+        }
 
         public static unsafe AllianceGroup GetAllianceGroup()
         {
