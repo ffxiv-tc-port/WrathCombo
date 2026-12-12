@@ -22,6 +22,7 @@ internal static class PvPCommon
     const uint RecuperateAmount = 15000; // Recuperate Base Heal
 
     public const uint
+        Mount = 4, // BMR 自動下坐騎也送這一顆（UseAction(Action, 4)），不可被共通功能換成防禦／自癒
         Teleport = 5,
         Return = 6,
         StandardElixir = 29055,
@@ -247,7 +248,7 @@ internal static class PvPCommon
 
     // Lists of Excluded Actions 
     internal static readonly FrozenSet<uint>
-        CommonActions = [Teleport, Return, Guard, Recuperate, Purify, StandardElixir, Sprint, PvPRoleAction],
+        CommonActions = [Mount, Teleport, Return, Guard, Recuperate, Purify, StandardElixir, Sprint, PvPRoleAction],
         MovementActions = [
             PLDPvP.Intervene, PLDPvP.Guardian,
             WARPvP.Onslaught, WARPvP.PrimalRend,
