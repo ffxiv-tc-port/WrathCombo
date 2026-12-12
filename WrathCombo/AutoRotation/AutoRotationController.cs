@@ -998,6 +998,45 @@ namespace WrathCombo.AutoRotation
             }
         }
 
+        private static long _rezSelfSafetyLoggedAt;
+
+        /// <summary> 見 <see cref="RezSelfSafetyPolicy.HoldRez" />；血量沒低於門檻就不掃物件表。 </summary>
+        private static bool SelfAtRiskForRez()
+        {
+            int threshold = Service.Configuration.RotationConfig.HealerSettings.AutoRezSelfSafetyHpp;
+            float hp = PlayerHealthPercentageHp();
+            if (!RezSelfSafetyPolicy.NeedsAttackerCount(threshold, hp))
+                return false;
+            int attackers = EnemiesTargetingMe(RezSelfSafetyPolicy.MinAttackers);
+            if (!RezSelfSafetyPolicy.HoldRez(threshold, hp, attackers))
+                return false;
+            long now = Environment.TickCount64;
+            if (now - _rezSelfSafetyLoggedAt >= 15_000)
+            {
+                _rezSelfSafetyLoggedAt = now;
+                PluginLog.Information($"[AutoRez] 自己血量 {hp:F0}%（門檻 {threshold}%）且被 {attackers} 隻以上敵人選中，先不拉人。15 秒內不再記。");
+            }
+            return true;
+        }
+
+        /// <summary> 選中自己、可選取、活著的敵對物件數，數到 <paramref name="stopAt" /> 就停；用索引走物件表，不配置。 </summary>
+        private static int EnemiesTargetingMe(int stopAt)
+        {
+            var me = Player.Object;
+            if (me is null)
+                return 0;
+            ulong myId = me.GameObjectId;
+            int n = 0;
+            var table = Svc.Objects;
+            for (int i = 0; i < table.Length && n < stopAt; i++)
+            {
+                var o = table[i];
+                if (o is IBattleNpc npc && !npc.IsDead && npc.IsTargetable && npc.TargetObjectId == myId && npc.IsHostile())
+                    n++;
+            }
+            return n;
+        }
+
         /// <returns> true＝這一節拍已被復活佔用（剛送出即刻詠唱／復活，或仍在送出後的短鎖內），呼叫端不可再推別的動作。 </returns>
         private static bool RezParty()
         {
@@ -1041,10 +1080,13 @@ namespace WrathCombo.AutoRotation
                     return false;
 
                 if (Player.Job is Job.RDM && resSpell == RDM.Verraise && RdmPolicyOn(out var reserve, out var emergency, out var priority))
-                    return RdmRez(resSpell, now, reserve, emergency, priority);
+                    return !SelfAtRiskForRez() && RdmRez(resSpell, now, reserve, emergency, priority);
 
                 if (DeadPeople.Where(RezQuery).FindFirst(x => x is not null, out var member))
                 {
+                    if (SelfAtRiskForRez())
+                        return false;
+
                     if (resSpell == OccultCrescent.Revive)
                     {
                         ClearQueuedRez(resSpell);

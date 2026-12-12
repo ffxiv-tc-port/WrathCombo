@@ -89,6 +89,8 @@ namespace WrathCombo.AutoRotation
         public bool AutoRezRequireSwift = false;
         public bool AutoRezDPSJobs = false;
         public bool AutoRezOutOfParty = false;
+        // 自動復活前的自保門檻（％）：自己低於它且被 2 隻以上敵人選中時先不拉人；0＝不檢查（RezSelfSafetyPolicy）。
+        public int AutoRezSelfSafetyHpp = 0;
         // 自動復活與復活重定向自動挑人時，跳過帶「限制復活」的死者（改由玩家手動）。
         public bool AutoRezSkipLimitedRaise = true;
         // 自動單體治療把選中的目標換成隊友後，補完換回原本那隻敵人；關掉＝舊行為，目標停在隊友身上。

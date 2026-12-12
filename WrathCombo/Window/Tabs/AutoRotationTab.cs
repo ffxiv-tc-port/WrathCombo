@@ -488,6 +488,14 @@ namespace WrathCombo.Window.Tabs
                             RoleActions.Magic.Swiftcast.ActionName(),
                             RDM.JobID.JobDisplayName()));
 
+                    ImGuiExtensions.Prefix(false);
+                    ImGuiEx.SetNextItemWidthScaled(100);
+                    changed |= ImGui.SliderInt("Hold resurrection while your own HP is below (%)".Loc(),
+                        ref cfg.HealerSettings.AutoRezSelfSafetyHpp, 0, 100);
+                    ImGuiComponents.HelpMarker(
+                        "When your HP is below this and at least 2 enemies are targeting you, Auto-Resurrect waits, keeping ?? and the GCD for healing yourself. 0 = off.".Loc(
+                            RoleActions.Magic.Swiftcast.ActionName()));
+
                     ImGuiExtensions.Prefix(true);
                     P.UIHelper.ShowIPCControlledIndicatorIfNeeded("AutoRezDPSJobs");
                     changed |= P.UIHelper.ShowIPCControlledCheckboxIfNeeded(
