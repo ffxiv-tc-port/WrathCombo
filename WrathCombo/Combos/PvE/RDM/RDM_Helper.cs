@@ -132,7 +132,7 @@ internal partial class RDM
         if (floor <= 0)
             return true;
         var target = optionalTarget ?? CurrentTarget;
-        return RdmPolicy.BuffTrashGate(floor, InBossEncounter(), target is IBattleChara && target.IsHostile(), GetTargetHPPercent(target));
+        return RdmPolicy.BuffTrashGate(floor, InBossEncounterOrBossTarget(target), target is IBattleChara && target.IsHostile(), GetTargetHPPercent(target));
     }
     
     // Gauge Stuff

@@ -236,7 +236,7 @@ internal partial class WAR : Tank
 
     /// <summary> 解放／狂暴的雜兵血量門檻（首領戰不套）。 </summary>
     internal static bool InnerReleaseTrashGate(int floor) =>
-        WarPolicy.InnerReleaseTrashGate(InBossEncounter(), GetTargetHPPercent(), floor);
+        WarPolicy.InnerReleaseTrashGate(InBossEncounterOrBossTarget(CurrentTarget), GetTargetHPPercent(), floor);
 
     /// <summary> 猛攻次數已滿：不等解放窗（選項 <see cref="Config.WAR_Onslaught_OvercapGuard" />）。 </summary>
     internal static bool OnslaughtAtCap =>
