@@ -156,15 +156,14 @@ internal sealed class ActionReplacer : IDisposable
 
                 if (combo.TryInvoke(actionID, out uint newActionID))
                 {
-                    ManualPressDiag.NoteReplaced(actionID, combo.Preset);
-
                     if (Service.Configuration.BlockSpellOnMove &&
                         ActionManager.GetAdjustedCastTime(ActionType.Action, newActionID) > 0 &&
                         CustomComboFunctions.TimeMoving.Ticks > 0)
                     {
-                        return All.SavageBlade;
+                        newActionID = All.SavageBlade;
                     }
 
+                    ManualPressDiag.NoteReplaced(actionID, combo.Preset, newActionID);
                     return newActionID;
                 }
             }

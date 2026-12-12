@@ -42,7 +42,7 @@ internal static class ManualPressDiag
     private static uint _lastManualId;
     private static long _lastManualAt;
 
-    private static readonly Dictionary<uint, CustomComboPreset> ReplacedBy = [];
+    private static readonly Dictionary<uint, (CustomComboPreset Preset, uint NewId, long At)> ReplacedBy = [];
     private static readonly Dictionary<uint, (long At, uint Queued, uint Would, CustomComboPreset Preset)> Suppressed = [];
     private static readonly Dictionary<(PathKind, uint), long> LastLogged = [];
 
@@ -69,11 +69,11 @@ internal static class ManualPressDiag
         }
     }
 
-    /// <summary> 快捷列替換成功時記下是哪個功能換的（給事後的「手動按的被換掉」那一行用）。 </summary>
-    internal static void NoteReplaced(uint actionId, CustomComboPreset preset)
+    /// <summary> 快捷列替換成功時記下是哪個功能、換成什麼（給事後的「手動按的被換掉」那一行用，歸因見 <see cref="ReplaceAttribution" />）。 </summary>
+    internal static void NoteReplaced(uint actionId, CustomComboPreset preset, uint newActionId)
     {
         if (Active)
-            ReplacedBy[actionId] = preset;
+            ReplacedBy[actionId] = (preset, newActionId, Environment.TickCount64);
     }
 
     /// <summary> SuppressQueuedActions 讓某個功能放棄替換的那一刻。 </summary>
@@ -134,9 +134,10 @@ internal static class ManualPressDiag
                     $"效能模式下按下的 {Name(p.RequestedId)} 被功能 {perf} 換成 {Name(p.SentId)}；遊戲回 {ret}");
             else if (autoOn && Service.Configuration.ActionChanging && !Service.Configuration.PerformanceMode &&
                      Service.ActionReplacer.LastActionInvokeFor.TryGetValue(p.RequestedId, out var adjusted) &&
-                     adjusted != p.RequestedId && ReplacedBy.TryGetValue(p.RequestedId, out var by))
+                     adjusted != p.RequestedId && ReplacedBy.TryGetValue(p.RequestedId, out var by) &&
+                     ReplaceAttribution.Attributable(adjusted, by.NewId, by.At, now))
                 Log(PathKind.Replace, p.RequestedId, now,
-                    $"按下的 {Name(p.RequestedId)} 被功能 {by} 換成 {Name(adjusted)}（快捷列替換）；遊戲回 {ret}");
+                    $"按下的 {Name(p.RequestedId)} 被功能 {by.Preset} 換成 {Name(adjusted)}（快捷列替換）；遊戲回 {ret}");
 
             if (Suppressed.TryGetValue(p.RequestedId, out var s) && now - s.At <= SuppressWindowMs)
                 Log(PathKind.Suppress, p.RequestedId, now,
