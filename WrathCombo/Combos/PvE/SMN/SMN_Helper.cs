@@ -306,6 +306,11 @@ internal partial class SMN
             HasStatusEffect(Buffs.RadiantAegis), HasPetPresent() && ActionReady(RadiantAegis));
     }
 
+    /// <summary> 「滿層就放」守護之光：見 <see cref="SmnPolicy.AegisReservedForLowHp" />（1 層時留給低血量）。 </summary>
+    internal static bool AegisOvercapDue =>
+        GetRemainingCharges(RadiantAegis) >= GetMaxCharges(RadiantAegis) && ActionReady(RadiantAegis) &&
+        !SmnPolicy.AegisReservedForLowHp(GetMaxCharges(RadiantAegis), Config.SMN_SelfDefense, Config.SMN_SelfDefense_AegisHp);
+
     /// <summary> 見 <see cref="SmnPolicy.SelfPhysick" />。 </summary>
     internal static bool ShouldSelfPhysick()
     {

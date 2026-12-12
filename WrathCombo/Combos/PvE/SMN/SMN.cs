@@ -273,7 +273,7 @@ internal partial class SMN : Caster
 
                 // Self Shield Overcap
                 if (!HasStatusEffect(Buffs.SearingLight) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    GetRemainingCharges(RadiantAegis) >= GetMaxCharges(RadiantAegis) && ActionReady(RadiantAegis))
+                    AegisOvercapDue)
                     return RadiantAegis;
 
                 // Lucid Dreaming
@@ -464,7 +464,7 @@ internal partial class SMN : Caster
 
                 // Self Shield Overcap
                 if (!HasStatusEffect(Buffs.SearingLight) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    GetRemainingCharges(RadiantAegis) >= GetMaxCharges(RadiantAegis) && ActionReady(RadiantAegis))
+                    AegisOvercapDue)
                     return RadiantAegis;
 
                 // Lucid Dreaming
@@ -678,7 +678,7 @@ internal partial class SMN : Caster
                 // Self Shield Overcap
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_Radiant) &&
                     !HasStatusEffect(Buffs.SearingLight) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    GetRemainingCharges(RadiantAegis) >= GetMaxCharges(RadiantAegis) && ActionReady(RadiantAegis))
+                    AegisOvercapDue)
                     return RadiantAegis;
 
                 // Lucid Dreaming
@@ -907,7 +907,7 @@ internal partial class SMN : Caster
                 // Self Shield Overcap
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_Radiant) &&
                     !HasStatusEffect(Buffs.SearingLight) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    GetRemainingCharges(RadiantAegis) >= GetMaxCharges(RadiantAegis) && ActionReady(RadiantAegis))
+                    AegisOvercapDue)
                     return RadiantAegis;
 
                 // Lucid Dreaming

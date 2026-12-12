@@ -83,6 +83,13 @@ internal static class SmnPolicy
         optionOn && inCombat && threshold > 0 && hpPercent < threshold && !hasAegis && aegisReady;
 
     /// <summary>
+    ///     守護之光只有 1 層（88 級前）而且低血量自保開著（門檻 &gt;0）時，不走「滿層就放」，整層留給 <see cref="AegisForLowHp" />；
+    ///     2 層起照舊。上限讀不到（0）也當 1 層：寧可滿血時少放一次護盾。
+    /// </summary>
+    internal static bool AegisReservedForLowHp(int maxCharges, bool selfDefenseOn, int aegisHpThreshold) =>
+        maxCharges < 2 && selfDefenseOn && aegisHpThreshold > 0;
+
+    /// <summary>
     ///     醫術補自己：戰鬥中、血量低於門檻、站著不動（醫術要詠唱）、沒有即刻詠唱（留給召喚與復活），
     ///     而且隊伍裡沒有活著的治療職業（單人也算）；門檻 0＝不補。
     /// </summary>
