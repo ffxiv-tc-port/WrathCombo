@@ -93,7 +93,9 @@ internal partial class MCH : PhysicalRanged
                             (!LevelChecked(Wildfire) ||
                              LevelChecked(Wildfire) &&
                              (GetCooldownRemainingTime(Wildfire) > 40 ||
-                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist))))
+                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist) ||
+                              MchPolicy.HyperchargeAtHeatCap(Heat, true, GetCooldownRemainingTime(Wildfire)) &&
+                              !HasStatusEffect(Buffs.FullMetalMachinist))))
                             return Hypercharge;
                     }
 
@@ -290,7 +292,9 @@ internal partial class MCH : PhysicalRanged
                             (!LevelChecked(Wildfire) ||
                              LevelChecked(Wildfire) &&
                              (GetCooldownRemainingTime(Wildfire) > 40 ||
-                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist))))
+                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist) ||
+                              MchPolicy.HyperchargeAtHeatCap(Heat, true, GetCooldownRemainingTime(Wildfire)) &&
+                              !HasStatusEffect(Buffs.FullMetalMachinist))))
                             return Hypercharge;
                     }
 

@@ -80,6 +80,15 @@ internal static class MchPolicy
         maxCharges > 0 && (charges >= maxCharges || charges + 1 >= maxCharges && nextChargeIn <= gcd);
 
     /// <summary>
+    ///     熱度已滿：野火還要超過 <see cref="HyperchargeRecast" /> 秒才轉好時不再等野火對齊，先開超荷（再打一個 GCD 熱度就溢出）。
+    ///     野火轉好時超荷也已轉好；剩不到 10 秒照舊等，免得野火窗開不了超荷。同上游 <c>ShouldUseHyperchargeST</c> 的 <c>Heat is 100</c> 條。
+    /// </summary>
+    internal static bool HyperchargeAtHeatCap(int heat, bool wildfireLearned, float wildfireRemaining) =>
+        heat >= 100 && wildfireLearned && wildfireRemaining > HyperchargeRecast;
+
+    internal const float HyperchargeRecast = 10f;
+
+    /// <summary>
     ///     爆發前閘門要不要等治療劑：身上有、冷卻群組讀得到、正在冷卻且剩餘 &gt; 0 才等。
     ///     沒帶或讀不到（群組 &lt; 0、細節為 null、剩餘不是正數）＝不等：讀錯時寧可少等，不要每次白等滿。
     /// </summary>
