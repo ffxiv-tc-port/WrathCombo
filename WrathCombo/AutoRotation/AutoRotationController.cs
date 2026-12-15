@@ -793,19 +793,22 @@ namespace WrathCombo.AutoRotation
             cfg ??= new AutoRotationConfigIPCWrapper(Service.Configuration.RotationConfig);
           
             // Early exit for all conditions that should prevent autorotation
-            if (ShouldSkipAutorotation())
-                return;
+            if (!ShouldSkipAutorotation())
+            {
+                InRotation = true;
+                try
+                {
+                    RunRotation();
+                }
+                finally
+                {
+                    InRotation = false;
+                    ManualPressDiag.DirectPath = null;
+                }
+            }
 
-            InRotation = true;
-            try
-            {
-                RunRotation();
-            }
-            finally
-            {
-                InRotation = false;
-                ManualPressDiag.DirectPath = null;
-            }
+            // 每幀都要跑：自動循環停掉、被節流或跳過的幀也要能放掉接近要求。
+            BossModApproach.Update();
         }
 
         // 每一輪都會跑：不要用 lambda 捕獲區域變數（下面的 _），閉包類別會在方法入口就配置。
@@ -1877,6 +1880,10 @@ namespace WrathCombo.AutoRotation
                     Svc.Targets.Target = selectedTarget;
                 }
 
+                // 放在「移動中不起詠唱」之前：被 BMR 帶著走時詠唱技會先被那裡擋下，要求仍要續約。
+                if (mode is DPSRotationMode approachMode && canUse && canUseTarget && !inRange && !areaTargeted)
+                    BossModApproach.NoteOutOfReach(approachMode, actTarget!, outAct, lineOfSight);
+
                 var castTime = ActionManager.GetAdjustedCastTime(ActionType.Action, outAct);
                 bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                 if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
@@ -1898,6 +1905,8 @@ namespace WrathCombo.AutoRotation
                     {
                         DiagNoteFired();
                         CastWindow.NoteCastSent(castTime);
+                        if (canUseTarget)
+                            BossModApproach.NoteHit(actTarget!.GameObjectId);
                         if (switched)
                             DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
                         if (redirectedFrom is not null)

@@ -88,6 +88,28 @@ internal static class CastWindowPolicy
     internal static float? Normalize(float raw) =>
         float.IsFinite(raw) && raw < float.MaxValue ? (raw < 0f ? 0f : raw) : null;
 
+    /// <summary>
+    ///     用 BMR 的 <c>Hints.MaxCastTimeSource</c>（0 沒限制／1 有危險類寫入／2 只有預設策略寫入）決定上限。
+    ///     2＝確定沒有危險在限制 ⇒ 不限制；1＝照讀值限制；其餘（端點不存在＝<see langword="null" />、0 卻有上限、未知值）＝不能判，交回釘死偵測。
+    /// </summary>
+    /// <returns> true＝已決定（<paramref name="result" /> 即答案），不必再看釘死偵測。 </returns>
+    internal static bool ResolveBySource(float? value, int? source, out float? result)
+    {
+        result = value;
+        if (value is null)
+            return false;
+        switch (source)
+        {
+            case 2:
+                result = null;
+                return true;
+            case 1:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /// <summary> 這個詠唱（毫秒，0＝瞬發）唸不唸得完；比較方式同 BMR 自己的佇列（詠唱秒數 &gt; 上限就不放）。 </summary>
     internal static bool Blocks(float? maxCastSeconds, int castMs) =>
         castMs > 0 && maxCastSeconds is { } m && castMs / 1000f > m;

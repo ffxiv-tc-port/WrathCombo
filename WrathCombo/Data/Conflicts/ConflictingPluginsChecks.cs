@@ -183,6 +183,18 @@ public static class ConflictingPluginsChecks
         /// <inheritdoc cref="BossModIPC.MaxCastTime" />
         internal Func<float> MaxCastTimeQuery => IPC.MaxCastTime;
 
+        /// <inheritdoc cref="BossModIPC.MaxCastTimeSource" />
+        internal Func<int> MaxCastTimeSourceQuery => IPC.MaxCastTimeSource;
+
+        /// <inheritdoc cref="BossModIPC.RequestApproach" />
+        internal Func<string, ulong, float, bool, float, bool> RequestApproachQuery => IPC.RequestApproach;
+
+        /// <inheritdoc cref="BossModIPC.ReleaseApproach" />
+        internal Func<string, bool> ReleaseApproachQuery => IPC.ReleaseApproach;
+
+        /// <inheritdoc cref="BossModIPC.ApproachState" />
+        internal Func<string, int> ApproachStateQuery => IPC.ApproachState;
+
         /// <inheritdoc cref="BossModIPC.AiIsNavigating" />
         internal Func<bool> AiIsNavigatingQuery => IPC.AiIsNavigating;
 

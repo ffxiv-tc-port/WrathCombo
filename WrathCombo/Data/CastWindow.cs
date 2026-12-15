@@ -20,6 +20,7 @@ namespace WrathCombo.Data;
 /// </summary>
 /// <remarks>
 ///     只在框架執行緒問、同一幀只問一次。BMR 在 <c>UiBuilder.Draw</c> 建提示、下一次 Draw 才清，框架更新讀到的是上一個 Draw 的值。
+///     BMR 有 <c>Hints.MaxCastTimeSource</c> 時以它為準（只有預設策略寫入＝不限制）；沒有才用釘死偵測。
 ///     自動循環沒在跑、設定關閉、BMR 沒載入／沒有端點／型別不合／擲例外、或讀值被判成釘在 0（<see cref="CastWindowPinTracker" />）＝不限制
 ///     （<see langword="null" />），與沒有這個功能時相同；失敗時退避（缺端點 5 秒、其他 60 秒）。
 /// </remarks>
@@ -43,6 +44,11 @@ internal static class CastWindow
     private static long _pinLogNextAt;
     private static long _pinChatNextAt;
     private static bool _pinLogged;
+    private static long _sourceBlockedUntil;
+    private static long _sourceMissingLogNextAt;
+    private static long _sourceFailedLogNextAt;
+    private static long _strategyLogNextAt;
+    private static bool _strategyOnly;
 
     /// <summary> 這一幀的詠唱上限（秒）；<see langword="null" />＝不限制或不知道。 </summary>
     internal static float? Seconds()
@@ -91,12 +97,62 @@ internal static class CastWindow
         }
 
         var value = CastWindowPolicy.Normalize(raw);
+        if (CastWindowPolicy.ResolveBySource(value, value is null ? null : Source(source, now), out var bySource))
+        {
+            NoteSource(bySource is null, now);
+            _cached = bySource;
+            return _cached;
+        }
+
         var standingStill = CustomComboFunctions.TimeMoving.TotalMilliseconds <= 0;
         var trusted = Pin.Update(now, value ?? float.MaxValue, standingStill, out var ev);
         if (ev != CastWindowPinEvent.None)
             ReportPin(ev, now);
         _cached = trusted ? value : null;
         return _cached;
+    }
+
+    // 有上限時才問來源；端點不存在（舊版 BMR）＝null，交回釘死偵測。
+    private static int? Source(ConflictingPluginsChecks.BossModCheck source, long now)
+    {
+        if (now < _sourceBlockedUntil)
+            return null;
+        try
+        {
+            return source.MaxCastTimeSourceQuery();
+        }
+        catch (IpcNotReadyError)
+        {
+            _sourceBlockedUntil = now + MissingBackoffMs;
+            if (now >= _sourceMissingLogNextAt)
+            {
+                _sourceMissingLogNextAt = now + MissingLogIntervalMs;
+                PluginLog.Information("[AutoRotation][詠唱上限] BossMod(Reborn) 沒有 BossMod.Hints.MaxCastTimeSource（版本較舊），改用「站著不動卻一直是 0」的偵測判斷上限可不可信。");
+            }
+            return null;
+        }
+        catch (Exception e)
+        {
+            _sourceBlockedUntil = now + FailedBackoffMs;
+            if (now >= _sourceFailedLogNextAt)
+            {
+                _sourceFailedLogNextAt = now + FailedLogIntervalMs;
+                PluginLog.Information(
+                    $"[AutoRotation][詠唱上限] 呼叫 BossMod.Hints.MaxCastTimeSource 失敗，{FailedBackoffMs / 1000} 秒內改用釘死偵測：{e.ToStringFull()}");
+            }
+            return null;
+        }
+    }
+
+    // 「只有預設策略在限制」一段開始時記一行（每分鐘至多一行）；危險類限制不記（摘要行已涵蓋）。
+    private static void NoteSource(bool strategyOnly, long now)
+    {
+        if (strategyOnly && !_strategyOnly && now >= _strategyLogNextAt)
+        {
+            _strategyLogNextAt = now + PinLogIntervalMs;
+            PluginLog.Information("[AutoRotation][詠唱上限] BossMod(Reborn) 回報目前的上限只來自 AI 預設策略（例如只放瞬發）、沒有危險在限制 ⇒ 不限制，詠唱照舊送出。");
+        }
+        _strategyOnly = strategyOnly;
     }
 
     /// <summary> 這個詠唱（毫秒）唸不完、要先擋下；擋下的次數記進每分鐘的摘要。 </summary>

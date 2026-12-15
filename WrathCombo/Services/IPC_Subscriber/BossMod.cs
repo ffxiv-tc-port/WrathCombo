@@ -265,6 +265,20 @@ internal sealed class BossModIPC(
     /// <remarks> 呼叫端 <c>CastWindow</c> 攔所有例外並退避，失敗一律當不限制。 </remarks>
     internal Func<float> MaxCastTime => _maxCastTime;
 
+    /// <summary> <c>BossMod.Hints.MaxCastTimeSource</c>：0 這幀沒限制／1 至少一個危險類寫入／2 只有預設策略寫入。原始委派，不吞例外。 </summary>
+    /// <remarks> 呼叫端 <c>CastWindow</c> 攔所有例外並退避，失敗一律交回釘死偵測。 </remarks>
+    internal Func<int> MaxCastTimeSource => _maxCastTimeSource;
+
+    /// <summary> <c>BossMod.AI.RequestApproach</c>(擁有者, 目標 GameObjectId, 射程, 要不要看得到, 租約秒數)：true＝收下、下一幀生效。原始委派，不吞例外。 </summary>
+    /// <remarks> 呼叫端 <c>BossModApproach</c> 攔所有例外並退避。 </remarks>
+    internal Func<string, ulong, float, bool, float, bool> RequestApproach => _requestApproach;
+
+    /// <summary> <c>BossMod.AI.ReleaseApproach</c>(擁有者)。原始委派，不吞例外。 </summary>
+    internal Func<string, bool> ReleaseApproach => _releaseApproach;
+
+    /// <summary> <c>BossMod.AI.ApproachState</c>(擁有者)：BMR <c>ExternalApproachRequest.State</c> 的整數值。原始委派，不吞例外。 </summary>
+    internal Func<string, int> ApproachState => _approachState;
+
     /// <summary> <c>BossMod.AI.IsNavigating</c>：BMR 的 AI 這一刻有沒有在帶路。原始委派，不吞例外；只給診斷行用。 </summary>
     internal Func<bool> AiIsNavigating => _aiIsNavigating;
 
@@ -471,5 +485,18 @@ internal sealed class BossModIPC(
 
     [EzIPC("BossMod.AI.IsNavigating", false, wrapper: SafeWrapper.None)]
     private readonly Func<bool> _aiIsNavigating = null!;
+
+    // 以下明寫 None：端點不存在（舊版 BMR）要擲 IpcNotReadyError，呼叫端才分得出來並退避。型別照提供端 Register。
+    [EzIPC("BossMod.Hints.MaxCastTimeSource", false, wrapper: SafeWrapper.None)]
+    private readonly Func<int> _maxCastTimeSource = null!;
+
+    [EzIPC("BossMod.AI.RequestApproach", false, wrapper: SafeWrapper.None)]
+    private readonly Func<string, ulong, float, bool, float, bool> _requestApproach = null!;
+
+    [EzIPC("BossMod.AI.ReleaseApproach", false, wrapper: SafeWrapper.None)]
+    private readonly Func<string, bool> _releaseApproach = null!;
+
+    [EzIPC("BossMod.AI.ApproachState", false, wrapper: SafeWrapper.None)]
+    private readonly Func<string, int> _approachState = null!;
 #pragma warning restore CS8618, CS0649
 }
