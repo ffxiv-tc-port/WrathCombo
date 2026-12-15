@@ -33,6 +33,9 @@ internal partial class RDM : Caster
                 return Variant.Rampart;
 
             #endregion
+
+            // 一鍵模式連段中途不衝回去；放在能力技區之前，插能力技的幀也續約。
+            NoteMidComboApproach(OptionalTarget, false);
             
             #region OGCDs
             if (CanWeave())
@@ -242,6 +245,10 @@ internal partial class RDM : Caster
                 Opener().FullOpener(ref actionID)) 
                 return actionID;
             #endregion
+
+            // 放在能力技區之前：插能力技的幀也要續約，否則要求會在兩個 GCD 之間過期。
+            if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo))
+                NoteMidComboApproach(OptionalTarget, IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_MidComboGapCloser));
             
             #region Special Content
             if (OccultCrescent.ShouldUsePhantomActions())

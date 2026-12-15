@@ -38,7 +38,8 @@ internal partial class RDM
             RDM_ST_EngageCorpsacorps = new("RDM_ST_EngageCorpsacorps", true),
             RDM_AoE_EngageCorpsacorps = new("RDM_AoE_EngageCorpsacorps", true),
             RDM_MagickBarrier_UnknownKind = new("RDM_MagickBarrier_UnknownKind", false),
-            RDM_MeleeStart_CastWindow = new("RDM_MeleeStart_CastWindow", true);
+            RDM_MeleeStart_CastWindow = new("RDM_MeleeStart_CastWindow", true),
+            RDM_MidCombo_Approach = new("RDM_MidCombo_Approach", true);
 
         // 爆發控制（新鍵）。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
         public static UserBool
@@ -93,6 +94,7 @@ internal partial class RDM
                         ImGui.Unindent();
                     }
                     DrawMeleeStartCastWindow();
+                    DrawMidComboApproach();
                     break;
 
                 case CustomComboPreset.RDM_AoE_MeleeCombo:
@@ -211,6 +213,14 @@ internal partial class RDM
                 "BossMod(Reborn) 回報剩下能站的時間不夠打完整段近戰（單體約 5.7 秒、魔劃圓斬約 5 秒）時，先不放魔回刺／魔劃圓斬起手、繼續遠程；\n" +
                 "魔法劍術（魔元化給的三段）照放，已經開始的連段照常接完。\n" +
                 "需要自動循環設定裡的「BossMod(Reborn) 回報唸不完時不起詠唱」開著；BossMod(Reborn) 沒載入時照常開連段。\n\n預設：開啟");
+
+        private static void DrawMidComboApproach() =>
+            DrawAdditionalBoolChoice(RDM_MidCombo_Approach,
+                "連段中被擠出近戰又不能衝回去時，請 BossMod(Reborn) 帶回近戰",
+                "魔回刺／魔交擊斬之後人在近戰外、魔元夠接下一段，而這個 GCD 不會用短兵相接衝回去（沒有次數、射程外或落點不確定安全）時，\n" +
+                "請 BossMod(Reborn) 的 AI 帶回目標近戰距離內；這個 GCD 照舊放遠程，不空等。\n" +
+                "閃避與首領模組優先、讀條中不起步；只對已開打的目標、不會多拉怪或波及不可波及的敵人時才送。\n" +
+                "需要自動循環設定裡的「射程不足或看不到目標時請 BossMod(Reborn) 帶到可施放的位置」開著，且 BossMod(Reborn) 的 AI 開著。\n\n預設：開啟");
 
         private static void DrawEngageOptions(UserBool engage)
         {

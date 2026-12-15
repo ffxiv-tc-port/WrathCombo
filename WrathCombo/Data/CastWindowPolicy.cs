@@ -4,6 +4,13 @@ namespace WrathCombo.Data;
 // - 純判斷，不碰遊戲、IPC、log；離線探針直接編譯本檔。
 // - 「詠唱上限」＝BossMod(Reborn) 的 AIHints.MaxCastTime：還能站著唸多久才必須動身（秒）；float.MaxValue＝不限制。
 
+internal enum CastWindowStep : byte
+{
+    Send = 0,
+    RetryInstant,
+    Block,
+}
+
 internal enum CastWindowPinEvent : byte
 {
     None = 0,
@@ -111,6 +118,13 @@ internal static class CastWindowPolicy
                 return false;
         }
     }
+
+    /// <summary>
+    ///     送招前看詠唱上限：唸得完＝照送（同改前）；唸不完且還沒重問過＝把連段當成「移動中」重問一次，讓各職業既有的移動分支挑瞬發；
+    ///     重問出來的仍唸不完＝擋下（同改前），不再重問。
+    /// </summary>
+    internal static CastWindowStep Step(bool blocked, bool retrying) =>
+        !blocked ? CastWindowStep.Send : retrying ? CastWindowStep.Block : CastWindowStep.RetryInstant;
 
     /// <summary> 這個詠唱（毫秒，0＝瞬發）唸不唸得完；比較方式同 BMR 自己的佇列（詠唱秒數 &gt; 上限就不放）。 </summary>
     internal static bool Blocks(float? maxCastSeconds, int castMs) =>

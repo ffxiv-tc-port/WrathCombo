@@ -7,6 +7,7 @@ using ECommons.GameHelpers;
 using ECommons.Logging;
 using System;
 using System.Collections.Generic;
+using WrathCombo.AutoRotation;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
@@ -268,6 +269,25 @@ internal partial class RDM
                 $"[WrathCombo][赤魔節奏] BossMod(Reborn) 回報只能再站 {window:f2} 秒（整段近戰約 {comboSeconds:f1} 秒），先不開近戰連段、繼續遠程");
         }
         return false;
+    }
+
+    /// <summary>
+    ///     見 <see cref="RdmPolicy.MidComboApproach" />：條件成立時請 BossMod(Reborn) 帶回近戰（只記要求，不改這一招）。
+    ///     <paramref name="midComboDash" />＝連段中途衝回去的選項開著（會不會衝由 <see cref="ShouldGapCloseMidCombo" /> 判，只在自動循環這一輪、連擊計時還在時才問）。
+    ///     手動按鍵與圖示更新不送。
+    /// </summary>
+    internal static void NoteMidComboApproach(IGameObject? optionalTarget, bool midComboDash)
+    {
+        if (!Config.RDM_MidCombo_Approach || !BossModApproach.Enabled || !AutoRotationController.InRotation ||
+            ComboTimer <= 0)
+            return;
+        var next = RdmPolicy.NextComboStep(ComboAction);
+        var target = optionalTarget ?? CurrentTarget;
+        if (!RdmPolicy.MidComboApproach(true, next, next != 0 && LevelChecked(next),
+                HasEnoughManaForCombo || CanMagickedSwordplay, target is IBattleChara && target.IsHostile(),
+                InMeleeRange(target), midComboDash && ShouldGapCloseMidCombo()))
+            return;
+        BossModApproach.NoteMeleeComboOutOfReach(target!, next == Zwerchhau ? EnchantedZwerchhau : EnchantedRedoublement);
     }
 
     #endregion

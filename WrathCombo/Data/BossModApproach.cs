@@ -48,14 +48,29 @@ internal static class BossModApproach
 
     /// <summary> 自動循環（DPS 模式）這一招因射程或視線放不出去；呼叫端已確認送出去不會多拉怪、不會波及不可波及的敵人。 </summary>
     /// <remarks> 還沒開打的目標不送（自動選到下一群時不把它拉進來）。射程算法同 <c>InActionRange</c>。 </remarks>
-    internal static void NoteOutOfReach(IGameObject target, uint actionId, bool lineOfSight)
+    internal static void NoteOutOfReach(IGameObject target, uint actionId, bool lineOfSight) =>
+        Note(target, actionId, lineOfSight, false);
+
+    /// <summary>
+    ///     近戰連段中途離開近戰、這個 GCD 不衝回去（呼叫端照舊出遠程）：請 BMR 帶回下一段 <paramref name="nextStep" /> 的射程內（BMR 另加目標體型）。
+    ///     只在自動循環這一輪呼叫；拉怪／不可波及檢查同控制器送招前的那兩道。
+    /// </summary>
+    internal static void NoteMeleeComboOutOfReach(IGameObject target, uint nextStep)
+    {
+        if (!Enabled || !AutoRotationController.InRotation || !DeepDungeonPullSafety.AllowsAction(nextStep, target, true) ||
+            !BossModAoeAvoid.AllowsAction(nextStep, target, true, exemptTarget: true))
+            return;
+        Note(target, nextStep, true, true);
+    }
+
+    private static void Note(IGameObject target, uint actionId, bool lineOfSight, bool meleeCombo)
     {
         if (!Enabled || target is not IBattleNpc || !DeepDungeonPullSafety.IsEngaged(target))
             return;
         var range = GetActionRange(actionId);
         if (!(range > 0f))
             range = GetActionEffectRange(actionId);
-        Tracker.NoteOutOfReach(Environment.TickCount64, target.GameObjectId, range, actionId, !lineOfSight);
+        Tracker.NoteOutOfReach(Environment.TickCount64, target.GameObjectId, range, actionId, !lineOfSight, meleeCombo);
     }
 
     /// <summary> 自動循環對 <paramref name="targetId" /> 出招、遊戲收下了。 </summary>
@@ -123,7 +138,8 @@ internal static class BossModApproach
         _statePollAt = now + StatePollMs;
         var name = Svc.Objects.SearchById(cmd.TargetId)?.Name.TextValue ?? "?";
         PluginLog.Information(
-            $"[AutoRotation][接近目標] {(Tracker.WantNoLineOfSight ? "看不到目標" : "目標超出射程")}：{Tracker.WantAction.ActionName()}（{Tracker.WantAction}），" +
+            $"[AutoRotation][接近目標] {(Tracker.WantMeleeCombo ? "近戰連段中離開近戰、沒有衝回去（這一招照舊放遠程）" : Tracker.WantNoLineOfSight ? "看不到目標" : "目標超出射程")}：" +
+            $"{Tracker.WantAction.ActionName()}（{Tracker.WantAction}），" +
             $"請 BossMod(Reborn) 帶到「{name}」（0x{cmd.TargetId:X}）{cmd.Range} 米內且看得到的位置");
     }
 
@@ -145,7 +161,7 @@ internal static class BossModApproach
             ApproachReleaseReason.Hit => "已對目標出招",
             ApproachReleaseReason.TargetUnavailable => "目標不在或已死",
             ApproachReleaseReason.NotAllowed => "自動循環停止、離開戰鬥或設定關閉",
-            _ => $"{ApproachTracker.StaleMs / 1000f:f1} 秒內沒再因射程／視線放不出技能",
+            _ => $"{ApproachTracker.StaleMs / 1000f:f1} 秒內沒再因射程／視線放不出技能（或已回到近戰、連段結束）",
         };
         PluginLog.Information($"[AutoRotation][接近目標] 放掉接近要求（目標 0x{cmd.TargetId:X}）：{why}");
     }

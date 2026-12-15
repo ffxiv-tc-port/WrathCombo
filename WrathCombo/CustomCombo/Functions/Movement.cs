@@ -19,6 +19,7 @@ namespace WrathCombo.CustomComboNS.Functions
         private static DateTime? movementStopped;
 
         /// <summary> Checks if the player is moving. </summary>
+        /// <remarks> 自動循環因詠唱上限重問連段時（<see cref="global::WrathCombo.Data.CastWindow.InstantRetryActive" />）一律回 true；移動計時照實際狀態更新。 </remarks>
         public static unsafe bool IsMoving()
         {
             var agentMap = AgentMap.Instance();
@@ -42,7 +43,8 @@ namespace WrathCombo.CustomComboNS.Functions
                 movementStarted = null;
             }
 
-            return isMoving && TimeMoving.TotalSeconds >= Service.Configuration.MovementLeeway;
+            return global::WrathCombo.Data.CastWindow.InstantRetryActive ||
+                   isMoving && TimeMoving.TotalSeconds >= Service.Configuration.MovementLeeway;
         }
 
         /// <summary>

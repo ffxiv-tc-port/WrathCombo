@@ -9,6 +9,7 @@ using WrathCombo.AutoRotation;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data.Conflicts;
+using WrathCombo.Extensions;
 
 #endregion
 
@@ -16,7 +17,7 @@ namespace WrathCombo.Data;
 
 /// <summary>
 ///     BossMod(Reborn) 的詠唱上限（<c>Hints.MaxCastTime</c>）：還能站著唸多久才必須動身。自動循環用它把唸不完的詠唱先擋下，
-///     赤魔用它改挑瞬發、快要動身時不開近戰連段。
+///     擋下時重問一次連段、讓各職業的移動中分支挑瞬發；赤魔另用它改挑瞬發、快要動身時不開近戰連段。
 /// </summary>
 /// <remarks>
 ///     只在框架執行緒問、同一幀只問一次。BMR 在 <c>UiBuilder.Draw</c> 建提示、下一次 Draw 才清，框架更新讀到的是上一個 Draw 的值。
@@ -180,6 +181,46 @@ internal static class CastWindow
         _strategyOnly = strategyOnly;
     }
 
+    #region 唸不完時重問連段挑瞬發（CastWindowPolicy.Step）
+
+    private const long SwapLogIntervalMs = 10_000;
+    private static uint _retryBlockedAct;
+    private static int _retryBlockedMs;
+    private static long _swapLogNextAt;
+    private static int _swaps;
+
+    /// <summary>
+    ///     自動循環因唸不完擋下詠唱、正在重問同一個連段時為 true；這段期間 <c>IsMoving()</c> 回 true，各職業的「移動中」分支改挑瞬發。
+    ///     只在框架執行緒、由控制器以 try/finally 包住設定與清除。
+    /// </summary>
+    internal static bool InstantRetryActive { get; private set; }
+
+    internal static void BeginInstantRetry(uint blockedAct, int castMs)
+    {
+        InstantRetryActive = true;
+        _retryBlockedAct = blockedAct;
+        _retryBlockedMs = castMs;
+    }
+
+    internal static void EndInstantRetry() => InstantRetryActive = false;
+
+    /// <summary> 重問出來的招被遊戲收下（呼叫端只在 <see cref="InstantRetryActive" /> 時呼叫）。 </summary>
+    internal static void NoteInstantSwap(uint picked)
+    {
+        _swaps++;
+        var now = Environment.TickCount64;
+        if (now >= _swapLogNextAt)
+        {
+            _swapLogNextAt = now + SwapLogIntervalMs;
+            PluginLog.Information(
+                $"[AutoRotation][詠唱上限] 唸不完 {_retryBlockedAct.ActionName()}（{_retryBlockedMs / 1000f:f2} 秒 > 上限 {(_cached is { } w ? $"{w:f2}" : "?")} 秒），" +
+                $"改放移動中會用的 {picked.ActionName()}（{picked}）；{SwapLogIntervalMs / 1000} 秒內不再記，次數見摘要行。");
+        }
+        MaybeSummarize(now);
+    }
+
+    #endregion
+
     /// <summary> 這個詠唱（毫秒）唸不完、要先擋下；擋下的次數記進每分鐘的摘要。 </summary>
     internal static bool Blocks(int castMs)
     {
@@ -270,8 +311,8 @@ internal static class CastWindow
             (_sentWithLimit > 0
                 ? $"，最小 {_minLimitAtSend:f2} 秒；唸完後到必須動身還有 平均 {_spareSum / _sentWithLimit:f2}／最短 {_minSpare:f2} 秒可移動"
                 : "") +
-            $"）；因唸不完擋下 {_blockEpisodes} 段（最長連續 {_longestBlockMs / 1000f:f1} 秒）");
-        _sent = _sentWithLimit = _blockEpisodes = 0;
+            $"）；因唸不完擋下 {_blockEpisodes} 段（最長連續 {_longestBlockMs / 1000f:f1} 秒）；擋下後改放瞬發 {_swaps} 次");
+        _sent = _sentWithLimit = _blockEpisodes = _swaps = 0;
         _minLimitAtSend = float.MaxValue;
         _spareSum = 0;
         _minSpare = float.MaxValue;

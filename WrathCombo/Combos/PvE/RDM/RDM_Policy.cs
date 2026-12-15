@@ -88,6 +88,14 @@ internal static class RdmPolicy
     internal static bool MeleeStartAllowed(float? standSeconds, float comboSeconds) =>
         standSeconds is not { } s || s >= comboSeconds;
 
+    /// <summary>
+    ///     單體近戰連段停在回刺／交擊斬（<paramref name="nextStep" /> 是交擊斬 7512 或連攻 7516、已學會）、連擊計時還在、魔元夠接下一段，
+    ///     人卻在近戰外、這個 GCD 也不會用短兵相接衝回去 ⇒ 請 BossMod(Reborn) 帶回近戰；這一招照舊走遠程。
+    /// </summary>
+    internal static bool MidComboApproach(bool comboLive, uint nextStep, bool nextLearned, bool manaOk, bool hasTarget,
+        bool inMelee, bool dashThisGcd) =>
+        comboLive && (nextStep is 7512 or 7516) && nextLearned && manaOk && hasTarget && !inMelee && !dashThisGcd;
+
     internal enum TightWindowPick : byte
     {
         None = 0,

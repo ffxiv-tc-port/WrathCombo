@@ -1624,6 +1624,7 @@ namespace WrathCombo.AutoRotation
 
             public static bool ExecuteAoE(Enum mode, CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
             {
+                var entryAct = gameAct;
                 if (attributes.AutoAction!.IsHeal)
                 {
                     LockedAoE = false;
@@ -1640,7 +1641,10 @@ namespace WrathCombo.AutoRotation
                         bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                         if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
                             return false;
-                        if (CastWindow.Blocks(castTime))
+                        var healStep = CastWindowPolicy.Step(CastWindow.Blocks(castTime), CastWindow.InstantRetryActive);
+                        if (healStep == CastWindowStep.RetryInstant)
+                            return RetryForInstant(true, mode, preset, attributes, entryAct, outAct, castTime);
+                        if (healStep == CastWindowStep.Block)
                             return false;
 
                         NoteUsePreset(preset);
@@ -1652,6 +1656,8 @@ namespace WrathCombo.AutoRotation
                             LastHealAt = Environment.TickCount64 + castTime;
                             DiagNoteFired();
                             CastWindow.NoteCastSent(castTime);
+                            if (CastWindow.InstantRetryActive)
+                                CastWindow.NoteInstantSwap(outAct);
                         }
 
                         return accepted;
@@ -1730,8 +1736,11 @@ namespace WrathCombo.AutoRotation
                         return DiagMovingCaster(true, outAct, preset);
                     }
 
-                    // 唸不完同移動中：鎖要放掉，單體裡的瞬發才接得上。
-                    if (CastWindow.Blocks(castTime))
+                    // 唸不完：先重問一次挑瞬發；仍唸不完同移動中，鎖要放掉，單體裡的瞬發才接得上。
+                    var aoeStep = CastWindowPolicy.Step(CastWindow.Blocks(castTime), CastWindow.InstantRetryActive);
+                    if (aoeStep == CastWindowStep.RetryInstant && RetryForInstant(true, mode, preset, attributes, entryAct, outAct, castTime))
+                        return true;
+                    if (aoeStep != CastWindowStep.Send)
                     {
                         if (AoeLockPolicy.ReleaseForMovingCast(true, NinjaMudraHeldByAoE))
                             LockedAoE = false;
@@ -1785,6 +1794,8 @@ namespace WrathCombo.AutoRotation
                     {
                         DiagNoteFired();
                         CastWindow.NoteCastSent(castTime);
+                        if (CastWindow.InstantRetryActive)
+                            CastWindow.NoteInstantSwap(outAct);
                         if (switched)
                             DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
                         if (redirectedFrom is not null)
@@ -1799,6 +1810,7 @@ namespace WrathCombo.AutoRotation
 
             public static bool ExecuteST(Enum mode, CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
             {
+                var entryAct = gameAct;
                 var diag = mode is DPSRotationMode;
                 if (AoeLockPolicy.YieldsToMudraOwner(_ninjaMudraOwner, false)) return DiagSt(diag, NoActStOutcome.Transient);
                 var target = GetSingleTarget(mode);
@@ -1891,7 +1903,12 @@ namespace WrathCombo.AutoRotation
                 bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                 if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
                     return DiagMovingCaster(diag, outAct, preset);
-                if (canUse && (inRange || areaTargeted) && CastWindow.Blocks(castTime))
+                var stStep = canUse && (inRange || areaTargeted)
+                    ? CastWindowPolicy.Step(CastWindow.Blocks(castTime), CastWindow.InstantRetryActive)
+                    : CastWindowStep.Send;
+                if (stStep == CastWindowStep.RetryInstant && RetryForInstant(false, mode, preset, attributes, entryAct, outAct, castTime))
+                    return true;
+                if (stStep != CastWindowStep.Send)
                     return DiagCastWindow(diag, outAct, preset);
 
                 if (canUse && (inRange || areaTargeted))
@@ -1908,6 +1925,8 @@ namespace WrathCombo.AutoRotation
                     {
                         DiagNoteFired();
                         CastWindow.NoteCastSent(castTime);
+                        if (CastWindow.InstantRetryActive)
+                            CastWindow.NoteInstantSwap(outAct);
                         if (canUseTarget)
                             BossModApproach.NoteHit(actTarget!.GameObjectId);
                         if (switched)
@@ -1927,6 +1946,24 @@ namespace WrathCombo.AutoRotation
                 return DiagSt(diag, canUseSelf || canUseTarget || areaTargeted
                     ? NoActStOutcome.Transient
                     : NoActStOutcome.TargetNotAttackable);
+            }
+
+            /// <summary>
+            ///     唸不完被擋下時，把同一個預設當成「移動中」重問一次（各職業既有的移動分支挑瞬發），重問出來的照一般流程檢查與送出；
+            ///     重問出來的仍唸不完就擋下、不再重問。回傳值同 <see cref="ExecuteST" />／<see cref="ExecuteAoE" />。
+            /// </summary>
+            private static bool RetryForInstant(bool aoe, Enum mode, CustomComboPreset preset, Presets.PresetAttributes attributes,
+                uint entryAct, uint blockedAct, int castMs)
+            {
+                CastWindow.BeginInstantRetry(blockedAct, castMs);
+                try
+                {
+                    return aoe ? ExecuteAoE(mode, preset, attributes, entryAct) : ExecuteST(mode, preset, attributes, entryAct);
+                }
+                finally
+                {
+                    CastWindow.EndInstantRetry();
+                }
             }
 
             /// <summary> 深層迷宮裡 BMR 擋下選到的目標時的替代：可選目標裡已在戰鬥中、最近的一隻。 </summary>
