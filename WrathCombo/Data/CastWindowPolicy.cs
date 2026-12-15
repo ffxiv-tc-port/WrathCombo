@@ -13,12 +13,13 @@ internal enum CastWindowPinEvent : byte
 
 /// <summary>
 ///     判斷 BossMod(Reborn) 的詠唱上限是不是被釘在 0（例如 AI 預設的施放策略「只放瞬發」每幀歸 0）：
-///     連續 <see cref="PinMs" /> 毫秒都 &lt; <see cref="PinFloor" /> 秒、而且沒有危險區＝不可信，
+///     人站著不動、連續 <see cref="PinMs" /> 毫秒都 &lt; <see cref="PinFloor" /> 秒＝不可信，
 ///     之後一律當不限制，直到讀到 ≥ <see cref="PinFloor" /> 的值才恢復採信。
 /// </summary>
 /// <remarks>
-///     兩次讀值間隔超過 <see cref="GapMs" />＝連續計時重來（沒在讀的期間不算釘住）。
-///     危險區數讀不到（-1）視同沒有：寧可退回不限制，也不要讓所有詠唱職業停擺。
+///     真的要閃時 BMR 會帶人走、自動循環的「移動中不起詠唱」先擋；站著不動卻一直說「現在就得走」＝策略寫的 0。
+///     刻意不看危險區數：深層迷宮的牆與陷阱圈是常駐危險區，看它＝釘死偵測在那裡永不觸發。
+///     移動中、或兩次讀值間隔超過 <see cref="GapMs" />＝連續計時重來。
 /// </remarks>
 internal sealed class CastWindowPinTracker
 {
@@ -37,7 +38,7 @@ internal sealed class CastWindowPinTracker
     internal long PinnedSince { get; private set; }
 
     /// <returns> true＝這次的讀值可以採信。 </returns>
-    internal bool Update(long now, float seconds, int forbiddenZones, out CastWindowPinEvent ev)
+    internal bool Update(long now, float seconds, bool standingStill, out CastWindowPinEvent ev)
     {
         ev = CastWindowPinEvent.None;
         var gap = !_primed || now - _lastAt > GapMs;
@@ -58,7 +59,7 @@ internal sealed class CastWindowPinTracker
         if (Pinned)
             return false;
 
-        if (forbiddenZones > 0)
+        if (!standingStill)
         {
             _candidate = false;
             return true;

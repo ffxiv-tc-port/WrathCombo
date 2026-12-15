@@ -5399,7 +5399,7 @@ public enum CustomComboPreset
     RDM_AoE_DPS = 13201,
     
     [ParentCombo(RDM_AoE_DPS)]
-    [CustomComboInfo("Thunder/Aero Option", "在AoE循環中新增赤中雷電和赤中勁風。", RDM.JobID)]
+    [CustomComboInfo("Thunder/Aero Option", "已併入預設行為：範圍循環沒有瞬發時一律用赤中雷電／赤中勁風，不硬唱散碎／衝擊。勾選與否沒有作用。", RDM.JobID)]
     RDM_AoE_ThunderAero = 13202,
     
     [ParentCombo(RDM_AoE_DPS)]

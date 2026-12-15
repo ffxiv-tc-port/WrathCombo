@@ -7,6 +7,7 @@ using ECommons.DalamudServices;
 using ECommons.Logging;
 using WrathCombo.AutoRotation;
 using WrathCombo.Core;
+using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data.Conflicts;
 
 #endregion
@@ -19,7 +20,7 @@ namespace WrathCombo.Data;
 /// </summary>
 /// <remarks>
 ///     只在框架執行緒問、同一幀只問一次。BMR 在 <c>UiBuilder.Draw</c> 建提示、下一次 Draw 才清，框架更新讀到的是上一個 Draw 的值。
-///     設定關閉、BMR 沒載入／沒有端點／型別不合／擲例外、或讀值被判成釘在 0（<see cref="CastWindowPinTracker" />）＝不限制
+///     自動循環沒在跑、設定關閉、BMR 沒載入／沒有端點／型別不合／擲例外、或讀值被判成釘在 0（<see cref="CastWindowPinTracker" />）＝不限制
 ///     （<see langword="null" />），與沒有這個功能時相同；失敗時退避（缺端點 5 秒、其他 60 秒）。
 /// </remarks>
 internal static class CastWindow
@@ -51,7 +52,8 @@ internal static class CastWindow
         if (!FrameGate.IsNewFrame())
             return _cached;
         _cached = null;
-        if (AutoRotationController.cfg?.BossModCastWindow != true)
+        // 只給自動循環用：手動按時不換掉按鍵的招（促進、即刻詠唱會被燒掉）。
+        if (AutoRotationController.cfg is not { Enabled: true, BossModCastWindow: true })
             return null;
 
         var now = Environment.TickCount64;
@@ -89,10 +91,8 @@ internal static class CastWindow
         }
 
         var value = CastWindowPolicy.Normalize(raw);
-        var zones = 0;
-        if (value is < CastWindowPinTracker.PinFloor)
-            zones = ForbiddenZones(source);
-        var trusted = Pin.Update(now, value ?? float.MaxValue, zones, out var ev);
+        var standingStill = CustomComboFunctions.TimeMoving.TotalMilliseconds <= 0;
+        var trusted = Pin.Update(now, value ?? float.MaxValue, standingStill, out var ev);
         if (ev != CastWindowPinEvent.None)
             ReportPin(ev, now);
         _cached = trusted ? value : null;
@@ -111,18 +111,6 @@ internal static class CastWindow
         return true;
     }
 
-    private static int ForbiddenZones(ConflictingPluginsChecks.BossModCheck source)
-    {
-        try
-        {
-            return source.ForbiddenZonesCountQuery();
-        }
-        catch (Exception)
-        {
-            return -1;
-        }
-    }
-
     private static void ReportPin(CastWindowPinEvent ev, long now)
     {
         if (ev == CastWindowPinEvent.Recovered)
@@ -139,14 +127,14 @@ internal static class CastWindow
             _pinLogNextAt = now + PinLogIntervalMs;
             _pinLogged = true;
             PluginLog.Information(
-                $"[AutoRotation][詠唱上限] BossMod(Reborn) 的詠唱上限連續 {CastWindowPinTracker.PinMs / 1000} 秒低於 {CastWindowPinTracker.PinFloor} 秒、" +
-                "身邊卻沒有危險區，視為被釘住（例如 AI 預設的施放策略設成只放瞬發）⇒ 改成不限制，詠唱照舊送出，直到它恢復正常。");
+                $"[AutoRotation][詠唱上限] 人站著不動，BossMod(Reborn) 的詠唱上限卻連續 {CastWindowPinTracker.PinMs / 1000} 秒低於 {CastWindowPinTracker.PinFloor} 秒，" +
+                "視為被釘住（例如 AI 預設的施放策略設成只放瞬發）⇒ 改成不限制，詠唱照舊送出，直到它恢復正常。");
         }
 
         if (now >= _pinChatNextAt)
         {
             _pinChatNextAt = now + PinChatIntervalMs;
-            Svc.Chat.Print("[WC] BossMod(Reborn) 的「還能唸多久」一直是 0、附近卻沒有危險區，判定不可信：自動循環改回不看它、詠唱照常施放（可在自動循環設定關閉這項功能）。");
+            Svc.Chat.Print("[WC] 人站著不動，BossMod(Reborn) 的「還能唸多久」卻一直是 0（多半是 AI 預設只放瞬發），判定不可信：自動循環改回不看它、詠唱照常施放（可在自動循環設定關閉這項功能）。");
         }
     }
 

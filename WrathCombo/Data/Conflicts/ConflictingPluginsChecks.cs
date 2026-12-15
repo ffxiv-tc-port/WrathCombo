@@ -183,9 +183,6 @@ public static class ConflictingPluginsChecks
         /// <inheritdoc cref="BossModIPC.MaxCastTime" />
         internal Func<float> MaxCastTimeQuery => IPC.MaxCastTime;
 
-        /// <inheritdoc cref="BossModIPC.ForbiddenZonesCount" />
-        internal Func<int> ForbiddenZonesCountQuery => IPC.ForbiddenZonesCount;
-
         /// <inheritdoc cref="BossModIPC.AiIsNavigating" />
         internal Func<bool> AiIsNavigatingQuery => IPC.AiIsNavigating;
 
