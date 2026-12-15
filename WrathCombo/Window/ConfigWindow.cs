@@ -5,9 +5,10 @@ using Dalamud.Interface.Utility.Raii;
 using Dalamud.Utility;
 using ECommons.DalamudServices;
 using ECommons.ImGuiMethods;
+using ECommons.LanguageHelpers;
 using ECommons.Logging;
 using ECommons.Throttlers;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 using PunishLib;
 using PunishLib.ImGuiMethods;
 using System;
@@ -32,12 +33,38 @@ namespace WrathCombo.Window
         internal static readonly Dictionary<CustomComboPreset, (CustomComboPreset Preset, CustomComboInfoAttribute Info)[]> presetChildren = GetPresetChildren();
         internal static int currentPreset = 1;
         internal static float lastLeftColumnWidth;
+
+        /// <summary>職業清單一列的固定字串。職業名與縮寫都來自啟動後不變的表，按職業名記住；只在框架執行緒讀寫。</summary>
+        /// <remarks>列上只顯示中文職業名；英文簡稱（<c>/wrath</c> 指令用）放 <see cref="JobListRow.Tooltip"/>。<see cref="JobListRow.SelectableLabel"/> 沿用原本「名稱 - 簡稱」當 ImGui ID。</remarks>
+        internal sealed record JobListRow(string Abbreviation, string Header, string SelectableLabel, string EnabledText, string? Tooltip);
+        private static readonly Dictionary<string, JobListRow> jobListRows = new();
+
+        internal static JobListRow GetJobListRow(string jobName)
+        {
+            if (jobListRows.TryGetValue(jobName, out var row))
+                return row;
+            var abbreviation = groupedPresets[jobName].First().Info.JobShorthand;
+            var hasAbbreviation = !string.IsNullOrEmpty(abbreviation);
+            var id = hasAbbreviation ? $"{jobName} - {abbreviation}" : jobName;
+            row = new JobListRow(abbreviation, jobName, $"###{id}", $"{jobName} ",
+                hasAbbreviation ? $"{jobName}（{abbreviation}）" : null);
+            jobListRows[jobName] = row;
+            return row;
+        }
+
+        /// <summary>緊接在職業列的 <c>Selectable</c> 之後呼叫；停用中的職業也要看得到。</summary>
+        internal static void DrawJobListRowTooltip(JobListRow row)
+        {
+            if (row.Tooltip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(row.Tooltip);
+        }
+
         internal static Dictionary<string, List<(CustomComboPreset Preset, CustomComboInfoAttribute Info)>> GetGroupedPresets()
         {
             return Enum
             .GetValues<CustomComboPreset>()
             .Where(preset => (int)preset > 100)
-            .Select(preset => (Preset: preset, Info: preset.GetAttribute<CustomComboInfoAttribute>()))
+            .Select(preset => (Preset: preset, Info: InfoOf(preset)))
             .Where(tpl => tpl.Info != null && PresetStorage.GetParent(tpl.Preset) == null)
             .OrderByDescending(tpl => tpl.Info.Role == 1)
             .ThenByDescending(tpl => tpl.Info.Role == 4)
@@ -63,7 +90,7 @@ namespace WrathCombo.Window
 
             foreach (var preset in Enum.GetValues<CustomComboPreset>())
             {
-                var parent = preset.GetAttribute<ParentComboAttribute>()?.ParentPreset;
+                var parent = ParentOf(preset);
                 if (parent != null)
                     childCombos[parent.Value].Add(preset);
             }
@@ -71,9 +98,21 @@ namespace WrathCombo.Window
             return childCombos.ToDictionary(
                 kvp => kvp.Key,
                 kvp => kvp.Value
-                    .Select(preset => (Preset: preset, Info: preset.GetAttribute<CustomComboInfoAttribute>()))
+                    .Select(preset => (Preset: preset, Info: InfoOf(preset)))
                     .OrderBy(tpl => tpl.Info.Order).ToArray())!;
         }
+
+        // 插件組件可卸載，Dalamud 的 GetAttribute 對它不快取、每次重建該欄位的全部屬性（數千個 preset 約數百毫秒）；
+        // 載入時 PresetStorage.Init 已讀過一次並存在 Presets.Attributes，同一份值。查不到才退回反射。
+        private static CustomComboInfoAttribute? InfoOf(CustomComboPreset preset) =>
+            Functions.Presets.Attributes.TryGetValue(preset, out var attributes)
+                ? attributes.CustomComboInfo
+                : preset.GetAttribute<CustomComboInfoAttribute>();
+
+        private static CustomComboPreset? ParentOf(CustomComboPreset preset) =>
+            Functions.Presets.Attributes.TryGetValue(preset, out var attributes)
+                ? attributes.Parent
+                : preset.GetAttribute<ParentComboAttribute>()?.ParentPreset;
 
         public OpenWindow OpenWindow { get; set; } = OpenWindow.PvE;
 
@@ -95,13 +134,57 @@ namespace WrathCombo.Window
                 MinimumSize = new Vector2(700, 100).Scale(),
             };
 
+        private int _framesSinceOpen;
+
+        public override void OnOpen()
+        {
+            base.OnOpen();
+            _framesSinceOpen = 0;
+        }
+
+        /// <summary> 給 <see cref="DrawHitchDiag" /> 的上下文；只在卡頓超過門檻的那一幀呼叫。 </summary>
+        internal string DescribeForHitch() =>
+            !IsOpen
+                ? "設定視窗關著"
+                : $"設定視窗開著（分頁 {OpenWindow}" +
+                  (OpenWindow == OpenWindow.PvE ? $"、職業頁「{PvEFeatures.OpenJob}」" : "") +
+                  $"、開啟後第 {_framesSinceOpen} 幀）";
+
+        private bool _staticTablesBuilt;
+
         public override void Draw()
         {
+            var drawStart = DrawHitchDiag.Begin();
+            try
+            {
+                DrawMain();
+            }
+            finally
+            {
+                DrawHitchDiag.End(DrawHitchDiag.Section.ConfigTotal, drawStart);
+            }
+        }
+
+        private void DrawMain()
+        {
+            if (_framesSinceOpen < int.MaxValue)
+                _framesSinceOpen++;
+
+            // 靜態表本來就會在這一幀第一次用到時建；提前到這裡只是讓卡頓診斷能單獨計時。
+            if (!_staticTablesBuilt)
+            {
+                var initStart = DrawHitchDiag.Begin();
+                System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(ConfigWindow).TypeHandle);
+                DrawHitchDiag.End(DrawHitchDiag.Section.ConfigStaticInit, initStart);
+                _staticTablesBuilt = true;
+            }
+
             var region = ImGui.GetContentRegionAvail();
             var topLeftSideHeight = region.Y;
             var columns = 2;
             var tableName = "###MainTable";
-            if (Service.Configuration.UILeftColumnCollapsed)
+            var sidebarCollapsed = Service.Configuration.UILeftColumnCollapsed;
+            if (sidebarCollapsed)
             {
                 columns = 1;
                 tableName = "###NoSidebarMainTable";
@@ -112,18 +195,29 @@ namespace WrathCombo.Window
             {
                 if (!table) return;
 
-                if (!Service.Configuration.UILeftColumnCollapsed)
+                // 每一欄都要在第一個 TableNextColumn 之前宣告；之後才宣告＝ImGui 斷言（Release 照跑，但表格狀態是錯的）。
+                if (!sidebarCollapsed)
+                    SetupSidebarColumn();
+                ImGui.TableSetupColumn("##RightColumn", ImGuiTableColumnFlags.WidthStretch);
+
+                if (!sidebarCollapsed)
+                {
+                    var sidebarStart = DrawHitchDiag.Begin();
                     DrawSidebar(topLeftSideHeight);
+                    DrawHitchDiag.End(DrawHitchDiag.Section.ConfigSidebar, sidebarStart);
+                }
                 else
                     ImGui.Indent(45f.Scale());
 
+                var bodyStart = DrawHitchDiag.Begin();
                 DrawBody();
+                DrawHitchDiag.End(DrawHitchDiag.Section.ConfigBody, bodyStart);
             }
 
             DrawCollapseButton();
         }
 
-        private void DrawSidebar(float topLeftSideHeight)
+        private static void SetupSidebarColumn()
         {
             var imageSize = new Vector2(125).Scale();
             var leftColumnFlags = ImGuiTableColumnFlags.WidthFixed;
@@ -131,6 +225,11 @@ namespace WrathCombo.Window
                 leftColumnFlags |= ImGuiTableColumnFlags.NoResize;
 
             ImGui.TableSetupColumn("##LeftColumn", leftColumnFlags, imageSize.X + 10f.Scale());
+        }
+
+        private void DrawSidebar(float topLeftSideHeight)
+        {
+            var imageSize = new Vector2(125).Scale();
             ImGui.TableNextColumn();
 
             var regionSize = ImGui.GetContentRegionAvail();
@@ -158,7 +257,7 @@ namespace WrathCombo.Window
             catch (Exception)
             {
                 // Fallback to the remote icon if there are any issues
-                imagePath = PunishLibMain.PluginManifest.IconUrl ?? "";
+                imagePath = Svc.PluginInterface.Manifest.IconUrl ?? "";
                 if (EzThrottler.Throttle("logTypeOfWrathIconUsed", 45000))
                     PluginLog.Verbose(
                         "Using Remote WrathCombo Icon\n             " +
@@ -168,32 +267,32 @@ namespace WrathCombo.Window
 
             if (ThreadLoadImageHandler.TryGetTextureWrap(imagePath, out var logo))
                 ImGuiEx.LineCentered("###WrathLogo", () =>
-                    ImGui.Image(logo.ImGuiHandle, imageSize));
+                    ImGui.Image(logo.Handle, imageSize));
 
             ImGui.Spacing();
             ImGui.Separator();
 
             ImGui.Spacing();
-            if (ImGui.Selectable("PvE功能", OpenWindow == OpenWindow.PvE))
+            if (ImGui.Selectable("PvE Features".Loc(), OpenWindow == OpenWindow.PvE))
                 OpenWindow = OpenWindow.PvE;
 
             ImGui.Spacing();
-            if (ImGui.Selectable("PvP功能", OpenWindow == OpenWindow.PvP))
+            if (ImGui.Selectable("PvP Features".Loc(), OpenWindow == OpenWindow.PvP))
                 OpenWindow = OpenWindow.PvP;
 
             ImGui.Spacing();
-            if (ImGui.Selectable("自动循环", OpenWindow == OpenWindow.AutoRotation))
+            if (ImGui.Selectable("Auto-Rotation".Loc(), OpenWindow == OpenWindow.AutoRotation))
                 OpenWindow = OpenWindow.AutoRotation;
 
             ImGui.Spacing();
             ImGui.Spacing();
 
             ImGui.Spacing();
-            if (ImGui.Selectable("插件设置", OpenWindow == OpenWindow.Settings))
+            if (ImGui.Selectable("Settings".Loc(), OpenWindow == OpenWindow.Settings))
                 OpenWindow = OpenWindow.Settings;
 
             ImGui.Spacing();
-            if (ImGui.Selectable("关于", OpenWindow == OpenWindow.About))
+            if (ImGui.Selectable("About".Loc(), OpenWindow == OpenWindow.About))
                 OpenWindow = OpenWindow.About;
 
 #if DEBUG
@@ -201,18 +300,35 @@ namespace WrathCombo.Window
             ImGui.Spacing();
 
             ImGui.Spacing();
-            if (ImGui.Selectable("调试", OpenWindow == OpenWindow.Debug))
+            if (ImGui.Selectable("DEBUG", OpenWindow == OpenWindow.Debug))
                 OpenWindow = OpenWindow.Debug;
 
             ImGui.Spacing();
 #endif
 
             ConflictingPlugins.Draw();
+            DrawLostGameFunctions();
+        }
+
+        /// <summary> 載入時有遊戲函式解不到（遊戲改版）就在側欄留一行；停用了什麼放 tooltip。 </summary>
+        private static void DrawLostGameFunctions()
+        {
+            var lost = GameFunctionGuard.Lost;
+            if (lost.Length == 0) return;
+
+            const string text = "部分功能停用";
+            ImGui.Spacing();
+            ImGui.Spacing();
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() +
+                                Math.Max(0f, (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(text).X) / 2));
+            ImGui.TextColored(ImGuiColors.DalamudRed, text);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("遊戲改版後有遊戲函式解不到，下列功能已停用（等插件更新）：\n- " +
+                                 string.Join("\n- ", lost));
         }
 
         private void DrawBody()
         {
-            ImGui.TableSetupColumn("##RightColumn", ImGuiTableColumnFlags.WidthStretch);
             ImGui.TableNextColumn();
 
             using var rightChild = ImRaii.Child("###WrathRightSide", Vector2.Zero, false);
@@ -273,12 +389,12 @@ namespace WrathCombo.Window
 
             // Set up how the button should display
             var icon = FontAwesomeIcon.CaretLeft;
-            var hoverText = "收起侧边栏";
+            var hoverText = "Collapse Sidebar".Loc();
             ImGui.SetWindowFontScale(1.5f.Scale());
             if (collapsed)
             {
                 icon = FontAwesomeIcon.CaretRight;
-                hoverText = "展开侧边栏";
+                hoverText = "Expand Sidebar".Loc();
             }
 
             // Draw the button

@@ -1,11 +1,12 @@
 #region
 
 using ECommons.ImGuiMethods;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 using System.Numerics;
 using Dalamud.Interface.Colors;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using WrathCombo.Window.Functions;
 using BossAvoidance = WrathCombo.Combos.PvE.All.Enums.BossAvoidance;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
@@ -33,6 +34,10 @@ internal partial class DRK
         {
             switch (preset)
             {
+                case CustomComboPreset.DRK_ST_Adv:
+                    DrawBurstOptions();
+                    break;
+
                 #region Simple
 
                 case CustomComboPreset.DRK_ST_Simple:
@@ -69,28 +74,28 @@ internal partial class DRK
                     ImGui.Unindent();
                     ImGui.NewLine();
                     ImGui.Indent();
-                    ImGui.Text("选择开怪技能:     (悬停查看详细信息)");
+                    ImGui.Text("選擇開怪技能:     (懸停檢視詳細資訊)");
                     ImGui.Unindent();
                     ImGui.NewLine();
                     UserConfig.DrawRadioButton(DRK_ST_OpenerAction,
-                        "伤残 (标准)",
-                        "如果选择，将使用伤残开怪。\n" +
-                        "应该在-1.0秒时开始。\n\n" +
-                        "The Balance推荐。",
+                        "傷殘 (標準)",
+                        "如果選擇，將使用傷殘開怪。\n" +
+                        "應該在-1.0秒時開始。\n\n" +
+                        "The Balance推薦。",
                         outputValue: (int) PullAction.Unmend,
                         descriptionAsTooltip: true);
                     UserConfig.DrawRadioButton(DRK_ST_OpenerAction,
                         "暗影步",
-                        "如果选择，将使用暗影步开怪。\n" +
-                        "在掠影的蔑视前会额外使用一次重斩。\n" +
-                        "应该在-0.7秒时开始。",
+                        "如果選擇，將使用暗影步開怪。\n" +
+                        "在掠影的蔑視前會額外使用一次重斬。\n" +
+                        "應該在-0.7秒時開始。",
                         outputValue: (int) PullAction.Shadowstride,
                         descriptionAsTooltip: true);
                     UserConfig.DrawRadioButton(DRK_ST_OpenerAction,
-                        "重斩 (面向或手动开怪)",
-                        "如果选择，将不使用任何技能开怪，直接使用重斩。\n" +
-                        "在掠影的蔑视前会额外使用一次重斩。\n" +
-                        "应该在0.0秒时开始。",
+                        "重斬 (面向或手動開怪)",
+                        "如果選擇，將不使用任何技能開怪，直接使用重斬。\n" +
+                        "在掠影的蔑視前會額外使用一次重斬。\n" +
+                        "應該在0.0秒時開始。",
                         outputValue: (int) PullAction.HardSlash,
                         descriptionAsTooltip: true);
                     break;
@@ -138,7 +143,7 @@ internal partial class DRK
 
                 case CustomComboPreset.DRK_ST_Sp_Edge:
                     UserConfig.DrawSliderInt(0, 3000, DRK_ST_ManaSpenderPooling,
-                        "为黑盾保留的魔力值（0 = 全部使用）",
+                        "為黑盾保留的魔力值（0 = 全部使用；學會至黑之夜前一律不保留）",
                         itemWidth: biggest,
                         sliderIncrement: SliderIncrements.Thousands);
                     UserConfig.DrawDifficultyMultiChoice(
@@ -150,7 +155,7 @@ internal partial class DRK
 
                 case CustomComboPreset.DRK_ST_Sp_ManaOvercap:
                     UserConfig.DrawSliderInt(0, 30, DRK_ST_BurstSoonThreshold,
-                        "爆发前多少秒保留（允许溢出）",
+                        "爆發前多少秒保留（允許溢位）",
                         itemWidth: little, sliderIncrement: SliderIncrements.Fives);
 
                     break;
@@ -191,6 +196,7 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(0, 1, DRK_ST_OblationCharges,
                         chargesToKeepDescription,
                         itemWidth: little, sliderIncrement: SliderIncrements.Ones);
+                    UserConfig.DrawChargePoolNote(Oblation, DRK_ST_OblationCharges);
 
                     break;
 
@@ -222,7 +228,7 @@ internal partial class DRK
                         outputValue: (int) BossAvoidance.Off, itemWidth: 125f);
                     UserConfig.DrawHorizontalRadioButton(
                         DRK_ST_LivingDeadBossRestriction, "Avoid Bosses",
-                        "Will try not to use Living Dead when your target is a boss.\n" +
+                        "Will try not to use Living Dead when in a boss fight.\n" +
                         "(Note: don't rely on this 100%, square sometimes marks enemies inconsistently)",
                         outputValue: (int) BossAvoidance.On, itemWidth: 125f);
                     ImGui.Unindent();
@@ -266,6 +272,8 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(20, 100, DRK_AoE_DrainThreshold,
                         startUsingAtDescriptionPlusDisable,
                         itemWidth: bigger, sliderIncrement: SliderIncrements.Fives);
+                    ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey,
+                        "目標周圍有 3 隻以上敵人時不看這個血量，直接當輸出技用。");
 
                     break;
 
@@ -278,7 +286,7 @@ internal partial class DRK
 
                 case CustomComboPreset.DRK_AoE_Sp_Flood:
                     UserConfig.DrawSliderInt(0, 3000, DRK_AoE_ManaSpenderPooling,
-                        "Mana to save for TBN (0 = Use All)",
+                        "為黑盾保留的魔力值（0 = 全部使用；學會至黑之夜前一律不保留）",
                         itemWidth: biggest,
                         sliderIncrement: SliderIncrements.Thousands);
 
@@ -291,6 +299,7 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(0, 1, DRK_AoE_OblationCharges,
                         chargesToKeepDescription,
                         itemWidth: little, sliderIncrement: SliderIncrements.Ones);
+                    UserConfig.DrawChargePoolNote(Oblation, DRK_AoE_OblationCharges);
 
                     break;
 
@@ -340,6 +349,18 @@ internal partial class DRK
                         stopUsingAtDescription,
                         itemWidth: little, sliderIncrement: SliderIncrements.Tens);
 
+                    ImGui.Indent();
+                    UserConfig.DrawHorizontalRadioButton(
+                        DRK_AoE_LivingDeadBossRestriction, "All Enemies",
+                        "Will use Living Dead regardless of the type of enemy.",
+                        outputValue: (int) BossAvoidance.Off, itemWidth: 125f);
+                    UserConfig.DrawHorizontalRadioButton(
+                        DRK_AoE_LivingDeadBossRestriction, "Avoid Bosses",
+                        "Will try not to use Living Dead when in a boss fight.\n" +
+                        "(Note: don't rely on this 100%, square sometimes marks enemies inconsistently)",
+                        outputValue: (int) BossAvoidance.On, itemWidth: 125f);
+                    ImGui.Unindent();
+
                     break;
 
                 #endregion
@@ -381,6 +402,7 @@ internal partial class DRK
                     UserConfig.DrawSliderInt(0, 1, DRK_Mit_Oblation_Charges,
                         "How many charges to keep ready? (0 = Use All)",
                         itemWidth: little, sliderIncrement: SliderIncrements.Ones);
+                    UserConfig.DrawChargePoolNote(Oblation, DRK_Mit_Oblation_Charges);
 
                     UserConfig.DrawPriorityInput(DRK_Mit_Priorities,
                         numberMitigationOptions, 1,
@@ -475,18 +497,18 @@ internal partial class DRK
                 case CustomComboPreset.DRK_Retarget_TBN_TT:
                     ImGui.Indent(34f.Scale());
                     ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey,
-                        "注意：如果你是副T，并且希望将该技能用于自己，建议通过一键减伤功能或你的循环中的减伤选项来实现。\n" +
-                        "否则，该技能会施放到主T身上。\n" +
-                        "如果你不使用这些功能来进行个人减伤，建议不要启用此选项。");
+                        "注意：如果你是副T，並且希望將該技能用於自己，建議透過一鍵減傷功能或你的循環中的減傷選項來實現。\n" +
+                        "否則，該技能會施放到主T身上。\n" +
+                        "如果你不使用這些功能來進行個人減傷，建議不要啟用此選項。");
                     ImGui.Unindent(34f.Scale());
                     break;
 
                 case CustomComboPreset.DRK_Retarget_Oblation_TT:
                     ImGui.Indent(34f.Scale());
                     ImGuiEx.TextWrapped(ImGuiColors.DalamudGrey,
-                        "注意：如果你是副T，并且希望将该技能用于自己，建议通过一键减伤功能或你的循环中的减伤选项来实现。\n" +
-                        "否则，该技能会施放到主T身上。\n" +
-                        "如果你不使用这些功能来进行个人减伤，建议不要启用此选项。");
+                        "注意：如果你是副T，並且希望將該技能用於自己，建議透過一鍵減傷功能或你的循環中的減傷選項來實現。\n" +
+                        "否則，該技能會施放到主T身上。\n" +
+                        "如果你不使用這些功能來進行個人減傷，建議不要啟用此選項。");
                     ImGui.Unindent(34f.Scale());
                     break;
 
@@ -1120,6 +1142,23 @@ internal partial class DRK
         public static readonly UserInt DRK_AoE_LivingDeadTargetThreshold =
             new("DRK_AoE_LivingDeadTargetThreshold", 15);
 
+        /// <summary>
+        ///     Living Dead Boss Restriction for AoE.
+        /// </summary>
+        /// <value>
+        ///     <b>Default</b>: <see cref="BossAvoidance.On" /> <br />
+        ///     <b>Options</b>: <see cref="BossAvoidance">BossAvoidance Enum</see>
+        /// </value>
+        /// <remarks>
+        ///     缺鍵時首次寫入的是單體鍵當下的值：範圍循環原本共用單體鍵，這樣既有使用者行為不變。
+        ///     必須宣告在 <see cref="DRK_ST_LivingDeadBossRestriction" /> 之後（同檔靜態初始化照文字順序）。
+        /// </remarks>
+        /// <seealso cref="CustomComboPreset.DRK_AoE_Mit_LivingDead" />
+        public static readonly UserInt DRK_AoE_LivingDeadBossRestriction =
+            new("DRK_AoE_LivingDeadBossRestriction",
+                (int)DRK_ST_LivingDeadBossRestriction)
+            { Default = (int) BossAvoidance.On };
+
         #endregion
 
         /// <summary>
@@ -1261,6 +1300,43 @@ internal partial class DRK
             new("DRK_Mit_Oblation_Charges", 0);
 
         #endregion
+
+        #endregion
+
+        #region 爆發控制
+
+        public static UserInt
+            DRK_Burst_HoldFrom = new("DRK_Burst_HoldFrom", 40),
+            DRK_Burst_BurstAt = new("DRK_Burst_BurstAt", 15);
+
+        public static UserBool
+            DRK_Burst_Participate = new("DRK_Burst_Participate", true);
+
+        public static UserBoolArray
+            DRK_Burst_Hold = new("DRK_Burst_Hold", BurstJobKit.DefaultMask(DrkBurstPolicy.Profile));
+
+        private static void DrawBurstOptions() =>
+            BurstJobSettingsUi.Draw(DRK_Burst_Participate, DRK_Burst_HoldFrom, DRK_Burst_BurstAt, DRK_Burst_Hold,
+                DrkBurstPolicy.Profile.Slots.Length,
+                [
+                    new((int)DrkBurstPolicy.Slot.LivingShadow, LivingShadow.ActionName(),
+                        "整段扣住，爆發時立刻放；爆發時也不套「目標血量低於多少不放」。"),
+                    new((int)DrkBurstPolicy.Slot.Delirium, $"{Delirium.ActionName()}／{BloodWeapon.ActionName()}",
+                        "只在學會血亂後扣（68 級前的嗜血只回 MP，扣住只會少放）。爆發時不套目標血量門檻。\n" +
+                        "血亂的連段與層數照常打完。"),
+                    new((int)DrkBurstPolicy.Slot.SaltedEarth, SaltedEarth.ActionName(),
+                        "整段扣住；腐穢黑暗照常接在後面。爆發時不套範圍模式的目標血量門檻。"),
+                    new((int)DrkBurstPolicy.Slot.CarveAndSpit, $"{CarveAndSpit.ActionName()}／{AbyssalDrain.ActionName()}",
+                        "整段扣住；吸血深淵在自身血量低於門檻時是回血用，照放。爆發時不等掠影示現。"),
+                    new((int)DrkBurstPolicy.Slot.Shadowbringer, Shadowbringer.ActionName(),
+                        "次數存到滿；滿了照放一次。爆發時不等掠影示現。"),
+                    new((int)DrkBurstPolicy.Slot.BloodSpender, $"{Bloodspiller.ActionName()}／{Quietus.ActionName()}",
+                        "暗血存到爆發；快溢出（90 以上）照放。血亂給的免費層數不扣。爆發時不等血亂冷卻、照 50 消耗。"),
+                    new((int)DrkBurstPolicy.Slot.ManaSpender, $"{EdgeOfDarkness.ActionName()}／{FloodOfDarkness.ActionName()}",
+                        "MP 存到爆發：暗黑快斷照補、MP 9400 以上照放、至黑之夜還在時的暗技照用。爆發時把 MP 花到只剩至黑之夜那一份。"),
+                ],
+                "暗黑騎士：死者宮殿 51 層以上同步 60 級，會扣的是腐穢大地、精雕怒斬與 MP（掠影示現、血亂、暗影使者、暗血學不到）。\n" +
+                "減傷、打斷、行屍走肉、保留給至黑之夜的 MP 在爆發時照常。掠影示現、血亂扣著時，沒勾的項目不再等它們。簡易模式照各項預設勾選。");
 
         #endregion
     }

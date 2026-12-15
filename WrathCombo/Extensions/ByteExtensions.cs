@@ -5,4 +5,6 @@ namespace WrathCombo.Extensions;
 internal static class ByteExtensions
 {
     internal static string JobAbbreviation(this byte jobId) => CustomComboFunctions.JobIDs.JobIDToShorthand(jobId);
+
+    internal static string JobDisplayName(this byte jobId) => CustomComboFunctions.JobIDs.JobIDToDisplayName(jobId);
 }

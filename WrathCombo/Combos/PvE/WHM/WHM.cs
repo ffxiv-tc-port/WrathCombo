@@ -39,6 +39,9 @@ internal partial class WHM : Healer
 
             if (!InCombat()) return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = BurstHold(true);
+
             #region Weaves
 
             if (CanWeave())
@@ -48,10 +51,13 @@ internal partial class WHM : Healer
 
                 if (ActionReady(PresenceOfMind) &&
                     ActionWatching.NumberOfGcdsUsed >= 3 &&
-                    !HasStatusEffect(Buffs.SacredSight))
+                    !HasStatusEffect(Buffs.SacredSight) &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.PresenceOfMind))
                     return PresenceOfMind;
 
-                if (ActionReady(Assize))
+                // 打不到人時不回傳法令，否則排在後面的醒夢、變體技能每個織入窗都被擋掉。
+                if (ActionReady(Assize) && AssizeInReach &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.Assize))
                     return Assize;
 
                 if (Role.CanLucidDream(7500))
@@ -75,13 +81,16 @@ internal partial class WHM : Healer
                 return Glare4;
             
             // Blood Lily Spend
-            if (BloodLilyReady)
+            if (BloodLilyReady && !BurstHeld(burst, hold, WhmBurstPolicy.Slot.AfflatusMisery))
                 return AfflatusMisery;
 
             // Lily Heal Overcap
             if (ActionReady(AfflatusRapture) &&
-                (FullLily || AlmostFullLily))
+                (FullLily || AlmostFullLily) && LilyDumpAllowed(burst, hold))
                 return AfflatusRapture;
+
+            if ((FullLily || AlmostFullLily) && SolaceForLilyOvercap && LilyDumpAllowed(burst, hold))
+                return AfflatusSolace.RetargetIfEnabled(null, StoneGlareList.ToArray());
             
             #region Movement Options
 
@@ -116,16 +125,22 @@ internal partial class WHM : Healer
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = BurstHold(true);
+
             #region Weaves
 
-            if (CanWeave() || IsMoving())
+            // 移動中也只在可以織入時插能力技：GCD 就緒時硬插會把瞬發 GCD 往後推。
+            if (CanWeave())
             {
-                if (ActionReady(Assize))
+                if (ActionReady(Assize) && AssizeInReach &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.Assize))
                     return Assize;
 
                 if (ActionReady(PresenceOfMind) &&
                     ActionWatching.NumberOfGcdsUsed >= 4 &&
-                    !HasStatusEffect(Buffs.SacredSight))
+                    !HasStatusEffect(Buffs.SacredSight) &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.PresenceOfMind))
                     return PresenceOfMind;
 
                 if (Role.CanLucidDream(7500))
@@ -148,12 +163,15 @@ internal partial class WHM : Healer
                 return OriginalHook(Glare4);
             
             if (BloodLilyReady &&
-                HasBattleTarget())
+                HasBattleTarget() && !BurstHeld(burst, hold, WhmBurstPolicy.Slot.AfflatusMisery))
                 return AfflatusMisery;
 
             if (ActionReady(AfflatusRapture) &&
-                (FullLily || AlmostFullLily))
+                (FullLily || AlmostFullLily) && LilyDumpAllowed(burst, hold))
                 return AfflatusRapture;
+
+            if ((FullLily || AlmostFullLily) && SolaceForLilyOvercap && LilyDumpAllowed(burst, hold))
+                return AfflatusSolace.RetargetIfEnabled(null, [Holy, Holy3]);
 
             var dotAction = OriginalHook(Aero);
             AeroList.TryGetValue(dotAction, out var dotDebuffID);
@@ -164,6 +182,10 @@ internal partial class WHM : Healer
                 return OriginalHook(Aero).Retarget([Holy, Holy3], target);
 
             #endregion
+
+            // 45 級前沒有神聖：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Holy))
+                return OriginalHook(Stone1);
 
             return actionID;
         }
@@ -206,6 +228,9 @@ internal partial class WHM : Healer
 
             if (!InCombat()) return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = BurstHold(false);
+
             #region Special Feature Raidwide
 
             if (RaidwideTemperance())
@@ -227,11 +252,13 @@ internal partial class WHM : Healer
                 if (IsEnabled(Preset.WHM_ST_MainCombo_PresenceOfMind) &&
                     ActionReady(PresenceOfMind) &&
                     ActionWatching.NumberOfGcdsUsed >= 3 &&
-                    !HasStatusEffect(Buffs.SacredSight))
+                    !HasStatusEffect(Buffs.SacredSight) &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.PresenceOfMind))
                     return PresenceOfMind;
 
                 if (IsEnabled(Preset.WHM_ST_MainCombo_Assize) &&
-                    ActionReady(Assize))
+                    ActionReady(Assize) && AssizeInReach &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.Assize))
                     return Assize;
 
                 if (IsEnabled(Preset.WHM_ST_MainCombo_Lucid) &&
@@ -258,14 +285,18 @@ internal partial class WHM : Healer
 
             // Blood Lily Spend
             if (IsEnabled(Preset.WHM_ST_MainCombo_Misery_oGCD) &&
-                BloodLilyReady)
+                BloodLilyReady && !BurstHeld(burst, hold, WhmBurstPolicy.Slot.AfflatusMisery))
                 return AfflatusMisery;
             
             // Lily Heal Overcap
             if (IsEnabled(Preset.WHM_ST_MainCombo_LilyOvercap) &&
                 ActionReady(AfflatusRapture) &&
-                (FullLily || AlmostFullLily))
+                (FullLily || AlmostFullLily) && LilyDumpAllowed(burst, hold))
                 return AfflatusRapture;
+
+            if (IsEnabled(Preset.WHM_ST_MainCombo_LilyOvercap) &&
+                (FullLily || AlmostFullLily) && SolaceForLilyOvercap && LilyDumpAllowed(burst, hold))
+                return AfflatusSolace.RetargetIfEnabled(null, replacedAction);
             
             #region Movement Options
 
@@ -303,6 +334,8 @@ internal partial class WHM : Healer
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = BurstHold(false);
 
             #region Swiftcast Opener
 
@@ -330,16 +363,18 @@ internal partial class WHM : Healer
 
             #region Weaves
 
-            if (CanWeave() || IsMoving())
+            if (CanWeave())
             {
                 if (IsEnabled(Preset.WHM_AoE_DPS_Assize) &&
-                    ActionReady(Assize))
+                    ActionReady(Assize) && AssizeInReach &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.Assize))
                     return Assize;
 
                 if (IsEnabled(Preset.WHM_AoE_DPS_PresenceOfMind) &&
                     ActionReady(PresenceOfMind) &&
                     ActionWatching.NumberOfGcdsUsed >= 4 &&
-                    !HasStatusEffect(Buffs.SacredSight))
+                    !HasStatusEffect(Buffs.SacredSight) &&
+                    !BurstHeld(burst, hold, WhmBurstPolicy.Slot.PresenceOfMind))
                     return PresenceOfMind;
 
                 if (IsEnabled(Preset.WHM_AoE_DPS_Lucid) &&
@@ -365,13 +400,17 @@ internal partial class WHM : Healer
             
             if (IsEnabled(Preset.WHM_AoE_DPS_Misery) &&
                 BloodLilyReady &&
-                HasBattleTarget())
+                HasBattleTarget() && !BurstHeld(burst, hold, WhmBurstPolicy.Slot.AfflatusMisery))
                 return AfflatusMisery;
 
             if (IsEnabled(Preset.WHM_AoE_DPS_LilyOvercap) &&
                 ActionReady(AfflatusRapture) &&
-                (FullLily || AlmostFullLily))
+                (FullLily || AlmostFullLily) && LilyDumpAllowed(burst, hold))
                 return AfflatusRapture;
+
+            if (IsEnabled(Preset.WHM_AoE_DPS_LilyOvercap) &&
+                (FullLily || AlmostFullLily) && SolaceForLilyOvercap && LilyDumpAllowed(burst, hold))
+                return AfflatusSolace.RetargetIfEnabled(null, [Holy, Holy3]);
 
             var dotAction = OriginalHook(Aero);
             AeroList.TryGetValue(dotAction, out var dotDebuffID);
@@ -385,6 +424,9 @@ internal partial class WHM : Healer
                 return OriginalHook(Aero).Retarget([Holy, Holy3], target);
 
             #endregion
+
+            if (!LevelChecked(Holy))
+                return OriginalHook(Stone1);
 
             return actionID;
         }
@@ -429,10 +471,13 @@ internal partial class WHM : Healer
 
             if (IsEnabled(Preset.WHM_STHeals_Esuna) &&
                 ActionReady(Role.Esuna) &&
-                GetTargetHPPercent(
-                    healTarget, Config.WHM_STHeals_IncludeShields) >=
-                Config.WHM_STHeals_Esuna &&
-                HasCleansableDebuff(healTarget))
+                HasCleansableDebuff(healTarget) &&
+                EsunaAllowed(healTarget,
+                    GetTargetHPPercent(
+                        healTarget, Config.WHM_STHeals_IncludeShields) >=
+                    Config.WHM_STHeals_Esuna,
+                    Config.WHM_STHeals_EsunaCriticalHP,
+                    Config.WHM_STHeals_IncludeShields))
                 return Role.Esuna
                     .RetargetIfEnabled(OptionalTarget, Cure);
 

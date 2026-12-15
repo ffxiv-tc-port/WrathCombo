@@ -1,4 +1,5 @@
-﻿using WrathCombo.CustomComboNS;
+﻿using WrathCombo.Core;
+using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Window.Functions;
 
@@ -24,14 +25,17 @@ namespace WrathCombo.Combos.PvP
             Microcosmos = 29254,
             MinorArcana = 41503,
             Epicycle = 41506,
-            Retrograde = 41507;
+            Retrograde = 41507,
+            Oracle = 41508;
 
         internal class Buffs
         {
             internal const ushort
             LadyOfCrowns = 4328,
             LordOfCrowns = 4329,
-            RetrogradeReady = 4331;
+            RetrogradeReady = 4331,
+            Divining = 4332,
+            DiurnalBenefic = 3099;
         }
 
         #endregion
@@ -39,7 +43,16 @@ namespace WrathCombo.Combos.PvP
         #region Config
         public static class Config
         {
+            public static UserBool
+                ASTPvP_BurstHealRetarget = new("ASTPvP_BurstHealRetarget"),
+                ASTPvP_Heal_Retarget = new("ASTPvP_Heal_Retarget");
+
+            // 預設勾：這個功能原本就是無條件接雙重詠唱，不勾才是新行為。
+            public static UserBool
+                ASTPvP_Heal_DoubleCast = new("ASTPvP_Heal_DoubleCast", true);
+
             public static UserInt
+                ASTPvP_Burst_HealThreshold = new("ASTPvP_Burst_HealThreshold", 50),
                 ASTPvP_Burst_PlayCardOption = new("ASTPvP_Burst_PlayCardOption"),
                 ASTPvP_DiabrosisThreshold = new("ASTPvP_DiabrosisThreshold");
 
@@ -57,6 +70,16 @@ namespace WrathCombo.Combos.PvP
                         UserConfig.DrawHorizontalRadioButton(ASTPvP_Burst_PlayCardOption, "Lady of Crowns card play",
                             "Only uses Lady of Crowns when available.", 3);
 
+                        break;
+
+                    case CustomComboPreset.ASTPvP_Burst_Heal:
+                        UserConfig.DrawAdditionalBoolChoice(ASTPvP_BurstHealRetarget, "重新指定目標", "改對治療堆疊（插件設定裡的治療目標堆疊）放吉星相位；沒勾＝對友方目標，沒有就對自己。");
+                        UserConfig.DrawSliderInt(1, 100, ASTPvP_Burst_HealThreshold, "對象 HP% 在這個值以下才放吉星相位");
+                        break;
+
+                    case CustomComboPreset.ASTPvP_Heal:
+                        UserConfig.DrawAdditionalBoolChoice(ASTPvP_Heal_DoubleCast, "雙重詠唱", "剛放完吉星相位、能力技空檔有雙重詠唱可用時，接著放第二發吉星相位。");
+                        UserConfig.DrawAdditionalBoolChoice(ASTPvP_Heal_Retarget, "重新指定目標", "吉星相位（含雙重詠唱那一發）改對治療堆疊（插件設定裡的治療目標堆疊）放，不必先選隊友。");
                         break;
 
                     case CustomComboPreset.ASTPvP_Diabrosis:
@@ -100,12 +123,16 @@ namespace WrathCombo.Combos.PvP
                         
                     if (!PvPCommon.TargetImmuneToDamage())
                     { 
-                        if (IsEnabled(CustomComboPreset.ASTPvP_Diabrosis) && PvPHealer.CanDiabrosis() && HasTarget() &&
+                        // 神諭是星河漫天（極限爆發）之後的追擊。
+                        if (IsEnabled(CustomComboPreset.ASTPvP_Burst_Oracle) && HasStatusEffect(Buffs.Divining) && HasBattleTarget())
+                            return Oracle;
+
+                        if (IsEnabled(CustomComboPreset.ASTPvP_Diabrosis) && PvPHealer.CanDiabrosis() && HasTarget() && PvPCommon.LongCDAllowed() &&
                             GetTargetHPPercent() <= Config.ASTPvP_DiabrosisThreshold)
                             return PvPHealer.Diabrosis;
 
                         // Macrocosmos only with double gravity or on coodlown when double gravity is disabled
-                        if (IsEnabled(CustomComboPreset.ASTPvP_Burst_Macrocosmos) && IsOffCooldown(Macrocosmos) &&
+                        if (IsEnabled(CustomComboPreset.ASTPvP_Burst_Macrocosmos) && IsOffCooldown(Macrocosmos) && PvPCommon.LongCDAllowed() &&
                            (ComboAction == DoubleGravity || !IsEnabled(CustomComboPreset.ASTPvP_Burst_DoubleGravity)))
                             return Macrocosmos;
 
@@ -125,6 +152,15 @@ namespace WrathCombo.Combos.PvP
                                 return DoubleMalefic;
                         }
 
+                    }
+
+                    // 補血放在所有傷害選項之後；目標無敵時也照樣判斷。
+                    if (IsEnabled(CustomComboPreset.ASTPvP_Burst_Heal))
+                    {
+                        bool retarget = Config.ASTPvP_BurstHealRetarget;
+                        if (PvPCommon.HealCheckTarget(retarget) is { } healTarget && !HasStatusEffect(Buffs.DiurnalBenefic, healTarget) &&
+                            GetTargetHPPercent(healTarget) <= Config.ASTPvP_Burst_HealThreshold && ActionReady(AspectedBenefic))
+                            return retarget ? AspectedBenefic.Retarget(Malefic, PvPCommon.HealStackResolver) : AspectedBenefic;
                     }
 
                 }
@@ -162,12 +198,15 @@ namespace WrathCombo.Combos.PvP
 
                 protected override uint Invoke(uint actionID)
                 {
-                    if (actionID is AspectedBenefic && CanWeave() &&
-                        ComboAction == AspectedBenefic &&
-                        HasCharges(DoubleCast))
-                        return OriginalHook(DoubleCast);
+                    if (actionID is not AspectedBenefic)
+                        return actionID;
 
-                    return actionID;
+                    bool retarget = Config.ASTPvP_Heal_Retarget;
+
+                    if (Config.ASTPvP_Heal_DoubleCast && CanWeave() && ComboAction == AspectedBenefic && HasCharges(DoubleCast))
+                        return retarget ? OriginalHook(DoubleCast).Retarget(AspectedBenefic, PvPCommon.HealStackResolver) : OriginalHook(DoubleCast);
+
+                    return retarget ? AspectedBenefic.Retarget(PvPCommon.HealStackResolver) : actionID;
                 }
             }
         }

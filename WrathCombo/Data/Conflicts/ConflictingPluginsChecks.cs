@@ -39,6 +39,12 @@ public static class ConflictingPluginsChecks
 
     internal static BossModCheck BossMod { get; } = new();
     internal static BossModCheck BossModReborn { get; } = new(true);
+
+    /// <summary> BossModReborn 優先、它的 IPC 不可用才退回原版 BossMod；兩者都不可用回 <see langword="null" />。 </summary>
+    /// <remarks> 兩個實例訂的是同一組 IPC 標籤（全名＋applyPrefix: false），所以呼叫端不必分辨是哪一個。 </remarks>
+    internal static BossModCheck? PreferredBossMod =>
+        BossModReborn.IpcAvailable ? BossModReborn : BossMod.IpcAvailable ? BossMod : null;
+
     internal static RedirectCheck Redirect { get; } = new();
     internal static ReActionCheck ReAction { get; } = new();
     internal static ReActionCheck ReActionEx { get; } = new(true);
@@ -67,6 +73,9 @@ public static class ConflictingPluginsChecks
     }
 
     internal sealed class BossModCheck(bool reborn = false)
+        // 注意：下面這個字串是 Dalamud 內部名（用來偵測外掛裝了沒、以及當 log 標籤），
+        // 不是 IPC 前綴 —— BossModReborn 的 IPC 一律註冊在 "BossMod." 底下。
+        // 訂閱端寫完整標籤名 + applyPrefix: false，見 BossModIPC 的類別註解。
         : ConflictCheck(!reborn
             ? new BossModIPC("BossMod", new Version(0, 3, 1, 0))
             : new BossModIPC("BossModReborn", new Version(7, 2, 5, 90)))
@@ -79,6 +88,115 @@ public static class ConflictingPluginsChecks
         public bool SettingConflicted;
 
         protected override BossModIPC IPC => (BossModIPC)_ipc;
+
+        private bool _manualQueueTakeover;
+        private long _manualQueueTakeoverCheckedAt;
+
+        /// <summary>
+        ///     對方的「手動動作佇列」接管是否啟用（最多每 2 秒問一次 IPC，其餘走快取）。
+        /// </summary>
+        /// <remarks>
+        ///     給 <c>AutoRotationController</c> 判斷 <c>UseAction</c> 回傳 <c>false</c>
+        ///     到底是「真的失敗」還是「已被 BossMod(Reborn) 收進佇列」用的。<br />
+        ///     這裡刻意不用 <c>EzThrottler</c>：它的 key 是全域持久的、而且第一次呼叫必定
+        ///     放行，在這種「每個自動循環週期都可能被問好幾次」的路徑上語意不好推。
+        /// </remarks>
+        public bool ManualQueueTakeover
+        {
+            get
+            {
+                var now = Environment.TickCount64;
+                if (now - _manualQueueTakeoverCheckedAt >= 2000)
+                {
+                    _manualQueueTakeoverCheckedAt = now;
+                    _manualQueueTakeover = IPC.IsManualQueueTakeoverEnabled();
+                }
+
+                return _manualQueueTakeover;
+            }
+        }
+
+        private bool _ipcAvailable;
+
+        // 初值 0＝第一次一定會查；不要用 long.MinValue 當「還沒查過」的哨兵：
+        // now - long.MinValue 會溢位成負數，減法比較就永遠不成立、快取永不更新。
+        private long _ipcAvailableCheckedAt;
+
+        /// <summary>
+        ///     這一份 BossMod(Reborn) 的 IPC 是否可用（版本夠新／有安裝）。
+        ///     最多每 2 秒真的問一次，其餘走快取。
+        /// </summary>
+        /// <remarks>
+        ///     🔴 <b>一定要快取</b>：<see cref="ReusableIPC.IsEnabled" /> 走
+        ///     <c>DalamudReflector.TryGetDalamudPlugin(…, ignoreCache: true)</c>，
+        ///     每次呼叫都用反射重掃一遍已安裝外掛清單。機制提示是逐幀路徑，
+        ///     直接 60fps 打下去就是把「外掛裝了沒」的查詢做成主執行緒卡頓來源。
+        /// </remarks>
+        public bool IpcAvailable
+        {
+            get
+            {
+                var now = Environment.TickCount64;
+                if (now - _ipcAvailableCheckedAt >= 2000)
+                {
+                    _ipcAvailableCheckedAt = now;
+                    _ipcAvailable = IPC.IsEnabled;
+                }
+
+                return _ipcAvailable;
+            }
+        }
+
+        /// <inheritdoc cref="BossModIPC.ShouldInterruptTargets" />
+        public ulong[] InterruptHints() => IPC.ShouldInterruptTargets();
+
+        /// <inheritdoc cref="BossModIPC.ShouldStunTargets" />
+        public ulong[] StunHints() => IPC.ShouldStunTargets();
+
+        /// <inheritdoc cref="BossModIPC.StunsReserved" />
+        public bool StunsReserved() => IPC.StunsReserved();
+
+        /// <inheritdoc cref="BossModIPC.InterruptsReserved" />
+        public bool InterruptsReserved() => IPC.InterruptsReserved();
+
+        /// <inheritdoc cref="BossModIPC.IsActionDashSafe" />
+        internal Func<uint, ulong, int> DashSafeQuery => IPC.IsActionDashSafe;
+
+        /// <inheritdoc cref="BossModIPC.IsPullSafe" />
+        internal Func<ulong, bool> PullSafeQuery => IPC.IsPullSafe;
+
+        /// <inheritdoc cref="BossModIPC.AoeAvoidTargets" />
+        internal Func<ulong[]> AoeAvoidQuery => IPC.AoeAvoidTargets;
+
+        /// <inheritdoc cref="BossModIPC.ShouldInterruptTargetsQuery" />
+        internal Func<ulong[]> InterruptQuery => IPC.ShouldInterruptTargetsQuery;
+
+        /// <inheritdoc cref="BossModIPC.SelectiveInterruptActive" />
+        internal Func<bool> SelectiveInterruptActiveQuery => IPC.SelectiveInterruptActive;
+
+        /// <inheritdoc cref="BossModIPC.SpecialModeType" />
+        internal Func<int> SpecialModeTypeQuery => IPC.SpecialModeType;
+
+        /// <inheritdoc cref="BossModIPC.SpecialModeIn" />
+        internal Func<float> SpecialModeInQuery => IPC.SpecialModeIn;
+
+        /// <inheritdoc cref="BossModIPC.NextRaidwideDamageIn" />
+        public float? NextRaidwideDamageIn() => IPC.NextRaidwideDamageIn();
+
+        /// <inheritdoc cref="BossModIPC.NextTankbusterOnPlayerIn" />
+        public float? NextTankbusterOnPlayerIn() => IPC.NextTankbusterOnPlayerIn();
+
+        /// <inheritdoc cref="BossModIPC.NextRaidwideSeverity" />
+        public int? NextRaidwideSeverity() => IPC.NextRaidwideSeverity();
+
+        /// <inheritdoc cref="BossModIPC.NextRaidwideSourceAction" />
+        public uint? NextRaidwideSourceAction() => IPC.NextRaidwideSourceAction();
+
+        /// <inheritdoc cref="BossModIPC.NextMitigableRaidwide" />
+        public (float Seconds, int Severity, uint SourceAction)? NextMitigableRaidwide() => IPC.NextMitigableRaidwide();
+
+        /// <inheritdoc cref="BossModIPC.NextHighRaidwideIn" />
+        public float? NextHighRaidwideIn() => IPC.NextHighRaidwideIn();
 
         public override void CheckForConflict()
         {

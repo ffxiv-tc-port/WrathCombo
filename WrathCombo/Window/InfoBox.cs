@@ -1,6 +1,6 @@
 ﻿using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 using System;
 using System.Numerics;
 
@@ -78,7 +78,9 @@ namespace WrathCombo.Window
             ImGui.SetCursorScreenPos(topLeftCurveCenter);
             ImGui.PushTextWrapPos(Size.X);
 
-            using (var group = ImRaii.Group())
+            // 等同 using (ImRaii.Group())；ImRaii.Group 回傳的結構會被裝箱＝每個外框每幀一次配置。
+            ImGui.BeginGroup();
+            try
             {
                 ImGui.PushID(Label);
                 if (ContentsAction is not null)
@@ -88,6 +90,10 @@ namespace WrathCombo.Window
                 if (ContentsOffset > 0)
                     ImGuiHelpers.ScaledDummy(ContentsOffset);
                 ImGui.PopID();
+            }
+            finally
+            {
+                ImGui.EndGroup();
             }
 
             ImGui.PopTextWrapPos();

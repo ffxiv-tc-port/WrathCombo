@@ -260,12 +260,20 @@ internal partial class BRD : PhysicalRanged
             bool radiantEnabled = IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs_RadiantFinale);
             bool allBuffsEnabled = radiantEnabled && battleVoiceEnabled && ragingEnabled && barrageEnabled;
             int buffThreshold = BRD_AoE_Adv_Buffs_SubOption == 1 || !InBossEncounter() ? BRD_AoE_Adv_Buffs_Threshold : 0;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool ragingHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RagingStrikes);
+            bool bvHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.BattleVoice);
+            bool barrageHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Barrage);
+            bool sidewinderHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Sidewinder);
+            bool radiantHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RadiantFinale);
+            bool ragingAlign = BrdBurstPolicy.AlignOpen(burst, ragingHeld);
 
             #endregion
 
             #region Special Content
 
-            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, Config.BRD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, VariantCurePolicy.Health(Config.BRD_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.BRD_Variant_Rampart, WeaveTypes.Weave))
@@ -299,35 +307,35 @@ internal partial class BRD : PhysicalRanged
 
             #region Buffs
 
-            if (IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs) && CanBardWeave && GetTargetHPPercent() > buffThreshold)
+            if (IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs) && CanBardWeave && GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, buffThreshold))
             {
                 if (allBuffsEnabled && !SongNone && LevelChecked(MagesBallad))
                 {
-                    if (UseRadiantBuff())
+                    if (UseRadiantBuff(ragingAlign) && !radiantHeld)
                         return RadiantFinale;
 
-                    if (UseBattleVoiceBuff())
+                    if (UseBattleVoiceBuff(BrdBurstPolicy.AlignOpen(burst, radiantHeld)) && !bvHeld)
                         return BattleVoice;
 
-                    if (UseRagingStrikesBuff())
+                    if (UseRagingStrikesBuff(BrdBurstPolicy.AlignOpen(burst, bvHeld)) && !ragingHeld)
                         return RagingStrikes;
 
-                    if (UseBarrageBuff())
+                    if (UseBarrageBuff(ragingAlign) && !barrageHeld)
                         return Barrage;
                 }
 
                 if (!allBuffsEnabled || !LevelChecked(MagesBallad))
                 {
-                    if (ActionReady(RadiantFinale) && radiantEnabled)
+                    if (ActionReady(RadiantFinale) && radiantEnabled && !radiantHeld)
                         return RadiantFinale;
 
-                    if (ActionReady(BattleVoice) && battleVoiceEnabled)
+                    if (ActionReady(BattleVoice) && battleVoiceEnabled && !bvHeld)
                         return BattleVoice;
 
-                    if (ActionReady(RagingStrikes) && ragingEnabled)
+                    if (ActionReady(RagingStrikes) && ragingEnabled && !ragingHeld)
                         return RagingStrikes;
 
-                    if (ActionReady(Barrage) && barrageEnabled)
+                    if (ActionReady(Barrage) && barrageEnabled && !barrageHeld)
                         return Barrage;
                 }
             }
@@ -337,7 +345,7 @@ internal partial class BRD : PhysicalRanged
             #region OGCDS
 
             if (CanBardWeave && IsEnabled(CustomComboPreset.BRD_AoE_Adv_oGCD) &&
-               (!BuffTime || !IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs)))
+               BrdBurstPolicy.AdvancedOgcdBlockOpen(RagingImminent(ragingEnabled), IsEnabled(CustomComboPreset.BRD_AoE_Adv_Buffs), ragingHeld))
             {
                 if (ActionReady(EmpyrealArrow))
                     return EmpyrealArrow;
@@ -346,17 +354,20 @@ internal partial class BRD : PhysicalRanged
                     return OriginalHook(PitchPerfect);
 
                 if (ActionReady(Sidewinder) &&
-                    (IsEnabled(CustomComboPreset.BRD_AoE_Pooling) && UsePooledSidewinder() || !IsEnabled(CustomComboPreset.BRD_AoE_Pooling)))
+                    (IsEnabled(CustomComboPreset.BRD_AoE_Pooling) && UsePooledSidewinder(ragingAlign) || !IsEnabled(CustomComboPreset.BRD_AoE_Pooling)) &&
+                    !sidewinderHeld)
                     return Sidewinder;
 
                 if (Role.CanHeadGraze(CustomComboPreset.BRD_AoE_Adv_Interrupt, WeaveTypes.DelayWeave))
                     return Role.HeadGraze;
 
                 if (ActionReady(RainOfDeath) &&
-                    (IsEnabled(CustomComboPreset.BRD_AoE_Pooling) && UsePooledBloodRain() || !IsEnabled(CustomComboPreset.BRD_AoE_Pooling)))
+                    (IsEnabled(CustomComboPreset.BRD_AoE_Pooling) && UsePooledBloodRain(ragingAlign) || !IsEnabled(CustomComboPreset.BRD_AoE_Pooling)) &&
+                    !BloodletterHeld(burst, hold))
                     return OriginalHook(RainOfDeath);
 
-                if (!LevelChecked(RainOfDeath) && !WasLastAction(Bloodletter) && BloodletterCharges > 0)
+                if (BrdPolicy.AoeBloodletterBeforeRainOfDeath(LevelChecked(RainOfDeath), LevelChecked(Bloodletter),
+                        WasLastAction(Bloodletter), BloodletterCharges) && !BloodletterHeld(burst, hold))
                     return OriginalHook(Bloodletter);
             }
 
@@ -366,7 +377,7 @@ internal partial class BRD : PhysicalRanged
 
             if (CanBardWeave)
             {
-                if (IsEnabled(CustomComboPreset.BRD_AoE_SecondWind) && Role.CanSecondWind(Config.BRD_STSecondWindThreshold))
+                if (IsEnabled(CustomComboPreset.BRD_AoE_SecondWind) && Role.CanSecondWind(Config.BRD_AoESecondWindThreshold))
                     return Role.SecondWind;
                
                 if (IsEnabled(CustomComboPreset.BRD_AoE_Wardens) && ActionReady(TheWardensPaeon))
@@ -395,7 +406,8 @@ internal partial class BRD : PhysicalRanged
                 if (HasStatusEffect(Buffs.BlastArrowReady))
                     return BlastArrow;
 
-                if (IsEnabled(CustomComboPreset.BRD_AoE_ApexPooling) && UsePooledApex() || !IsEnabled(CustomComboPreset.BRD_AoE_ApexPooling) && gauge.SoulVoice == 100)
+                if ((IsEnabled(CustomComboPreset.BRD_AoE_ApexPooling) && ApexAllowed(UsePooledApex(), ragingAlign) ||
+                     !IsEnabled(CustomComboPreset.BRD_AoE_ApexPooling) && gauge.SoulVoice == 100) && !ApexHeld(burst, hold))
                     return ApexArrow;
             }
 
@@ -410,7 +422,10 @@ internal partial class BRD : PhysicalRanged
 
             #endregion
 
-            return actionID;
+            return LevelChecked(QuickNock)
+                ? actionID
+                : LowLevelSTGcd(IsEnabled(CustomComboPreset.BRD_Adv_DoT) && IsEnabled(CustomComboPreset.BRD_Adv_ApplyDots) &&
+                                AdvDotsAllowed());
         }
     }
 
@@ -423,14 +438,21 @@ internal partial class BRD : PhysicalRanged
                 return actionID;
 
             #region Variables
-            int ragingJawsRenewTime = Config.BRD_RagingJawsRenewTime;
+            int ragingJawsRenewTime = Config.BRD_RagingJawsRenewTimeV2;
             bool ragingEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Raging);
             bool battleVoiceEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Battlevoice);
             bool barrageEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_Barrage);
             bool radiantEnabled = IsEnabled(CustomComboPreset.BRD_Adv_Buffs_RadiantFinale);
             bool allBuffsEnabled = radiantEnabled && battleVoiceEnabled && ragingEnabled && barrageEnabled;
-            int dotThreshold = BRD_Adv_DoT_SubOption == 1 || !InBossEncounter() ? BRD_Adv_DoT_Threshold : 0;
             int buffThreshold = BRD_Adv_Buffs_SubOption == 1 || !InBossEncounter() ? BRD_Adv_Buffs_Threshold : 0;
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool ragingHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RagingStrikes);
+            bool bvHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.BattleVoice);
+            bool barrageHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Barrage);
+            bool sidewinderHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Sidewinder);
+            bool radiantHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RadiantFinale);
+            bool ragingAlign = BrdBurstPolicy.AlignOpen(burst, ragingHeld);
 
             #endregion
             
@@ -454,7 +476,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Special Content
 
-            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, Config.BRD_VariantCure))
+            if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, VariantCurePolicy.Health(Config.BRD_VariantCure)))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.BRD_Variant_Rampart, WeaveTypes.Weave))
@@ -467,7 +489,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Songs
 
-            if (IsEnabled(CustomComboPreset.BRD_Adv_Song) && InCombat())
+            if (IsEnabled(CustomComboPreset.BRD_Adv_Song) && InCombat() && (CanBardWeave || !BardHasTarget))
             {
                 if (SongChangePitchPerfect())
                     return PitchPerfect;
@@ -490,35 +512,35 @@ internal partial class BRD : PhysicalRanged
 
             #region Buffs
 
-            if (IsEnabled(CustomComboPreset.BRD_Adv_Buffs) && CanBardWeave && GetTargetHPPercent() > buffThreshold)
+            if (IsEnabled(CustomComboPreset.BRD_Adv_Buffs) && CanBardWeave && GetTargetHPPercent() > BurstJobKit.HpCutoffOrZero(burst, buffThreshold))
             {
                 if (allBuffsEnabled && !SongNone && LevelChecked(MagesBallad))
                 {                    
-                    if (UseRadiantBuff())
+                    if (UseRadiantBuff(ragingAlign) && !radiantHeld)
                         return RadiantFinale;
 
-                    if (UseBattleVoiceBuff())
+                    if (UseBattleVoiceBuff(BrdBurstPolicy.AlignOpen(burst, radiantHeld)) && !bvHeld)
                         return BattleVoice;
                                         
-                    if (UseRagingStrikesBuff())
+                    if (UseRagingStrikesBuff(BrdBurstPolicy.AlignOpen(burst, bvHeld)) && !ragingHeld)
                         return RagingStrikes;
 
-                    if (UseBarrageBuff())
+                    if (UseBarrageBuff(ragingAlign) && !barrageHeld)
                         return Barrage;
                 }
 
                 if (!allBuffsEnabled || !LevelChecked(MagesBallad))
                 {
-                    if (ActionReady(RadiantFinale) && radiantEnabled)
+                    if (ActionReady(RadiantFinale) && radiantEnabled && !radiantHeld)
                         return RadiantFinale;
 
-                    if (ActionReady(BattleVoice) && battleVoiceEnabled)
+                    if (ActionReady(BattleVoice) && battleVoiceEnabled && !bvHeld)
                         return BattleVoice;
 
-                    if (ActionReady(RagingStrikes) && ragingEnabled)
+                    if (ActionReady(RagingStrikes) && ragingEnabled && !ragingHeld)
                         return RagingStrikes;
 
-                    if (ActionReady(Barrage) && barrageEnabled)
+                    if (ActionReady(Barrage) && barrageEnabled && !barrageHeld)
                         return Barrage;
                 }
             }
@@ -527,7 +549,7 @@ internal partial class BRD : PhysicalRanged
             #region OGCD
 
             if (CanBardWeave && IsEnabled(CustomComboPreset.BRD_ST_Adv_oGCD) &&
-                (!BuffTime || !IsEnabled(CustomComboPreset.BRD_Adv_Buffs)))
+                BrdBurstPolicy.AdvancedOgcdBlockOpen(RagingImminent(ragingEnabled), IsEnabled(CustomComboPreset.BRD_Adv_Buffs), ragingHeld))
             {
                 if (ActionReady(EmpyrealArrow))
                     return EmpyrealArrow;
@@ -536,14 +558,16 @@ internal partial class BRD : PhysicalRanged
                     return OriginalHook(PitchPerfect);
 
                 if (ActionReady(Sidewinder) && 
-                    (IsEnabled(CustomComboPreset.BRD_Adv_Pooling) && UsePooledSidewinder() || !IsEnabled(CustomComboPreset.BRD_Adv_Pooling)))
+                    (IsEnabled(CustomComboPreset.BRD_Adv_Pooling) && UsePooledSidewinder(ragingAlign) || !IsEnabled(CustomComboPreset.BRD_Adv_Pooling)) &&
+                    !sidewinderHeld)
                     return Sidewinder;
 
                 if (Role.CanHeadGraze(CustomComboPreset.BRD_Adv_Interrupt, WeaveTypes.DelayWeave))
                     return Role.HeadGraze;
 
                 if (ActionReady(Bloodletter) &&
-                    (IsEnabled(CustomComboPreset.BRD_Adv_Pooling) && UsePooledBloodRain() || !IsEnabled(CustomComboPreset.BRD_Adv_Pooling)))
+                    (IsEnabled(CustomComboPreset.BRD_Adv_Pooling) && UsePooledBloodRain(ragingAlign) || !IsEnabled(CustomComboPreset.BRD_Adv_Pooling)) &&
+                    !BloodletterHeld(burst, hold))
                     return OriginalHook(Bloodletter);
             }
 
@@ -570,7 +594,7 @@ internal partial class BRD : PhysicalRanged
 
             #region Dot Management
 
-            if (IsEnabled(CustomComboPreset.BRD_Adv_DoT) && GetTargetHPPercent() > dotThreshold)
+            if (IsEnabled(CustomComboPreset.BRD_Adv_DoT) && AdvDotsAllowed())
             {
                 if (IsEnabled(CustomComboPreset.BRD_Adv_IronJaws) && UseIronJaws())
                     return IronJaws;
@@ -604,7 +628,8 @@ internal partial class BRD : PhysicalRanged
                 if (HasStatusEffect(Buffs.BlastArrowReady))
                     return BlastArrow;
 
-                if (IsEnabled(CustomComboPreset.BRD_Adv_ApexPooling) && UsePooledApex() || !IsEnabled(CustomComboPreset.BRD_Adv_ApexPooling) && gauge.SoulVoice == 100)
+                if ((IsEnabled(CustomComboPreset.BRD_Adv_ApexPooling) && ApexAllowed(UsePooledApex(), ragingAlign) ||
+                     !IsEnabled(CustomComboPreset.BRD_Adv_ApexPooling) && gauge.SoulVoice == 100) && !ApexHeld(burst, hold))
                     return ApexArrow;
             }
 
@@ -632,6 +657,15 @@ internal partial class BRD : PhysicalRanged
             if (actionID is not (Ladonsbite or QuickNock))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool ragingHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RagingStrikes);
+            bool bvHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.BattleVoice);
+            bool barrageHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Barrage);
+            bool sidewinderHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Sidewinder);
+            bool radiantHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RadiantFinale);
+            bool ragingAlign = BrdBurstPolicy.AlignOpen(burst, ragingHeld);
+
             #region Special Content
 
             if (Variant.CanCure(CustomComboPreset.BRD_Variant_Cure, 50))
@@ -676,31 +710,31 @@ internal partial class BRD : PhysicalRanged
             {
                 if (!SongNone && LevelChecked(MagesBallad))
                 {
-                    if (UseRadiantBuff())
+                    if (UseRadiantBuff(ragingAlign) && !radiantHeld)
                         return RadiantFinale;
 
-                    if (UseBattleVoiceBuff())
+                    if (UseBattleVoiceBuff(BrdBurstPolicy.AlignOpen(burst, radiantHeld)) && !bvHeld)
                         return BattleVoice;
 
-                    if (UseRagingStrikesBuff())
+                    if (UseRagingStrikesBuff(BrdBurstPolicy.AlignOpen(burst, bvHeld)) && !ragingHeld)
                         return RagingStrikes;
 
-                    if (UseBarrageBuff())
+                    if (UseBarrageBuff(ragingAlign) && !barrageHeld)
                         return Barrage;
                 }
 
                 if (!LevelChecked(MagesBallad))
                 {
-                    if (ActionReady(RadiantFinale))
+                    if (ActionReady(RadiantFinale) && !radiantHeld)
                         return RadiantFinale;
 
-                    if (ActionReady(BattleVoice))
+                    if (ActionReady(BattleVoice) && !bvHeld)
                         return BattleVoice;
 
-                    if (ActionReady(RagingStrikes))
+                    if (ActionReady(RagingStrikes) && !ragingHeld)
                         return RagingStrikes;
 
-                    if (ActionReady(Barrage))
+                    if (ActionReady(Barrage) && !barrageHeld)
                         return Barrage;
                 }
             }
@@ -717,16 +751,17 @@ internal partial class BRD : PhysicalRanged
                 if (PitchPerfected())
                     return OriginalHook(PitchPerfect);
 
-                if (ActionReady(Sidewinder) && UsePooledSidewinder())
+                if (ActionReady(Sidewinder) && UsePooledSidewinder(ragingAlign) && !sidewinderHeld)
                     return Sidewinder;
 
                 if (Role.CanHeadGraze(true, WeaveTypes.DelayWeave))
                     return Role.HeadGraze;
 
-                if (ActionReady(RainOfDeath) && UsePooledBloodRain())
+                if (ActionReady(RainOfDeath) && UsePooledBloodRain(ragingAlign) && !BloodletterHeld(burst, hold))
                     return OriginalHook(RainOfDeath);
 
-                if (!LevelChecked(RainOfDeath) && !(WasLastAction(Bloodletter) && BloodletterCharges > 0))
+                if (BrdPolicy.AoeBloodletterBeforeRainOfDeath(LevelChecked(RainOfDeath), LevelChecked(Bloodletter),
+                        WasLastAction(Bloodletter), BloodletterCharges) && !BloodletterHeld(burst, hold))
                     return OriginalHook(Bloodletter);
 
                 if (Role.CanSecondWind(40))
@@ -752,7 +787,7 @@ internal partial class BRD : PhysicalRanged
             if (HasStatusEffect(Buffs.BlastArrowReady))
                 return BlastArrow;
 
-            if (UsePooledApex())
+            if (ApexAllowed(UsePooledApex(), ragingAlign) && !ApexHeld(burst, hold))
                 return ApexArrow;
 
             if (HasStatusEffect(Buffs.ResonantArrowReady))
@@ -766,7 +801,7 @@ internal partial class BRD : PhysicalRanged
 
             #endregion
 
-            return actionID;
+            return LevelChecked(QuickNock) ? actionID : LowLevelSTGcd(SimpleDotsAllowed());
         }
     }
 
@@ -777,6 +812,15 @@ internal partial class BRD : PhysicalRanged
         {
             if (actionID is not (HeavyShot or BurstShot))
                 return actionID;
+
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool ragingHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RagingStrikes);
+            bool bvHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.BattleVoice);
+            bool barrageHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Barrage);
+            bool sidewinderHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.Sidewinder);
+            bool radiantHeld = BuffHeld(burst, hold, BrdBurstPolicy.Slot.RadiantFinale);
+            bool ragingAlign = BrdBurstPolicy.AlignOpen(burst, ragingHeld);
 
             #region Special Content
 
@@ -821,31 +865,31 @@ internal partial class BRD : PhysicalRanged
             {
                 if (!SongNone && LevelChecked(MagesBallad))
                 {
-                    if (UseRadiantBuff())
+                    if (UseRadiantBuff(ragingAlign) && !radiantHeld)
                         return RadiantFinale;
 
-                    if (UseBattleVoiceBuff())
+                    if (UseBattleVoiceBuff(BrdBurstPolicy.AlignOpen(burst, radiantHeld)) && !bvHeld)
                         return BattleVoice;
 
-                    if (UseRagingStrikesBuff())
+                    if (UseRagingStrikesBuff(BrdBurstPolicy.AlignOpen(burst, bvHeld)) && !ragingHeld)
                         return RagingStrikes;
 
-                    if (UseBarrageBuff())
+                    if (UseBarrageBuff(ragingAlign) && !barrageHeld)
                         return Barrage;
                 }
 
                 if (!LevelChecked(MagesBallad))
                 {
-                    if (ActionReady(RadiantFinale))
+                    if (ActionReady(RadiantFinale) && !radiantHeld)
                         return RadiantFinale;
 
-                    if (ActionReady(BattleVoice))
+                    if (ActionReady(BattleVoice) && !bvHeld)
                         return BattleVoice;
 
-                    if (ActionReady(RagingStrikes))
+                    if (ActionReady(RagingStrikes) && !ragingHeld)
                         return RagingStrikes;
 
-                    if (ActionReady(Barrage))
+                    if (ActionReady(Barrage) && !barrageHeld)
                         return Barrage;
                 }
             }
@@ -862,13 +906,13 @@ internal partial class BRD : PhysicalRanged
                 if (PitchPerfected())
                     return OriginalHook(PitchPerfect);
 
-                if (ActionReady(Sidewinder) && UsePooledSidewinder())
+                if (ActionReady(Sidewinder) && UsePooledSidewinder(ragingAlign) && !sidewinderHeld)
                     return Sidewinder;
 
                 if (Role.CanHeadGraze(true, WeaveTypes.DelayWeave))
                     return Role.HeadGraze;
 
-                if (ActionReady(Bloodletter) && UsePooledBloodRain())
+                if (ActionReady(Bloodletter) && UsePooledBloodRain(ragingAlign) && !BloodletterHeld(burst, hold))
                     return OriginalHook(Bloodletter);
 
                 if (Role.CanSecondWind(40))
@@ -887,18 +931,20 @@ internal partial class BRD : PhysicalRanged
 
             #region Dot Management
 
-            if (UseIronJaws())
-                return IronJaws;
+            if (SimpleDotsAllowed())
+            {
+                if (UseIronJaws())
+                    return IronJaws;
 
-            if (ApplyBlueDot())
-                return OriginalHook(Windbite);
+                if (ApplyBlueDot())
+                    return OriginalHook(Windbite);
 
-            if (ApplyPurpleDot())
-                return OriginalHook(VenomousBite);
+                if (ApplyPurpleDot())
+                    return OriginalHook(VenomousBite);
 
-            if (RagingJawsRefresh() && RagingStrikesDuration < 6)
-                return IronJaws;
-
+                if (RagingJawsRefresh() && RagingStrikesDuration < 6)
+                    return IronJaws;
+            }
 
             #endregion
 
@@ -910,7 +956,7 @@ internal partial class BRD : PhysicalRanged
             if (HasStatusEffect(Buffs.BlastArrowReady))
                 return BlastArrow;
 
-            if (UsePooledApex())
+            if (ApexAllowed(UsePooledApex(), ragingAlign) && !ApexHeld(burst, hold))
                 return ApexArrow;
 
             if (HasStatusEffect(Buffs.ResonantArrowReady))

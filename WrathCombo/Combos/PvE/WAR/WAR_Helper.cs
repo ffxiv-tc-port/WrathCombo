@@ -1,9 +1,12 @@
 ﻿#region Dependencies
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using System.Collections.Generic;
 using WrathCombo.Combos.PvE.Content;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
 #endregion
@@ -16,8 +19,8 @@ internal partial class WAR : Tank
     internal static WARGauge Gauge = GetJobGauge<WARGauge>(); //WAR gauge
     internal static int BeastGauge => Gauge.BeastGauge;
     internal static int MaxDashCharges => TraitLevelChecked(Traits.EnhancedOnslaught) ? 3 : LevelChecked(Onslaught) ? 2 : 0;
-    internal static bool CanInfuriate(int gauge = 50, int charges = 0) => InCombat() && ActionReady(Infuriate) && !HasNC && GetRemainingCharges(Infuriate) > charges && BeastGauge <= gauge;
-    internal static bool CanOnslaught(int charges = 0, float distance = 20, bool movement = true) => ActionReady(Onslaught) && GetRemainingCharges(Onslaught) > charges && GetTargetDistance() <= distance && movement;
+    internal static bool CanInfuriate(int gauge = 50, int charges = 0) => InCombat() && ActionReady(Infuriate) && !HasNC && PoolAllows(Infuriate, charges) && BeastGauge <= gauge;
+    internal static bool CanOnslaught(int charges = 0, float distance = 20, bool movement = true) => ActionReady(Onslaught) && PoolAllows(Onslaught, charges) && GetTargetDistance() <= distance && movement;
     internal static bool CanPRend(float distance = 20, bool movement = true) => LevelChecked(PrimalRend) && HasStatusEffect(Buffs.PrimalRendReady) && GetTargetDistance() <= distance && movement;
     internal static bool CanSpendBeastGauge(int gauge = 50, bool pooling = false) => LevelChecked(OriginalHook(InnerBeast)) && (HasIR.Stacks || (BeastGauge >= gauge || pooling));
     internal static bool BurstPoolMinimum => BeastGauge >= 50 && IR.Cooldown is < 1 or > 40;
@@ -27,7 +30,9 @@ internal partial class WAR : Tank
     internal static (float Status, int Stacks) BF => (GetStatusEffectRemainingTime(Buffs.BurgeoningFury), GetStatusEffectStacks(Buffs.BurgeoningFury));
     internal static (bool Status, bool Stacks) HasIR => (IR.Status > 0, IR.Stacks > 0 || HasStatusEffect(Buffs.InnerReleaseStacks));
     internal static (bool Status, bool Stacks) HasBF => (BF.Status > 0 || HasStatusEffect(Buffs.BurgeoningFury), (BF.Stacks > 0 || HasStatusEffect(Buffs.BurgeoningFury)));
-    internal static bool HasST => !LevelChecked(StormsEye) || HasStatusEffect(Buffs.SurgingTempest);
+    internal static bool HasST => !LevelChecked(StormsEye) || HasStatusEffect(Buffs.SurgingTempest) || StormsEyeOptionOff;
+    /// <summary> 進階單體關掉「暴風碎」＝永遠不上戰場風暴；這時不讓戰場風暴擋住解放、消耗技、動亂等。 </summary>
+    internal static bool StormsEyeOptionOff => IsEnabled(CustomComboPreset.WAR_ST_Advanced) && !IsEnabled(CustomComboPreset.WAR_ST_StormsEye);
     internal static bool HasNC => HasStatusEffect(Buffs.NascentChaos);
     internal static bool HasWrath => HasStatusEffect(Buffs.Wrathful);
     internal static bool Minimal => InCombat() && HasBattleTarget();
@@ -86,7 +91,7 @@ internal partial class WAR : Tank
     #region Helpers
     internal static uint GetVariantAction()
     {
-        if (Variant.CanCure(CustomComboPreset.WAR_Variant_Cure, Config.WAR_VariantCure))
+        if (Variant.CanCure(CustomComboPreset.WAR_Variant_Cure, WarPolicy.VariantCureHealth(Config.WAR_VariantCure)))
             return Variant.Cure;
         if (Variant.CanSpiritDart(CustomComboPreset.WAR_Variant_SpiritDart) && CanWeave())
             return Variant.SpiritDart;
@@ -173,15 +178,15 @@ internal partial class WAR : Tank
     #endregion
 
     #region Rotation
-    internal static bool ShouldUseInnerRelease(int targetHP = 0) => ActionReady(OriginalHook(Berserk)) && !HasWrath && CanWeave() && (HasST || !LevelChecked(StormsEye)) && Minimal && GetTargetHPPercent() >= targetHP;
-    internal static bool ShouldUseInfuriate(int gauge = 40, int charges = 0) => CanInfuriate() && CanWeave() && !HasNC && !HasIR.Stacks && BeastGauge <= gauge && GetRemainingCharges(Infuriate) > charges && Minimal;
+    internal static bool ShouldUseInnerRelease(int targetHP = 0) => ActionReady(OriginalHook(Berserk)) && !HasWrath && CanWeave() && (HasST || !LevelChecked(StormsEye)) && InMeleeRange() && Minimal && GetTargetHPPercent() >= targetHP;
+    internal static bool ShouldUseInfuriate(int gauge = 40, int charges = 0) => CanInfuriate() && CanWeave() && !HasNC && !HasIR.Stacks && BeastGauge <= gauge && PoolAllows(Infuriate, charges) && Minimal;
     internal static bool ShouldUseUpheaval => ActionReady(Upheaval) && CanWeave() && HasST && InMeleeRange() && Minimal;
     internal static bool ShouldUsePrimalWrath => LevelChecked(PrimalWrath) && CanWeave() && HasWrath && HasST && GetTargetDistance() <= 4.99f && Minimal;
     internal static bool ShouldUseOnslaught(int charges = 0, float distance = 20, bool movement = true) => CanOnslaught(charges, distance, movement) && CanWeave() && HasST;
     internal static bool ShouldUsePrimalRuination => LevelChecked(PrimalRuination) && HasStatusEffect(Buffs.PrimalRuinationReady) && HasST;
     internal static bool ShouldUsePrimalRend(float distance = 20, bool movement = true) => CanPRend(distance, movement) && !JustUsed(InnerRelease) && HasST;
-    internal static bool ShouldUseFellCleave(int gauge = 90) => CanSpendBeastGauge(gauge, STBurstPooling) && HasST && InMeleeRange() && Minimal;
-    internal static bool ShouldUseDecimate(int gauge = 90) => CanSpendBeastGauge(gauge, AoEBurstPooling) && HasST && InMeleeRange() && Minimal;
+    internal static bool ShouldUseFellCleave(int gauge = 90) => (CanSpendBeastGauge(gauge, STBurstPooling) && HasST || OvercapSpend(STCombo)) && InMeleeRange() && Minimal;
+    internal static bool ShouldUseDecimate(int gauge = 90) => (CanSpendBeastGauge(gauge, AoEBurstPooling) && HasST || OvercapSpend(AOECombo)) && InMeleeRange() && Minimal;
 
     internal static bool ShouldUseTomahawk => LevelChecked(Tomahawk) && !InMeleeRange() && HasBattleTarget();
     internal static uint STCombo 
@@ -190,6 +195,144 @@ internal partial class WAR : Tank
         ? (LevelChecked(StormsEye) && ((IsEnabled(CustomComboPreset.WAR_ST_Simple) && GetStatusEffectRemainingTime(Buffs.SurgingTempest) <= 29) || (IsEnabled(CustomComboPreset.WAR_ST_Advanced) && IsEnabled(CustomComboPreset.WAR_ST_StormsEye) && GetStatusEffectRemainingTime(Buffs.SurgingTempest) <= Config.WAR_SurgingRefreshRange))
         ? StormsEye : StormsPath) : HeavySwing : HeavySwing;
     internal static uint AOECombo => (ComboTimer > 0 && LevelChecked(MythrilTempest) && ComboAction == Overpower) ? MythrilTempest : Overpower;
+
+    internal static float WarGcd => GetCooldown(HeavySwing).CooldownTotal is > 0 and var gcd ? gcd : 2.5f;
+    internal static int NextComboGauge(uint nextCombo) =>
+        WarPolicy.NextComboGauge(nextCombo, TraitLevelChecked(Traits.TheBeastWithin), TraitLevelChecked(Traits.MasteringTheBeast));
+    internal static bool OvercapSpend(uint nextCombo) =>
+        WarPolicy.OvercapSpendWithoutTempest(LevelChecked(OriginalHook(InnerBeast)), HasST, BeastGauge, NextComboGauge(nextCombo));
+
+    /// <summary> 戰嚎的獸魂溢出條件；與 <see cref="ShouldUseInfuriate" /> 一起判。 </summary>
+    internal static bool InfuriateGaugeSafe(uint nextCombo) => WarPolicy.InfuriateGaugeSafe(HasST, BeastGauge, NextComboGauge(nextCombo));
+
+    /// <summary>
+    ///     戰嚎次數快溢出時不管身上還有原初的混沌（72～79 級單體的原初的混沌不會被裂石飛環吃掉，會擋住戰嚎）。
+    ///     其餘條件同 <see cref="ShouldUseInfuriate" />。
+    /// </summary>
+    internal static bool ShouldUseInfuriateNearCap(int gauge, int keepCharges, uint nextCombo) =>
+        HasNC && InCombat() && ActionReady(Infuriate) && CanWeave() && !HasIR.Stacks && BeastGauge <= gauge && Minimal &&
+        WarPolicy.InfuriateNearCap(GetRemainingCharges(Infuriate), GetMaxCharges(Infuriate),
+            GetCooldownChargeRemainingTime(Infuriate), 2 * WarGcd, keepCharges) &&
+        InfuriateGaugeSafe(nextCombo);
+
+    /// <summary> 範圍循環該放的獸魂消耗技（依等級與身邊敵數）；0＝還沒學會任何消耗技。 </summary>
+    internal static uint AoESpender =>
+        WarPolicy.ChooseAoESpender(NumberOfEnemiesInRange(Decimate), HasNC,
+                LevelChecked(InnerBeast), LevelChecked(SteelCyclone), LevelChecked(FellCleave), LevelChecked(Decimate),
+                LevelChecked(ChaoticCyclone), LevelChecked(InnerChaos), TraitLevelChecked(Traits.MeleeMastery2)) switch
+            {
+                WarPolicy.AoESpender.SingleTarget => OriginalHook(InnerBeast),
+                WarPolicy.AoESpender.SteelCyclone => SteelCyclone,
+                WarPolicy.AoESpender.Decimate => OriginalHook(Decimate),
+                _ => 0,
+            };
+
+    /// <summary> 蠻荒崩裂預備快到期：不看距離與靜止設定（選項 <see cref="Config.WAR_PrimalRend_LastChance" />）。 </summary>
+    internal static bool PrimalRendLastChance =>
+        Config.WAR_PrimalRend_LastChance && LevelChecked(PrimalRend) &&
+        WarPolicy.PrimalRendLastChance(HasStatusEffect(Buffs.PrimalRendReady),
+            GetStatusEffectRemainingTime(Buffs.PrimalRendReady), WarGcd, GetTargetDistance()) &&
+        DashAllowed(PrimalRend);
+
+    /// <summary> 解放／狂暴的雜兵血量門檻（首領戰不套）。 </summary>
+    internal static bool InnerReleaseTrashGate(int floor) =>
+        WarPolicy.InnerReleaseTrashGate(InBossEncounterOrBossTarget(CurrentTarget), GetTargetHPPercent(), floor);
+
+    /// <summary> 猛攻次數已滿：不等解放窗（選項 <see cref="Config.WAR_Onslaught_OvercapGuard" />）。 </summary>
+    internal static bool OnslaughtAtCap =>
+        LevelChecked(Onslaught) &&
+        WarPolicy.OnslaughtAtCap(Config.WAR_Onslaught_OvercapGuard, GetRemainingCharges(Onslaught), GetMaxCharges(Onslaught));
+
+    /// <summary> 解放層數還在、人在近戰外：猛攻衝回去（守 BossModReborn 落點判定）。 </summary>
+    internal static bool DashBackForInnerRelease =>
+        WarPolicy.DashBackForInnerRelease(HasIR.Stacks, InMeleeRange(), ActionReady(Onslaught), GetTargetDistance()) &&
+        HasBattleTarget() && DashAllowed(Onslaught);
+
+    /// <summary> 死刑預判減傷的時機：能插能力技，或死刑 1 個 GCD 內就打到。 </summary>
+    internal static bool TankbusterMitTimingOk(bool canWeave) =>
+        WarPolicy.MitigationTimingOk(canWeave, TankbusterForecast.NextTankbusterOnMeIn(), WarGcd);
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 戰士接爆發控制的轉接物件（斧術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new WarBurstJob();
+
+    private sealed class WarBurstJob : IBurstJob
+    {
+        public string JobName => "戰士";
+
+        public BurstProfile Profile => WarBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.WAR_Burst_Participate, row, Config.WAR_Burst_HoldFrom, Config.WAR_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"獸魂 {BeastGauge}｜{OriginalHook(Berserk).ActionName()}冷卻 {IR.Cooldown:F1} 秒｜" +
+            $"戰嚎 {(LevelChecked(Infuriate) ? $"{GetRemainingCharges(Infuriate)}/{GetMaxCharges(Infuriate)} 次" : "未學")}｜" +
+            $"猛攻 {(LevelChecked(Onslaught) ? $"{GetRemainingCharges(Onslaught)}/{GetMaxCharges(Onslaught)} 次" : "未學")}｜" +
+            $"戰場風暴 {GetStatusEffectRemainingTime(Buffs.SurgingTempest):F1} 秒";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>WAR_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(WarBurstPolicy.Profile) : Config.WAR_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, WarBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, WarBurstPolicy.Profile, (int)slot, facts);
+
+    internal static bool InnerReleaseHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.InnerRelease, default);
+
+    internal static bool InfuriateHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.Infuriate,
+            HoldFacts.ForCharges(GetRemainingCharges(Infuriate), GetMaxCharges(Infuriate)));
+
+    internal static bool OnslaughtHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.Onslaught,
+            HoldFacts.ForCharges(GetRemainingCharges(Onslaught), GetMaxCharges(Onslaught)));
+
+    internal static bool UpheavalHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.Upheaval, default);
+
+    internal static bool PrimalRendHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.PrimalRend,
+            HoldFacts.ForStatus(StatusLeft(Buffs.PrimalRendReady)));
+
+    internal static bool PrimalRuinationHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.PrimalRuination,
+            HoldFacts.ForStatus(StatusLeft(Buffs.PrimalRuinationReady)));
+
+    internal static bool PrimalWrathHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, WarBurstPolicy.Slot.PrimalWrath,
+            HoldFacts.ForStatus(StatusLeft(Buffs.Wrathful)));
+
+    /// <summary>
+    ///     獸魂消耗技 <paramref name="spender" />（這一輪要回傳的那一發）此刻要不要扣；見 <see cref="WarBurstPolicy.SpenderHeld" />。
+    ///     <paramref name="infuriateInUse" />＝這套循環會放戰嚎。
+    /// </summary>
+    internal static bool SpenderHeld(in BurstContext ctx, bool[] on, uint spender, uint nextCombo, bool infuriateInUse)
+    {
+        if (ctx.Mode != BurstMode.Hold)
+            return false;
+        var slot = spender is SteelCyclone or Decimate or ChaoticCyclone ? WarBurstPolicy.Slot.Decimate : WarBurstPolicy.Slot.FellCleave;
+        bool atCap = WarBurstPolicy.SpenderAtCap(BeastGauge, NextComboGauge(nextCombo), infuriateInUse && LevelChecked(Infuriate),
+            GetRemainingCharges(Infuriate), GetMaxCharges(Infuriate));
+        return WarBurstPolicy.SpenderHeld(ctx, on, slot, HasIR.Stacks, spender is InnerChaos or ChaoticCyclone,
+            StatusLeft(Buffs.NascentChaos), atCap);
+    }
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? System.Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
+
     #endregion
 
     #region Mitigation Priorities
@@ -198,45 +341,47 @@ internal partial class WAR : Tank
     /// The order of the list needs to match the order in
     /// <see cref="CustomComboPreset" />.
     /// </summary>
-    /// <value>
+    /// <returns>
     /// <c>Action</c> is the action to use.<br />
     /// <c>Preset</c> is the preset to check if the action is enabled.<br />
     /// <c>Logic</c> is the logic for whether to use the action.
-    /// </value>
+    /// </returns>
     /// <remarks>
     /// Each logic check is already combined with checking if the preset is
     /// enabled and if the action is <see cref="ActionReady(uint)">ready</see>
     /// and <see cref="LevelChecked(uint)">level-checked</see>.<br />
     /// Do not add any of these checks to <c>Logic</c>.
     /// </remarks>
-    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)[]
-        PrioritizedMitigation =>
-        [
+    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)
+        PrioritizedMitigation(int index) => index switch
+        {
+            // 只建被要求的那一格（快捷列 hook 路徑每次都呼叫）；OriginalHook 的格要在呼叫當下求值，不可改成靜態快取。
             //Bloodwhetting
-            (OriginalHook(RawIntuition), CustomComboPreset.WAR_Mit_Bloodwhetting,
+            0 => (OriginalHook(RawIntuition), CustomComboPreset.WAR_Mit_Bloodwhetting,
             () => !HasStatusEffect(Buffs.RawIntuition) && !HasStatusEffect(Buffs.BloodwhettingDefenseLong) && PlayerHealthPercentageHp() <= Config.WAR_Mit_Bloodwhetting_Health),
             //Equilibrium
-            (Equilibrium, CustomComboPreset.WAR_Mit_Equilibrium,
+            1 => (Equilibrium, CustomComboPreset.WAR_Mit_Equilibrium,
             () => PlayerHealthPercentageHp() <= Config.WAR_Mit_Equilibrium_Health),
             // Reprisal
-            (Role.Reprisal, CustomComboPreset.WAR_Mit_Reprisal,
+            2 => (Role.Reprisal, CustomComboPreset.WAR_Mit_Reprisal,
             () => Role.CanReprisal(checkTargetForDebuff: false)),
             //Thrill of Battle
-            (ThrillOfBattle, CustomComboPreset.WAR_Mit_ThrillOfBattle,
+            3 => (ThrillOfBattle, CustomComboPreset.WAR_Mit_ThrillOfBattle,
             () => PlayerHealthPercentageHp() <= Config.WAR_Mit_ThrillOfBattle_Health),
             //Rampart
-            (Role.Rampart, CustomComboPreset.WAR_Mit_Rampart,
+            4 => (Role.Rampart, CustomComboPreset.WAR_Mit_Rampart,
             () => Role.CanRampart(Config.WAR_Mit_Rampart_Health)),
             //Shake it Off
-            (ShakeItOff, CustomComboPreset.WAR_Mit_ShakeItOff,
+            5 => (ShakeItOff, CustomComboPreset.WAR_Mit_ShakeItOff,
             () => !HasStatusEffect(Buffs.ShakeItOff) && (Config.WAR_Mit_ShakeItOff_PartyRequirement == (int)PartyRequirement.No || IsInParty())),
             //Arm's Length
-            (Role.ArmsLength, CustomComboPreset.WAR_Mit_ArmsLength,
+            6 => (Role.ArmsLength, CustomComboPreset.WAR_Mit_ArmsLength,
             () => Role.CanArmsLength(Config.WAR_Mit_ArmsLength_EnemyCount, Config.WAR_Mit_ArmsLength_Boss)),
             //Vengeance
-            (OriginalHook(Vengeance), CustomComboPreset.WAR_Mit_Vengeance,
-            () => PlayerHealthPercentageHp() <= Config.WAR_Mit_Vengeance_Health)
-        ];
+            7 => (OriginalHook(Vengeance), CustomComboPreset.WAR_Mit_Vengeance,
+            () => PlayerHealthPercentageHp() <= Config.WAR_Mit_Vengeance_Health),
+            _ => throw new System.IndexOutOfRangeException()
+        };
 
     /// <summary>
     /// Given the index of a mitigation in <see cref="PrioritizedMitigation" />,
@@ -254,10 +399,11 @@ internal partial class WAR : Tank
     /// </returns>
     private static bool CheckMitigationConfigMeetsRequirements(int index, out uint action)
     {
-        action = PrioritizedMitigation[index].Action;
+        var entry = PrioritizedMitigation(index);
+        action = entry.Action;
         return ActionReady(action) && LevelChecked(action) &&
-            PrioritizedMitigation[index].Logic() &&
-            IsEnabled(PrioritizedMitigation[index].Preset);
+            entry.Logic() &&
+            IsEnabled(entry.Preset);
     }
     #endregion
 

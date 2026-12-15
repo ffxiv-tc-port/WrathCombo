@@ -1,4 +1,5 @@
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.RPR.Config;
 namespace WrathCombo.Combos.PvE;
 
@@ -35,6 +36,11 @@ internal partial class RPR : Melee
             if (actionID is not Slice)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool arcaneHeld = ArcaneHeld(burst, hold);
+            bool gluttonyHeld = GluttonyHeld(burst, hold);
+
             //Soulsow
             if (LevelChecked(Soulsow) &&
                 !HasStatusEffect(Buffs.Soulsow) &&
@@ -49,6 +55,9 @@ internal partial class RPR : Melee
             if (Variant.CanRampart(CustomComboPreset.RPR_Variant_Rampart))
                 return Variant.Rampart;
 
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
+
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
@@ -57,12 +66,13 @@ internal partial class RPR : Melee
             {
                 //Arcane Cirlce
                 if (ActionReady(ArcaneCircle) &&
-                    (LevelChecked(Enshroud) && JustUsed(ShadowOfDeath) ||
-                     !LevelChecked(Enshroud)))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        RprPolicy.ArcaneCircleAlignedOk(LevelChecked(PlentifulHarvest), JustUsed(ShadowOfDeath))) &&
+                    !arcaneHeld)
                     return ArcaneCircle;
 
                 //Enshroud
-                if (UseEnshroud())
+                if (UseEnshroud(!gluttonyHeld, true, arcaneHeld, burst.Mode == BurstMode.Burst) && !EnshroudHeld(burst, hold))
                     return Enshroud;
 
                 //Gluttony/Bloodstalk
@@ -72,19 +82,22 @@ internal partial class RPR : Melee
                     !HasStatusEffect(Buffs.IdealHost) && !HasStatusEffect(Buffs.PerfectioParata) &&
                     !IsComboExpiring(3))
                 {
-                    if (GetCooldownRemainingTime(Gluttony) <= GCD && Role.CanTrueNorth())
+                    if (GetCooldownRemainingTime(Gluttony) <= GCD && Role.CanTrueNorth() && !gluttonyHeld)
                         return Role.TrueNorth;
 
                     //Gluttony
                     if (LevelChecked(Gluttony) &&
-                        GetCooldownRemainingTime(Gluttony) <= GCD / 2)
+                        ActionReady(Gluttony) && !gluttonyHeld)
                         return Gluttony;
 
                     //Bloodstalk
                     if (LevelChecked(BloodStalk) &&
-                        (!LevelChecked(Gluttony) ||
-                         LevelChecked(Gluttony) && IsOnCooldown(Gluttony) &&
-                         (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 4)))
+                        RprPolicy.SpendSoulForSlice(
+                            !RprBurstPolicy.GluttonyPlanned(LevelChecked(Gluttony), gluttonyHeld) ||
+                            LevelChecked(Gluttony) && IsOnCooldown(Gluttony) &&
+                            (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 4),
+                            Soul, SoulSliceCapping) &&
+                        !SoulSpenderHeld(burst, hold, BloodStalk, SoulSliceCapping))
                         return OriginalHook(BloodStalk);
                 }
 
@@ -117,13 +130,13 @@ internal partial class RPR : Melee
                     LevelChecked(Communio))
                     return Communio;
 
-                return HasStatusEffect(Buffs.Soulsow)
+                return HasStatusEffect(Buffs.Soulsow) && !HarvestMoonHeld(burst, hold)
                     ? HarvestMoon
                     : Harpe;
             }
 
             //Shadow Of Death
-            if (UseShadowOfDeath())
+            if (UseShadowOfDeath(arcaneHeld))
                 return ShadowOfDeath;
 
             //Perfectio
@@ -176,7 +189,8 @@ internal partial class RPR : Melee
                 !IsComboExpiring(3) &&
                 !HasStatusEffect(Buffs.Enshrouded) && !HasStatusEffect(Buffs.SoulReaver) &&
                 !HasStatusEffect(Buffs.IdealHost) && !HasStatusEffect(Buffs.Executioner) &&
-                !HasStatusEffect(Buffs.PerfectioParata) && !HasStatusEffect(Buffs.ImmortalSacrifice))
+                !HasStatusEffect(Buffs.PerfectioParata) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
+                !SoulSliceHeld(burst, hold, SoulSlice))
                 return SoulSlice;
 
             //1-2-3 Combo
@@ -204,6 +218,11 @@ internal partial class RPR : Melee
 
             int positionalChoice = RPR_Positional;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool arcaneHeld = ArcaneHeld(burst, hold);
+            bool gluttonyHeld = GluttonyHeld(burst, hold);
+
             //RPR Opener
             if (IsEnabled(CustomComboPreset.RPR_ST_Opener) &&
                 Opener().FullOpener(ref actionID))
@@ -223,6 +242,9 @@ internal partial class RPR : Melee
             if (Variant.CanRampart(CustomComboPreset.RPR_Variant_Rampart))
                 return Variant.Rampart;
 
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
+
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
@@ -232,14 +254,17 @@ internal partial class RPR : Melee
                 //Arcane Cirlce
                 if (IsEnabled(CustomComboPreset.RPR_ST_ArcaneCircle) &&
                     ActionReady(ArcaneCircle) &&
-                    (LevelChecked(Enshroud) && JustUsed(ShadowOfDeath) ||
-                     !LevelChecked(Enshroud)) &&
-                    (RPR_ST_ArcaneCircle_SubOption == 0 || InBossEncounter()))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        RprPolicy.ArcaneCircleAlignedOk(LevelChecked(PlentifulHarvest), JustUsed(ShadowOfDeath))) &&
+                    BurstRules.GateOpen(burst, GateKind.BossOnly, RPR_ST_ArcaneCircle_SubOption == 0 || InBossEncounter()) &&
+                    !arcaneHeld)
                     return ArcaneCircle;
 
                 //Enshroud
                 if (IsEnabled(CustomComboPreset.RPR_ST_Enshroud) &&
-                    UseEnshroud())
+                    UseEnshroud(RprBurstPolicy.GluttonyPlanned(IsEnabled(CustomComboPreset.RPR_ST_Gluttony), gluttonyHeld),
+                        IsEnabled(CustomComboPreset.RPR_ST_SoulSlice), arcaneHeld, burst.Mode == BurstMode.Burst) &&
+                    !EnshroudHeld(burst, hold))
                     return Enshroud;
 
                 //Gluttony/Bloodstalk
@@ -249,22 +274,28 @@ internal partial class RPR : Melee
                     !HasStatusEffect(Buffs.IdealHost) && !HasStatusEffect(Buffs.PerfectioParata) &&
                     !IsComboExpiring(3))
                 {
-                    if (IsEnabled(CustomComboPreset.RPR_ST_TrueNorthDynamic) &&
+                    bool gluttonyAuto = RprBurstPolicy.GluttonyPlanned(
+                        IsEnabled(CustomComboPreset.RPR_ST_Gluttony) && LevelChecked(Gluttony), gluttonyHeld);
+
+                    // 暴食不會被自動放時，冷卻恆 0＝「快好了」，不為它交真北。
+                    if (IsEnabled(CustomComboPreset.RPR_ST_TrueNorthDynamic) && gluttonyAuto &&
                         GetCooldownRemainingTime(Gluttony) <= GCD && Role.CanTrueNorth())
                         return Role.TrueNorth;
 
                     //Gluttony
-                    if (IsEnabled(CustomComboPreset.RPR_ST_Gluttony) &&
-                        LevelChecked(Gluttony) &&
-                        GetCooldownRemainingTime(Gluttony) <= GCD / 2)
+                    if (gluttonyAuto &&
+                        ActionReady(Gluttony))
                         return Gluttony;
 
                     //Bloodstalk
+                    bool sliceCapping = IsEnabled(CustomComboPreset.RPR_ST_SoulSlice) && SoulSliceCapping;
                     if (IsEnabled(CustomComboPreset.RPR_ST_Bloodstalk) &&
                         LevelChecked(BloodStalk) &&
-                        (!LevelChecked(Gluttony) ||
-                         LevelChecked(Gluttony) && IsOnCooldown(Gluttony) &&
-                         (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 4)))
+                        RprPolicy.SpendSoulForSlice(
+                            RprPolicy.SoulFreeFromGluttony(gluttonyAuto, true, IsOnCooldown(Gluttony),
+                                Soul, GetCooldownRemainingTime(Gluttony), GCD, 4),
+                            Soul, sliceCapping) &&
+                        !SoulSpenderHeld(burst, hold, BloodStalk, sliceCapping))
                         return OriginalHook(BloodStalk);
                 }
 
@@ -274,11 +305,12 @@ internal partial class RPR : Melee
                     //Sacrificium
                     if (IsEnabled(CustomComboPreset.RPR_ST_Sacrificium) &&
                         Lemure <= 4 && HasStatusEffect(Buffs.Oblatio) &&
-                        ((GetCooldownRemainingTime(ArcaneCircle) > GCD * 3 && !JustUsed(ArcaneCircle, 2) &&
-                          (RPR_ST_ArcaneCircle_SubOption == 0 ||
-                           InBossEncounter() ||
-                           RPR_ST_ArcaneCircle_SubOption == 1 && !InBossEncounter() && IsOffCooldown(ArcaneCircle))) ||
-                         IsNotEnabled(CustomComboPreset.RPR_ST_ArcaneCircle)))
+                        BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                            (GetCooldownRemainingTime(ArcaneCircle) > GCD * 3 && !JustUsed(ArcaneCircle, 2) &&
+                             (RPR_ST_ArcaneCircle_SubOption == 0 ||
+                              InBossEncounter() ||
+                              RPR_ST_ArcaneCircle_SubOption == 1 && !InBossEncounter() && IsOffCooldown(ArcaneCircle))) ||
+                            IsNotEnabled(CustomComboPreset.RPR_ST_ArcaneCircle) || arcaneHeld))
                         return OriginalHook(Gluttony);
 
                     //Lemure's Slice
@@ -309,14 +341,14 @@ internal partial class RPR : Melee
                     return Communio;
 
                 return RPR_ST_RangedFillerHarvestMoon &&
-                       HasStatusEffect(Buffs.Soulsow)
+                       HasStatusEffect(Buffs.Soulsow) && !HarvestMoonHeld(burst, hold)
                     ? HarvestMoon
                     : Harpe;
             }
 
             //Shadow Of Death
             if (IsEnabled(CustomComboPreset.RPR_ST_SoD) &&
-                UseShadowOfDeath() && GetTargetHPPercent() > RPR_SoDThreshold)
+                UseShadowOfDeath(arcaneHeld) && GetTargetHPPercent() > RPR_SoDThreshold)
                 return ShadowOfDeath;
 
             //Perfectio
@@ -335,9 +367,8 @@ internal partial class RPR : Melee
                      !HasStatusEffect(Buffs.EnhancedGallows)))
                 {
                     return IsEnabled(CustomComboPreset.RPR_ST_TrueNorthDynamic) &&
-                           ((RPR_ST_TrueNorthDynamic_HoldCharge &&
-                             GetRemainingCharges(Role.TrueNorth) < 2) ||
-                            !RPR_ST_TrueNorthDynamic_HoldCharge) &&
+                           RprPolicy.TrueNorthChargeOk(RPR_ST_TrueNorthDynamic_HoldCharge,
+                               GetRemainingCharges(Role.TrueNorth)) &&
                            Role.CanTrueNorth() && !OnTargetsFlank()
                         ? Role.TrueNorth
                         : OriginalHook(Gibbet);
@@ -349,9 +380,8 @@ internal partial class RPR : Melee
                      !HasStatusEffect(Buffs.EnhancedGallows)))
                 {
                     return IsEnabled(CustomComboPreset.RPR_ST_TrueNorthDynamic) &&
-                           ((RPR_ST_TrueNorthDynamic_HoldCharge &&
-                             GetRemainingCharges(Role.TrueNorth) < 2) ||
-                            !RPR_ST_TrueNorthDynamic_HoldCharge) &&
+                           RprPolicy.TrueNorthChargeOk(RPR_ST_TrueNorthDynamic_HoldCharge,
+                               GetRemainingCharges(Role.TrueNorth)) &&
                            Role.CanTrueNorth() && !OnTargetsRear()
                         ? Role.TrueNorth
                         : OriginalHook(Gallows);
@@ -391,7 +421,8 @@ internal partial class RPR : Melee
                 !IsComboExpiring(3) &&
                 !HasStatusEffect(Buffs.Enshrouded) && !HasStatusEffect(Buffs.SoulReaver) &&
                 !HasStatusEffect(Buffs.IdealHost) && !HasStatusEffect(Buffs.Executioner) &&
-                !HasStatusEffect(Buffs.PerfectioParata) && !HasStatusEffect(Buffs.ImmortalSacrifice))
+                !HasStatusEffect(Buffs.PerfectioParata) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
+                !SoulSliceHeld(burst, hold, SoulSlice))
                 return SoulSlice;
 
             //1-2-3 Combo
@@ -416,6 +447,10 @@ internal partial class RPR : Melee
             if (actionID is not SpinningScythe)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+            bool gluttonyHeld = GluttonyHeld(burst, hold);
+
             //Soulsow
             if (LevelChecked(Soulsow) &&
                 !HasStatusEffect(Buffs.Soulsow) && !PartyInCombat())
@@ -427,12 +462,15 @@ internal partial class RPR : Melee
             if (Variant.CanRampart(CustomComboPreset.RPR_Variant_Rampart))
                 return Variant.Rampart;
 
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
+
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
             if (CanWeave())
             {
-                if (ActionReady(ArcaneCircle))
+                if (ActionReady(ArcaneCircle) && !ArcaneHeld(burst, hold))
                     return ArcaneCircle;
 
                 if (!HasStatusEffect(Buffs.SoulReaver) &&
@@ -440,20 +478,28 @@ internal partial class RPR : Melee
                     !HasStatusEffect(Buffs.Executioner) &&
                     ActionReady(Enshroud) &&
                     !IsComboExpiring(6) &&
-                    (Shroud >= 50 || HasStatusEffect(Buffs.IdealHost)))
+                    (Shroud >= 50 || HasStatusEffect(Buffs.IdealHost)) && !EnshroudHeld(burst, hold))
                     return Enshroud;
 
                 if (LevelChecked(Gluttony) && Soul >= 50 && !HasStatusEffect(Buffs.Enshrouded) &&
                     !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
-                    GetCooldownRemainingTime(Gluttony) <= GCD)
+                    ActionReady(Gluttony) && !gluttonyHeld)
                     return Gluttony;
 
                 if (LevelChecked(GrimSwathe) && !HasStatusEffect(Buffs.Enshrouded) &&
                     !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
                     !HasStatusEffect(Buffs.Executioner) && Soul >= 50 &&
-                    (!LevelChecked(Gluttony) || LevelChecked(Gluttony) &&
-                        (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 5)))
+                    RprPolicy.SpendSoulForSlice(
+                        !RprBurstPolicy.GluttonyPlanned(LevelChecked(Gluttony), gluttonyHeld) || LevelChecked(Gluttony) &&
+                        (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 5),
+                        Soul, SoulSliceCapping) &&
+                    !SoulSpenderHeld(burst, hold, GrimSwathe, SoulSliceCapping))
                     return GrimSwathe;
+
+                if (!LevelChecked(GrimSwathe) && ActionReady(BloodStalk) &&
+                    !HasStatusEffect(Buffs.Enshrouded) && !HasStatusEffect(Buffs.SoulReaver) &&
+                    Soul >= 50 && !SoulSpenderHeld(burst, hold, BloodStalk, SoulSliceCapping))
+                    return BloodStalk;
 
                 if (HasStatusEffect(Buffs.Enshrouded))
                 {
@@ -501,10 +547,10 @@ internal partial class RPR : Melee
 
             if (!HasStatusEffect(Buffs.Enshrouded) && !HasStatusEffect(Buffs.SoulReaver) &&
                 !HasStatusEffect(Buffs.Executioner) && !HasStatusEffect(Buffs.PerfectioParata) &&
-                ActionReady(SoulScythe) && Soul <= 50)
+                ActionReady(SoulScythe) && Soul <= 50 && !SoulSliceHeld(burst, hold, SoulScythe))
                 return SoulScythe;
 
-            return ComboAction == OriginalHook(SpinningScythe) && LevelChecked(NightmareScythe)
+            return ComboTimer > 0 && ComboAction == OriginalHook(SpinningScythe) && LevelChecked(NightmareScythe)
                 ? OriginalHook(NightmareScythe)
                 : actionID;
         }
@@ -519,6 +565,10 @@ internal partial class RPR : Melee
             if (actionID is not SpinningScythe)
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+            bool gluttonyHeld = GluttonyHeld(burst, hold);
+
             //Soulsow
             if (IsEnabled(CustomComboPreset.RPR_AoE_SoulSow) &&
                 LevelChecked(Soulsow) &&
@@ -531,36 +581,51 @@ internal partial class RPR : Melee
             if (Variant.CanRampart(CustomComboPreset.RPR_Variant_Rampart))
                 return Variant.Rampart;
 
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
+
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
             if (CanWeave())
             {
                 if (IsEnabled(CustomComboPreset.RPR_AoE_ArcaneCircle) &&
-                    ActionReady(ArcaneCircle))
+                    ActionReady(ArcaneCircle) && !ArcaneHeld(burst, hold))
                     return ArcaneCircle;
 
                 if (IsEnabled(CustomComboPreset.RPR_AoE_Enshroud) &&
                     !HasStatusEffect(Buffs.SoulReaver) &&
                     !HasStatusEffect(Buffs.Enshrouded) &&
+                    !HasStatusEffect(Buffs.Executioner) &&
                     !IsComboExpiring(6) &&
                     ActionReady(Enshroud) &&
-                    (Shroud >= 50 || HasStatusEffect(Buffs.IdealHost)))
+                    (Shroud >= 50 || HasStatusEffect(Buffs.IdealHost)) && !EnshroudHeld(burst, hold))
                     return Enshroud;
 
                 if (IsEnabled(CustomComboPreset.RPR_AoE_Gluttony) &&
                     LevelChecked(Gluttony) && Soul >= 50 && !HasStatusEffect(Buffs.Enshrouded) &&
                     !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
-                    GetCooldownRemainingTime(Gluttony) <= GCD)
+                    ActionReady(Gluttony) && !gluttonyHeld)
                     return Gluttony;
 
                 if (IsEnabled(CustomComboPreset.RPR_AoE_GrimSwathe) &&
                     LevelChecked(GrimSwathe) && !HasStatusEffect(Buffs.Enshrouded) &&
                     !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.ImmortalSacrifice) &&
                     Soul >= 50 &&
-                    (!LevelChecked(Gluttony) ||
-                     (LevelChecked(Gluttony) && (Soul is 100 || GetCooldownRemainingTime(Gluttony) > GCD * 5))))
+                    RprPolicy.SpendSoulForSlice(
+                        RprPolicy.SoulFreeFromGluttony(
+                            RprBurstPolicy.GluttonyPlanned(IsEnabled(CustomComboPreset.RPR_AoE_Gluttony) && LevelChecked(Gluttony),
+                                gluttonyHeld), false, false,
+                            Soul, GetCooldownRemainingTime(Gluttony), GCD, 5),
+                        Soul, IsEnabled(CustomComboPreset.RPR_AoE_SoulScythe) && SoulSliceCapping) &&
+                    !SoulSpenderHeld(burst, hold, GrimSwathe, IsEnabled(CustomComboPreset.RPR_AoE_SoulScythe) && SoulSliceCapping))
                     return GrimSwathe;
+
+                if (IsEnabled(CustomComboPreset.RPR_AoE_GrimSwathe) &&
+                    !LevelChecked(GrimSwathe) && ActionReady(BloodStalk) &&
+                    !HasStatusEffect(Buffs.Enshrouded) && !HasStatusEffect(Buffs.SoulReaver) &&
+                    Soul >= 50 && !SoulSpenderHeld(burst, hold, BloodStalk, IsEnabled(CustomComboPreset.RPR_AoE_SoulScythe) && SoulSliceCapping))
+                    return BloodStalk;
 
                 if (HasStatusEffect(Buffs.Enshrouded))
                 {
@@ -587,7 +652,7 @@ internal partial class RPR : Melee
                 ActionReady(WhorlOfDeath) &&
                 CanApplyStatus(CurrentTarget, Debuffs.DeathsDesign) &&
                 GetStatusEffectRemainingTime(Debuffs.DeathsDesign, CurrentTarget) < 6 &&
-                !HasStatusEffect(Buffs.SoulReaver) &&
+                !HasStatusEffect(Buffs.SoulReaver) && !HasStatusEffect(Buffs.Executioner) &&
                 GetTargetHPPercent() > RPR_WoDThreshold)
                 return WhorlOfDeath;
 
@@ -621,10 +686,10 @@ internal partial class RPR : Melee
             if (IsEnabled(CustomComboPreset.RPR_AoE_SoulScythe) &&
                 !HasStatusEffect(Buffs.Enshrouded) && !HasStatusEffect(Buffs.SoulReaver) &&
                 !HasStatusEffect(Buffs.Executioner) && !HasStatusEffect(Buffs.PerfectioParata) &&
-                ActionReady(SoulScythe) && Soul <= 50)
+                ActionReady(SoulScythe) && Soul <= 50 && !SoulSliceHeld(burst, hold, SoulScythe))
                 return SoulScythe;
 
-            return ComboAction == OriginalHook(SpinningScythe) && LevelChecked(NightmareScythe)
+            return ComboTimer > 0 && ComboAction == OriginalHook(SpinningScythe) && LevelChecked(NightmareScythe)
                 ? OriginalHook(NightmareScythe)
                 : actionID;
         }
@@ -809,12 +874,20 @@ internal partial class RPR : Melee
             bool[] soulSowOptions = RPR_SoulsowOptions;
             bool soulsowReady = ActionReady(Soulsow) && !HasStatusEffect(Buffs.Soulsow);
 
+            // 設定陣列的長度來自使用者的設定檔,可能比這裡要求的 5 格短
+            // (例如舊版設定檔的選項數較少),而 Length > 0 這個守衛擋不住
+            // 索引 [1]~[4],長度 1~4 時會擲 IndexOutOfRangeException。
+            // 越界一律當成「沒勾選」——與設定畫面補齊長度時填進去的值相同,
+            // 所以長度足夠的情況下行為完全不變。
+            bool SoulsowOption(int index) =>
+                index < soulSowOptions.Length && soulSowOptions[index];
+
             return soulSowOptions.Length > 0 &&
-                   (actionID is Harpe && soulSowOptions[0] ||
-                    actionID is Slice && soulSowOptions[1] ||
-                    actionID is SpinningScythe && soulSowOptions[2] ||
-                    actionID is ShadowOfDeath && soulSowOptions[3] ||
-                    actionID is BloodStalk && soulSowOptions[4]) && soulsowReady && !InCombat() ||
+                   (actionID is Harpe && SoulsowOption(0) ||
+                    actionID is Slice && SoulsowOption(1) ||
+                    actionID is SpinningScythe && SoulsowOption(2) ||
+                    actionID is ShadowOfDeath && SoulsowOption(3) ||
+                    actionID is BloodStalk && SoulsowOption(4)) && soulsowReady && !InCombat() ||
                    IsEnabled(CustomComboPreset.RPR_Soulsow_Combat) && actionID is Harpe && !HasBattleTarget()
                 ? Soulsow
                 : actionID;

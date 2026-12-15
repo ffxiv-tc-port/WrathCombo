@@ -10,8 +10,10 @@ using System.Linq;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Core;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
+using MitPolicy = WrathCombo.Data.RaidwideMitigationPolicy;
 using Lumina.Excel.Sheets;
 using Status = Dalamud.Game.ClientState.Statuses.Status;
 
@@ -44,7 +46,44 @@ internal partial class AST
     internal static bool HasDivination=> HasStatusEffect(Buffs.Divination, anyOwner: true) || JustUsed(Divination);
     internal static float DivinationCD => GetCooldownRemainingTime(Divination);
     internal static float LightspeedChargeCD => GetCooldownChargeRemainingTime(Lightspeed);
-    
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    internal static IBurstJob BurstJob => _burstJob ??= new AstBurstJob();
+
+    private sealed class AstBurstJob : IBurstJob
+    {
+        public string JobName => "占星術士";
+
+        public BurstProfile Profile => AstBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.AST_Burst_Participate, row, Config.AST_Burst_HoldFrom, Config.AST_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"{Divination.ActionName()}{(LevelChecked(Divination) ? $"冷卻 {DivinationCD:F1} 秒" : "未學")}｜" +
+            $"輸出卡 {(HasDPSCard ? "有" : "無")}｜{LordOfCrowns.ActionName()} {(HasLord ? "有" : "無")}｜" +
+            $"抽卡冷卻 {GetCooldownRemainingTime(OriginalHook(AstralDraw)):F1} 秒";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。只給輸出分支用。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>AST_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(AstBurstPolicy.Profile) : Config.AST_Burst_Hold;
+
+    /// <summary> 抽卡好了＝下一次抽卡會蓋掉手上的牌（只在保留窗內才讀冷卻）。 </summary>
+    internal static bool CardAllowed(in BurstContext ctx, bool[] on, AstBurstPolicy.Slot slot, bool poolGateAllows) =>
+        AstBurstPolicy.CardAllowed(ctx, on, slot, poolGateAllows,
+            ctx.Mode == BurstMode.Hold && ActionReady(OriginalHook(AstralDraw)));
+
+    #endregion
+
     #region Dot Checker
     internal static bool NeedsDoT()
     {
@@ -67,16 +106,19 @@ internal partial class AST
     
     internal static bool RaidwideCollectiveUnconscious()
     {
-        return IsEnabled(CustomComboPreset.AST_Raidwide_CollectiveUnconscious) && ActionReady(CollectiveUnconscious) && CanWeave() && RaidWideCasting();
+        return IsEnabled(CustomComboPreset.AST_Raidwide_CollectiveUnconscious) && ActionReady(CollectiveUnconscious) && CanWeave() &&
+               MitPolicy.Due(CollectiveUnconscious, 5f);
     }
     internal static bool RaidwideNeutralSect()
     {
-        return IsEnabled(CustomComboPreset.AST_Raidwide_NeutralSect) && ActionReady(OriginalHook(NeutralSect)) && CanWeave() && RaidWideCasting();
+        return IsEnabled(CustomComboPreset.AST_Raidwide_NeutralSect) && ActionReady(OriginalHook(NeutralSect)) && CanWeave() &&
+               MitPolicy.Due(OriginalHook(NeutralSect), 20f);
     }
     internal static bool RaidwideAspectedHelios()
     {
-        return IsEnabled(CustomComboPreset.AST_Raidwide_AspectedHelios) && HasStatusEffect(Buffs.NeutralSect) && RaidWideCasting() && 
-               !HasStatusEffect(Buffs.NeutralSectShield);
+        return IsEnabled(CustomComboPreset.AST_Raidwide_AspectedHelios) && HasStatusEffect(Buffs.NeutralSect) &&
+               !HasStatusEffect(Buffs.NeutralSectShield) &&
+               MitPolicy.Due(OriginalHook(AspectedHelios), 30f, castSeconds: GetActionCastTime(OriginalHook(AspectedHelios)));
     }
     
     #endregion
@@ -246,8 +288,8 @@ internal partial class AST
     {
         get
         {
-            if (Svc.ClientState.LocalPlayer is null ||
-                Svc.ClientState.LocalPlayer.ClassJob.RowId != JobID ||
+            if (Svc.Objects.LocalPlayer is null ||
+                Svc.Objects.LocalPlayer.ClassJob.RowId != JobID ||
                 Svc.Condition[ConditionFlag.BetweenAreas] ||
                 Svc.Condition[ConditionFlag.Unconscious] ||
                 Gauge.DrawnCards[0] == CardType.None ||

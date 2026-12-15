@@ -1,6 +1,8 @@
 ﻿#region
 
 using System;
+using ECommons.GameHelpers;
+using WrathCombo.CustomComboNS.Functions;
 
 #endregion
 
@@ -32,7 +34,7 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
             var checkControlled =
                 P.UIHelper.AutoRotationConfigControlled("DPSRotationMode");
             return checkControlled is not null
-                ? Enum.Parse<DPSRotationMode>(checkControlled.Value.state.ToString())
+                ? (DPSRotationMode)checkControlled.Value.state
                 : config.DPSRotationMode;
         }
     }
@@ -44,15 +46,39 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
             var checkControlled =
                 P.UIHelper.AutoRotationConfigControlled("HealerRotationMode");
             return checkControlled is not null
-                ? Enum.Parse<HealerRotationMode>(
-                    checkControlled.Value.state.ToString())
+                ? (HealerRotationMode)checkControlled.Value.state
                 : config.HealerRotationMode;
         }
     }
 
-    public DPSSettingsIPCWrapper DPSSettings => new(config.DPSSettings);
+    // 自動循環每幀讀很多次：包裝物件沒有自己的狀態，同一份設定物件重用同一個；設定物件被換掉時跟著換。
+    // 快取只是一個參考（讀寫都是原子的），別的執行緒同時讀最多各建一個，答案相同。
+    private DPSSettingsIPCWrapper? _dpsSettings;
+    private HealerSettingsIPCWrapper? _healerSettings;
 
-    public HealerSettingsIPCWrapper HealerSettings => new(config.HealerSettings);
+    public DPSSettingsIPCWrapper DPSSettings
+    {
+        get
+        {
+            var source = config.DPSSettings;
+            var cached = _dpsSettings;
+            if (cached is null || !ReferenceEquals(cached.Source, source))
+                _dpsSettings = cached = new(source);
+            return cached;
+        }
+    }
+
+    public HealerSettingsIPCWrapper HealerSettings
+    {
+        get
+        {
+            var source = config.HealerSettings;
+            var cached = _healerSettings;
+            if (cached is null || !ReferenceEquals(cached.Source, source))
+                _healerSettings = cached = new(source);
+            return cached;
+        }
+    }
 
     public bool OrbwalkerIntegration
     {
@@ -66,11 +92,31 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
         }
     }
 
+    public bool BypassQuest
+    {
+        get
+        {
+            var checkControlled =
+                P.UIHelper.AutoRotationConfigControlled("BypassQuest");
+            return checkControlled is not null
+                ? checkControlled.Value.state == 1
+                : config.BypassQuest;
+        }
+    }
+
+    public bool BypassFATE
+    {
+        get
+        {
+            var checkControlled =
+                P.UIHelper.AutoRotationConfigControlled("BypassFATE");
+            return checkControlled is not null
+                ? checkControlled.Value.state == 1
+                : config.BypassFATE;
+        }
+    }
+
     #region Direct Pass-Throughs (no IPC check)
-
-    public bool BypassQuest => config.BypassQuest;
-
-    public bool BypassFATE => config.BypassFATE;
 
     public bool BypassBuffs => config.BypassBuffs;
 
@@ -78,11 +124,25 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
 
     public int Throttler => config.Throttler;
 
+    public float QueueWindow => QueueTiming.Sanitize(config.QueueWindow);
+
+    public bool DeepDungeonPullSafety => config.DeepDungeonPullSafety;
+
+    public bool DeepDungeonAoeSpareUnengaged => config.DeepDungeonAoeSpareUnengaged;
+
+    public bool BossModAoeAvoid => config.BossModAoeAvoid;
+
+    public bool BossModHoldPause => config.BossModHoldPause;
+
+    public bool BypassDailyDutyHunt => config.BypassDailyDutyHunt;
+
     #endregion
 }
 
 public class DPSSettingsIPCWrapper(DPSSettings settings)
 {
+    internal DPSSettings Source => settings;
+
     public bool FATEPriority
     {
         get
@@ -119,9 +179,42 @@ public class DPSSettingsIPCWrapper(DPSSettings settings)
         }
     }
 
-    #region Direct Pass-Throughs (no IPC check)
+    /// <summary>
+    ///     生效的「AoE 傷害功能所需目標數」。
+    ///     優先權：IPC 租約 &gt; 目前職業的覆寫 &gt; 全域值。
+    /// </summary>
+    public int? DPSAoETargets => ResolveAoETargets(settings).Value;
 
-    public int? DPSAoETargets => settings.DPSAoETargets;
+    /// <summary>
+    ///     把 ClassJob RowId 正規化成「職業」id —— 沒轉職石時 <c>Player.JobId</c> 回的是
+    ///     職業階級 id(例如 劍術士 1 而不是 騎士 19)，兩者共用同一組功能設定，
+    ///     所以逐職業覆寫的 key 也必須共用，否則裝上轉職石的瞬間設定會靜默消失。
+    ///     這裡沿用 WrathCombo 本來就在用的那份對照(ActionReplacer 同一支)。
+    /// </summary>
+    internal static uint NormalizeJobId(uint jobId) =>
+        CustomComboFunctions.JobIDs.ClassToJob(jobId);
+
+    /// <summary>
+    ///     解析「AoE 傷害功能所需目標數」的生效值與來源。
+    ///     🔴 逐職業覆寫刻意只在這裡解析，判定處與 UI 都走這支 —— 若在判定處直接讀
+    ///     <see cref="DPSSettings.DPSAoETargetsPerJob" />，IPC 租約的接管就會被職業覆寫
+    ///     繞過去，而且完全沒有徵兆。
+    /// </summary>
+    internal static (int? Value, AoETargetsSource Source) ResolveAoETargets(
+        DPSSettings settings)
+    {
+        var checkControlled =
+            P.UIHelper.AutoRotationConfigControlled("DPSAoETargets");
+        if (checkControlled is not null)
+            return (checkControlled.Value.state, AoETargetsSource.Lease);
+
+        if (settings.TryGetJobOverride(NormalizeJobId(Player.JobId), out var jobValue))
+            return (jobValue, AoETargetsSource.Job);
+
+        return (settings.DPSAoETargets, AoETargetsSource.Global);
+    }
+
+    #region Direct Pass-Throughs (no IPC check)
 
     public bool PreferNonCombat => settings.PreferNonCombat;
 
@@ -136,6 +229,8 @@ public class DPSSettingsIPCWrapper(DPSSettings settings)
 
 public class HealerSettingsIPCWrapper(HealerSettings settings)
 {
+    internal HealerSettings Source => settings;
+
     public int SingleTargetHPP =>
         P.UIHelper.AutoRotationConfigControlled("SingleTargetHPP")?.state
         ?? settings.SingleTargetHPP;

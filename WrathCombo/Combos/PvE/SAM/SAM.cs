@@ -1,4 +1,5 @@
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.SAM.Config;
 namespace WrathCombo.Combos.PvE;
 
@@ -94,9 +95,12 @@ internal partial class SAM : Melee
             if (actionID is not (Hakaze or Gyofu))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+
             //Meikyo to start before combat
             if (!HasStatusEffect(Buffs.MeikyoShisui) && ActionReady(MeikyoShisui) &&
-                !InCombat() && HasBattleTarget())
+                !InCombat() && HasBattleTarget() && !MeikyoHeld(burst, hold))
                 return MeikyoShisui;
 
             if (Variant.CanCure(CustomComboPreset.SAM_Variant_Cure, SAM_VariantCure))
@@ -105,6 +109,9 @@ internal partial class SAM : Melee
             if (Variant.CanRampart(CustomComboPreset.SAM_Variant_Rampart))
                 return Variant.Rampart;
 
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
+
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
@@ -112,12 +119,12 @@ internal partial class SAM : Melee
             if (CanWeave() && M6SReady)
             {
                 //Meikyo Features
-                if (UseMeikyo())
+                if (UseMeikyo(burst.Mode == BurstMode.Burst) && !MeikyoHeld(burst, hold))
                     return MeikyoShisui;
 
                 //Ikishoten Features
                 if (ActionReady(Ikishoten) &&
-                    !HasStatusEffect(Buffs.ZanshinReady))
+                    !HasStatusEffect(Buffs.ZanshinReady) && !IkishotenHeld(burst, hold))
                 {
                     switch (Kenki)
                     {
@@ -130,16 +137,17 @@ internal partial class SAM : Melee
                     }
                 }
 
+                bool seneiHeld = SeneiHeld(burst, hold);
                 switch (Kenki)
                 {
                     //Senei Features
-                    case >= 25 when ActionReady(Senei):
+                    case >= 25 when ActionReady(Senei) && !seneiHeld:
                         return Senei;
 
                     //Guren if no Senei
                     case >= 25 when !LevelChecked(Senei) &&
                                     ActionReady(Guren) &&
-                                    InActionRange(Guren):
+                                    InActionRange(Guren) && !seneiHeld:
                         return Guren;
                 }
 
@@ -148,9 +156,11 @@ internal partial class SAM : Melee
                 if (ActionReady(Zanshin) && Kenki >= 50 &&
                     InActionRange(Zanshin) &&
                     HasStatusEffect(Buffs.ZanshinReady) &&
-                    (JustUsed(Higanbana) ||
-                     JustUsed(OriginalHook(OgiNamikiri)) ||
-                     GetStatusEffectRemainingTime(Buffs.ZanshinReady) <= 8))
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        JustUsed(Higanbana) ||
+                        JustUsed(OriginalHook(OgiNamikiri)) ||
+                        GetStatusEffectRemainingTime(Buffs.ZanshinReady) <= 8) &&
+                    !ZanshinHeld(burst, hold))
                     return Zanshin;
 
                 if (ActionReady(Shoha) &&
@@ -159,8 +169,9 @@ internal partial class SAM : Melee
                     return Shoha;
 
                 if (ActionReady(Shinten) &&
-                    !HasStatusEffect(Buffs.ZanshinReady) && !ActionReady(Senei) &&
-                    (Kenki >= 65 || GetTargetHPPercent() <= 1 && Kenki >= 25))
+                    !HasStatusEffect(Buffs.ZanshinReady) && SamBurstPolicy.SeneiNotReady(ActionReady(Senei), seneiHeld) &&
+                    (Kenki >= 65 || BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() <= 1) && Kenki >= 25) &&
+                    !KenkiSpenderHeld(burst, hold, Shinten))
                     return Shinten;
 
                 // healing
@@ -174,18 +185,22 @@ internal partial class SAM : Melee
             //Ranged
             if (ActionReady(Enpi) &&
                 !InMeleeRange() &&
-                HasBattleTarget())
+                HasBattleTarget() &&
+                !HasStatusEffect(Buffs.MeikyoShisui))
                 return Enpi;
-            if (UseTsubame)
+            if (UseTsubameNow(burst))
                 return OriginalHook(TsubameGaeshi);
 
             //Ogi Namikiri Features
             if (ActionReady(OgiNamikiri) && M6SReady &&
                 InActionRange(OriginalHook(OgiNamikiri)) &&
                 HasStatusEffect(Buffs.OgiNamikiriReady) &&
-                (JustUsed(Higanbana, 5f) ||
-                 !TargetIsBoss() ||
-                 GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady) <= 8) || NamikiriReady)
+                SamPolicy.OgiMovementOk(IsMoving(), GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady), GCD) &&
+                BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                    JustUsed(Higanbana, 5f) ||
+                    !TargetIsBoss() ||
+                    GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady) <= 8) &&
+                !OgiHeld(burst, hold) || NamikiriReady)
                 return OriginalHook(OgiNamikiri);
 
             // Iaijutsu Features
@@ -214,35 +229,20 @@ internal partial class SAM : Melee
 
             if (ComboTimer > 0)
             {
-                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu))
-                {
-                    if (LevelChecked(Yukikaze) && !HasSetsu &&
-                        HasStatusEffect(Buffs.Fugetsu) && HasStatusEffect(Buffs.Fuka))
-                        return Yukikaze;
+                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu) &&
+                    SecondStepAction(AfterHakaze(true, true, true)) is var second and not 0)
+                    return second;
 
-                    if (!LevelChecked(Kasha) &&
-                        (RefreshFugetsu || !HasStatusEffect(Buffs.Fugetsu)) ||
-                        LevelChecked(Kasha) &&
-                        (!HasStatusEffect(Buffs.Fugetsu) ||
-                         HasStatusEffect(Buffs.Fuka) && !HasGetsu ||
-                         SenCount is 3 && RefreshFugetsu))
-                        return Jinpu;
-
-                    if (LevelChecked(Shifu) &&
-                        (!LevelChecked(Kasha) &&
-                         (RefreshFuka || !HasStatusEffect(Buffs.Fuka)) ||
-                         LevelChecked(Kasha) &&
-                         (!HasStatusEffect(Buffs.Fuka) ||
-                          HasStatusEffect(Buffs.Fugetsu) && !HasKa ||
-                          SenCount is 3 && RefreshFuka)))
-                        return Shifu;
-                }
-
+                // 方向不對時先開真北，同明鏡止水分支。
                 if (ComboAction is Jinpu && LevelChecked(Gekko))
-                    return Gekko;
+                    return Role.CanTrueNorth() && !OnTargetsRear()
+                        ? Role.TrueNorth
+                        : Gekko;
 
                 if (ComboAction is Shifu && LevelChecked(Kasha))
-                    return Kasha;
+                    return Role.CanTrueNorth() && !OnTargetsFlank()
+                        ? Role.TrueNorth
+                        : Kasha;
             }
             return actionID;
         }
@@ -260,6 +260,9 @@ internal partial class SAM : Melee
             int kenkiOvercap = SAM_ST_KenkiOvercapAmount;
             int shintenTreshhold = SAM_ST_ExecuteThreshold;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+
             // Opener for SAM
             if (IsEnabled(CustomComboPreset.SAM_ST_Opener) &&
                 Opener().FullOpener(ref actionID))
@@ -270,7 +273,7 @@ internal partial class SAM : Melee
                 IsEnabled(CustomComboPreset.SAM_ST_CDs_MeikyoShisui) &&
                 ActionReady(MeikyoShisui) &&
                 !HasStatusEffect(Buffs.MeikyoShisui) &&
-                !InCombat() && HasBattleTarget())
+                !InCombat() && HasBattleTarget() && !MeikyoHeld(burst, hold))
                 return MeikyoShisui;
 
             if (Variant.CanCure(CustomComboPreset.SAM_Variant_Cure, SAM_VariantCure))
@@ -278,6 +281,9 @@ internal partial class SAM : Melee
 
             if (Variant.CanRampart(CustomComboPreset.SAM_Variant_Rampart))
                 return Variant.Rampart;
+
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
@@ -289,12 +295,12 @@ internal partial class SAM : Melee
                 {
                     //Meikyo Features
                     if (IsEnabled(CustomComboPreset.SAM_ST_CDs_MeikyoShisui) &&
-                        UseMeikyo())
+                        UseMeikyo(burst.Mode == BurstMode.Burst) && !MeikyoHeld(burst, hold))
                         return MeikyoShisui;
 
                     //Ikishoten Features
                     if (IsEnabled(CustomComboPreset.SAM_ST_CDs_Ikishoten) &&
-                        ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady))
+                        ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady) && !IkishotenHeld(burst, hold))
                     {
                         switch (Kenki)
                         {
@@ -308,11 +314,12 @@ internal partial class SAM : Melee
                     }
                 }
 
+                bool seneiHeld = SeneiHeld(burst, hold);
                 if (IsEnabled(CustomComboPreset.SAM_ST_Damage))
                 {
                     //Senei Features
                     if (IsEnabled(CustomComboPreset.SAM_ST_CDs_Senei)
-                        && Kenki >= 25)
+                        && Kenki >= 25 && !seneiHeld)
                     {
                         if (ActionReady(Senei))
                             return Senei;
@@ -330,10 +337,12 @@ internal partial class SAM : Melee
                         ActionReady(Zanshin) && Kenki >= 50 &&
                         InActionRange(Zanshin) &&
                         HasStatusEffect(Buffs.ZanshinReady) &&
-                        (JustUsed(Higanbana) ||
-                         JustUsed(OriginalHook(OgiNamikiri)) ||
-                         SAM_ST_Higanbana_Suboption == 1 && !TargetIsBoss() ||
-                         GetStatusEffectRemainingTime(Buffs.ZanshinReady) <= 8))
+                        BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                            JustUsed(Higanbana) ||
+                            JustUsed(OriginalHook(OgiNamikiri)) ||
+                            SAM_ST_Higanbana_Suboption == 1 && !TargetIsBoss() ||
+                            GetStatusEffectRemainingTime(Buffs.ZanshinReady) <= 8) &&
+                        !ZanshinHeld(burst, hold))
                         return Zanshin;
 
                     if (IsEnabled(CustomComboPreset.SAM_ST_CDs_Shoha) &&
@@ -343,9 +352,11 @@ internal partial class SAM : Melee
                 }
                 if (IsEnabled(CustomComboPreset.SAM_ST_Shinten) &&
                     ActionReady(Shinten) && !HasStatusEffect(Buffs.ZanshinReady) &&
-                    (IsEnabled(CustomComboPreset.SAM_ST_CDs_Senei) && !ActionReady(Senei) ||
+                    (IsEnabled(CustomComboPreset.SAM_ST_CDs_Senei) && SamBurstPolicy.SeneiNotReady(ActionReady(Senei), seneiHeld) ||
                      IsNotEnabled(CustomComboPreset.SAM_ST_CDs_Senei)) &&
-                    (Kenki >= kenkiOvercap || GetTargetHPPercent() <= shintenTreshhold && Kenki >= 25))
+                    (Kenki >= kenkiOvercap ||
+                     BurstRules.GateOpen(burst, GateKind.TargetHpCutoff, GetTargetHPPercent() <= shintenTreshhold) && Kenki >= 25) &&
+                    !KenkiSpenderHeld(burst, hold, Shinten))
                     return Shinten;
 
                 // healing
@@ -361,23 +372,27 @@ internal partial class SAM : Melee
 
             //Ranged
             if (IsEnabled(CustomComboPreset.SAM_ST_RangedUptime) &&
-                ActionReady(Enpi) && !InMeleeRange() && HasBattleTarget())
+                ActionReady(Enpi) && !InMeleeRange() && HasBattleTarget() &&
+                !HasStatusEffect(Buffs.MeikyoShisui))
                 return Enpi;
 
             if (IsEnabled(CustomComboPreset.SAM_ST_Damage))
             {
                 if (IsEnabled(CustomComboPreset.SAM_ST_CDs_Iaijutsu) &&
-                    SAM_ST_CDs_IaijutsuOption[3] && UseTsubame)
+                    SAM_ST_CDs_IaijutsuOption_v2[3] && UseTsubameNow(burst))
                     return OriginalHook(TsubameGaeshi);
 
                 //Ogi Namikiri Features
                 if (IsEnabled(CustomComboPreset.SAM_ST_CDs_OgiNamikiri) &&
-                    (!SAM_ST_CDs_OgiNamikiri_Movement || !IsMoving()) &&
+                    SamPolicy.AdvancedOgiMovementOk(SAM_ST_CDs_OgiNamikiri_Movement, SAM_ST_CDs_OgiNamikiri_MovementLastChance,
+                        IsMoving(), GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady), GCD) &&
                     ActionReady(OgiNamikiri) && InActionRange(OriginalHook(OgiNamikiri)) &&
                     HasStatusEffect(Buffs.OgiNamikiriReady) && M6SReady &&
-                    (JustUsed(Higanbana, 5f) ||
-                     SAM_ST_Higanbana_Suboption == 1 && !TargetIsBoss() ||
-                     GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady) <= 8) || NamikiriReady)
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        JustUsed(Higanbana, 5f) ||
+                        SAM_ST_Higanbana_Suboption == 1 && !TargetIsBoss() ||
+                        GetStatusEffectRemainingTime(Buffs.OgiNamikiriReady) <= 8) &&
+                    !OgiHeld(burst, hold) || NamikiriReady)
                     return OriginalHook(OgiNamikiri);
 
                 // Iaijutsu Features
@@ -414,39 +429,25 @@ internal partial class SAM : Melee
 
             if (ComboTimer > 0)
             {
-                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu))
-                {
-                    if (IsEnabled(CustomComboPreset.SAM_ST_Yukikaze) &&
-                        !HasSetsu && LevelChecked(Yukikaze) &&
-                        HasStatusEffect(Buffs.Fugetsu) && HasStatusEffect(Buffs.Fuka))
-                        return Yukikaze;
+                if (ComboAction is Hakaze or Gyofu && LevelChecked(Jinpu) &&
+                    SecondStepAction(AfterHakaze(IsEnabled(CustomComboPreset.SAM_ST_Gekko),
+                        IsEnabled(CustomComboPreset.SAM_ST_Kasha),
+                        IsEnabled(CustomComboPreset.SAM_ST_Yukikaze))) is var second and not 0)
+                    return second;
 
-                    if (IsEnabled(CustomComboPreset.SAM_ST_Gekko) &&
-                        !LevelChecked(Kasha) &&
-                        (RefreshFugetsu || !HasStatusEffect(Buffs.Fugetsu)) ||
-                        LevelChecked(Kasha) &&
-                        (!HasStatusEffect(Buffs.Fugetsu) ||
-                         HasStatusEffect(Buffs.Fuka) && !HasGetsu ||
-                         SenCount is 3 && RefreshFugetsu))
-                        return Jinpu;
-
-                    if (IsEnabled(CustomComboPreset.SAM_ST_Kasha) &&
-                        LevelChecked(Shifu) &&
-                        (!LevelChecked(Kasha) &&
-                         (RefreshFuka || !HasStatusEffect(Buffs.Fuka)) ||
-                         LevelChecked(Kasha) &&
-                         (!HasStatusEffect(Buffs.Fuka) ||
-                          HasStatusEffect(Buffs.Fugetsu) && !HasKa ||
-                          SenCount is 3 && RefreshFuka)))
-                        return Shifu;
-                }
-
+                // 方向不對時先開真北，同明鏡止水分支（要勾真北子項）。
                 if (ComboAction is Jinpu && LevelChecked(Gekko))
-                    return Gekko;
+                    return IsEnabled(CustomComboPreset.SAM_ST_TrueNorth) &&
+                           Role.CanTrueNorth() && !OnTargetsRear()
+                        ? Role.TrueNorth
+                        : Gekko;
 
                 if (IsEnabled(CustomComboPreset.SAM_ST_Kasha) &&
                     ComboAction is Shifu && LevelChecked(Kasha))
-                    return Kasha;
+                    return IsEnabled(CustomComboPreset.SAM_ST_TrueNorth) &&
+                           Role.CanTrueNorth() && !OnTargetsFlank()
+                        ? Role.TrueNorth
+                        : Kasha;
             }
 
             return actionID;
@@ -507,11 +508,17 @@ internal partial class SAM : Melee
             if (actionID is not (Fuga or Fuko))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: true);
+
             if (Variant.CanCure(CustomComboPreset.SAM_Variant_Cure, SAM_VariantCure))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.SAM_Variant_Rampart))
                 return Variant.Rampart;
+
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
@@ -519,10 +526,11 @@ internal partial class SAM : Melee
             //oGCD Features
             if (CanWeave() && M6SReady)
             {
-                if (OriginalHook(Iaijutsu) is MidareSetsugekka && LevelChecked(Hagakure))
+                if (SamPolicy.HagakureReady(OriginalHook(Iaijutsu), MidareSetsugekka, TendoSetsugekka) &&
+                    LevelChecked(Hagakure))
                     return Hagakure;
 
-                if (ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady))
+                if (ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady) && !IkishotenHeld(burst, hold))
                 {
                     switch (Kenki)
                     {
@@ -535,21 +543,26 @@ internal partial class SAM : Melee
                     }
                 }
 
-                if (ActionReady(MeikyoShisui) && !HasStatusEffect(Buffs.MeikyoShisui))
+                if (ActionReady(MeikyoShisui) && !HasStatusEffect(Buffs.MeikyoShisui) && !MeikyoHeld(burst, hold))
                     return MeikyoShisui;
 
-                if (ActionReady(Zanshin) && HasStatusEffect(Buffs.ZanshinReady) && Kenki >= 50)
+                if (ActionReady(Zanshin) && HasStatusEffect(Buffs.ZanshinReady) && Kenki >= 50 && !ZanshinHeld(burst, hold))
                     return Zanshin;
 
-                if (ActionReady(Guren) && Kenki >= 25)
+                bool gurenHeld = SeneiHeld(burst, hold);
+                if (ActionReady(Guren) && Kenki >= 25 && !gurenHeld)
                     return Guren;
 
                 if (ActionReady(Shoha) && MeditationStacks is 3)
                     return Shoha;
 
                 if (ActionReady(Kyuten) && Kenki >= 50 &&
-                    !ActionReady(Guren))
+                    SamBurstPolicy.SeneiNotReady(ActionReady(Guren), gurenHeld) && !KenkiSpenderHeld(burst, hold, Kyuten))
                     return Kyuten;
+
+                if (!LevelChecked(Kyuten) && ActionReady(Shinten) && Kenki >= 50 &&
+                    InActionRange(Shinten) && !KenkiSpenderHeld(burst, hold, Shinten))
+                    return Shinten;
 
                 // healing
                 if (Role.CanSecondWind(25))
@@ -560,7 +573,7 @@ internal partial class SAM : Melee
             }
 
             if (ActionReady(OgiNamikiri) && M6SReady &&
-                !IsMoving() && (HasStatusEffect(Buffs.OgiNamikiriReady) || NamikiriReady))
+                !IsMoving() && (HasStatusEffect(Buffs.OgiNamikiriReady) || NamikiriReady) && !OgiHeld(burst, hold))
                 return OriginalHook(OgiNamikiri);
 
             if (LevelChecked(TenkaGoken))
@@ -618,11 +631,17 @@ internal partial class SAM : Melee
 
             float kenkiOvercapAoE = SAM_AoE_KenkiOvercapAmount;
 
+            var burst = BurstCtx(OptionalTarget);
+            var hold = BurstHold(simple: false);
+
             if (Variant.CanCure(CustomComboPreset.SAM_Variant_Cure, SAM_VariantCure))
                 return Variant.Cure;
 
             if (Variant.CanRampart(CustomComboPreset.SAM_Variant_Rampart))
                 return Variant.Rampart;
+
+            if (Role.CanLegSweepMarkedCast())
+                return Role.LegSweep;
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
@@ -631,17 +650,18 @@ internal partial class SAM : Melee
             if (CanWeave() && M6SReady)
             {
                 if (IsEnabled(CustomComboPreset.SAM_AoE_Hagakure) &&
-                    OriginalHook(Iaijutsu) is MidareSetsugekka && LevelChecked(Hagakure))
+                    SamPolicy.HagakureReady(OriginalHook(Iaijutsu), MidareSetsugekka, TendoSetsugekka) &&
+                    LevelChecked(Hagakure))
                     return Hagakure;
 
                 if (IsEnabled(CustomComboPreset.SAM_AoE_CDs))
                 {
                     if (IsEnabled(CustomComboPreset.SAM_AoE_MeikyoShisui) &&
-                        ActionReady(MeikyoShisui) && !HasStatusEffect(Buffs.MeikyoShisui))
+                        ActionReady(MeikyoShisui) && !HasStatusEffect(Buffs.MeikyoShisui) && !MeikyoHeld(burst, hold))
                         return MeikyoShisui;
 
                     if (IsEnabled(CustomComboPreset.SAM_AOE_CDs_Ikishoten) &&
-                        ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady))
+                        ActionReady(Ikishoten) && !HasStatusEffect(Buffs.ZanshinReady) && !IkishotenHeld(burst, hold))
                     {
                         switch (Kenki)
                         {
@@ -655,14 +675,15 @@ internal partial class SAM : Melee
                     }
                 }
 
+                bool gurenHeld = SeneiHeld(burst, hold);
                 if (IsEnabled(CustomComboPreset.SAM_AoE_Damage))
                 {
                     if (IsEnabled(CustomComboPreset.SAM_AoE_Zanshin) &&
-                        ActionReady(Zanshin) && HasStatusEffect(Buffs.ZanshinReady) && Kenki >= 50)
+                        ActionReady(Zanshin) && HasStatusEffect(Buffs.ZanshinReady) && Kenki >= 50 && !ZanshinHeld(burst, hold))
                         return Zanshin;
 
                     if (IsEnabled(CustomComboPreset.SAM_AoE_Guren) &&
-                        ActionReady(Guren) && Kenki >= 25)
+                        ActionReady(Guren) && Kenki >= 25 && !gurenHeld)
                         return Guren;
 
                     if (IsEnabled(CustomComboPreset.SAM_AoE_Shoha) &&
@@ -672,8 +693,13 @@ internal partial class SAM : Melee
 
                 if (IsEnabled(CustomComboPreset.SAM_AoE_Kyuten) &&
                     ActionReady(Kyuten) && Kenki >= kenkiOvercapAoE &&
-                    !ActionReady(Guren))
+                    SamBurstPolicy.SeneiNotReady(ActionReady(Guren), gurenHeld) && !KenkiSpenderHeld(burst, hold, Kyuten))
                     return Kyuten;
+
+                if (IsEnabled(CustomComboPreset.SAM_AoE_Kyuten) &&
+                    !LevelChecked(Kyuten) && ActionReady(Shinten) && Kenki >= kenkiOvercapAoE &&
+                    InActionRange(Shinten) && !KenkiSpenderHeld(burst, hold, Shinten))
+                    return Shinten;
 
                 if (IsEnabled(CustomComboPreset.SAM_AoE_ComboHeals))
                 {
@@ -689,7 +715,7 @@ internal partial class SAM : Melee
             {
                 if (IsEnabled(CustomComboPreset.SAM_AoE_OgiNamikiri) &&
                     ActionReady(OgiNamikiri) && M6SReady &&
-                    (!IsMoving() && HasStatusEffect(Buffs.OgiNamikiriReady) || NamikiriReady))
+                    (!IsMoving() && HasStatusEffect(Buffs.OgiNamikiriReady) || NamikiriReady) && !OgiHeld(burst, hold))
                     return OriginalHook(OgiNamikiri);
 
                 if (IsEnabled(CustomComboPreset.SAM_AoE_TenkaGoken) &&

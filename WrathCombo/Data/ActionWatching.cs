@@ -14,8 +14,11 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using WrathCombo.AutoRotation;
+using WrathCombo.Combos;
 using WrathCombo.Combos.PvE;
 using WrathCombo.Core;
+using WrathCombo.Data.Conflicts;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Extensions;
@@ -65,20 +68,38 @@ public static class ActionWatching
     private delegate void SendActionDelegate(ulong targetObjectId, byte actionType, uint actionId, ushort sequence, long a5, long a6, long a7, long a8, long a9);
     private static readonly Hook<SendActionDelegate>? SendActionHook;
 
+    /// <summary> 同 id 有多筆時取第一筆。 </summary>
+    private static bool TryFindPartyMember(List<WrathPartyMember> members, ulong gameObjectId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out WrathPartyMember? member)
+    {
+        for (var i = 0; i < members.Count; i++)
+            if (members[i].GameObjectId == gameObjectId)
+            {
+                member = members[i];
+                return true;
+            }
+
+        member = null;
+        return false;
+    }
+
     /// <summary> Handles logic when an action causes an effect. </summary>
     private unsafe static void ReceiveActionEffectDetour(uint casterEntityId, Character* casterPtr, Vector3* targetPos, Header* header, TargetEffects* effects, GameObjectId* targetEntityIds)
     {
-        ReceiveActionEffectHook!.Original(casterEntityId, casterPtr, targetPos, header, effects, targetEntityIds);
+        ReceiveActionEffectHook!.OriginalDisposeSafe(casterEntityId, casterPtr, targetPos, header, effects, targetEntityIds);
 
         try
         {
+            if (!FrameworkThreadGate.Check("ReceiveActionEffect"))
+                return;
+
             // Cache Data
             var dateNow = DateTime.Now;
             var actionId = header->ActionId;
             var actionType = header->ActionType;
             var currentTick = Environment.TickCount64;
             var playerObjectId = LocalPlayer.GameObjectId;
-            var partyMembers = GetPartyMembers().ToDictionary(x => x.GameObjectId);
+            // 每筆技能效果都會進來：直接用快取的隊伍清單線性找（最多 8 人），不每次建字典。
+            var partyMembers = GetPartyMembers();
 #if DEBUG
             var debugObjectTable = Svc.Objects;
             var debugActionName = actionId.ActionName();
@@ -86,23 +107,19 @@ public static class ActionWatching
 
             // Process Effects
             int numTargets = header->NumTargets;
-            var targets = new List<(ulong id, ActionEffects effects)>(numTargets);
             var effectBlocks = (ActionEffects*)effects;
-            for (int i = 0; i < numTargets; ++i)
-            {
-                targets.Add((targetEntityIds[i], effectBlocks[i]));
-            }
 
             // Process Targets
-            foreach (var target in targets)
+            for (int i = 0; i < numTargets; ++i)
             {
                 // Cache Data
-                var targetId = target.id;
+                ulong targetId = targetEntityIds[i];
+                var targetEffects = effectBlocks[i];
 #if DEBUG
                 var debugTargetName = debugObjectTable.FirstOrDefault(x => x.GameObjectId == targetId)?.Name ?? "Unknown";
 #endif
 
-                foreach (var eff in target.effects)
+                foreach (var eff in targetEffects)
                 {
                     // Cache Data
                     var effType = eff.Type;
@@ -124,7 +141,7 @@ public static class ActionWatching
                     // Event: Heal or Damage
                     if (effType is ActionEffectType.Heal or ActionEffectType.Damage)
                     {
-                        if (partyMembers.TryGetValue(targetId, out var member))
+                        if (TryFindPartyMember(partyMembers, targetId, out var member))
                         {
                             member.CurrentHP = effType == ActionEffectType.Damage
                                 ? Math.Min(member.BattleChara.MaxHp, member.CurrentHP - effValue)
@@ -138,7 +155,7 @@ public static class ActionWatching
                     // Event: MP Gain or MP Loss
                     if (effType is ActionEffectType.MpGain or ActionEffectType.MpLoss)
                     {
-                        if (partyMembers.TryGetValue(effObjectId, out var member))
+                        if (TryFindPartyMember(partyMembers, effObjectId, out var member))
                         {
                             member.CurrentMP = effType == ActionEffectType.MpLoss
                                 ? Math.Min(member.BattleChara.MaxMp, member.CurrentMP - effValue)
@@ -152,7 +169,7 @@ public static class ActionWatching
                     // Event: Status Gain (Source)
                     if (effType is ActionEffectType.ApplyStatusEffectSource)
                     {
-                        if (partyMembers.TryGetValue(effObjectId, out var member))
+                        if (TryFindPartyMember(partyMembers, effObjectId, out var member))
                         {
                             member.BuffsGainedAt[effValue] = currentTick;
                         }
@@ -161,18 +178,13 @@ public static class ActionWatching
                     // Event: Status Gain (Target)
                     if (effType is ActionEffectType.ApplyStatusEffectTarget)
                     {
-                        if (ICDTracker.Trackers.TryGetFirst(x => x.StatusID == effValue && x.GameObjectId == effObjectId, out var icd))
-                        {
-                            icd.ICDClearedTime = dateNow + TimeSpan.FromSeconds(60);
-                            icd.TimesApplied += 1;
-                        }
-                        else ICDTracker.Trackers.Add(new(effValue, effObjectId, TimeSpan.FromSeconds(60)));
+                        ICDTracker.RecordApplied(effValue, effObjectId, dateNow, TimeSpan.FromSeconds(60));
                     }
                 }
             }
 
-            // Skip Mounting or Consumables
-            if (actionType is ActionType.Mount or ActionType.Item)
+            // 以下的紀錄以 Action 表 ID 為鍵；坐騎、道具、重要道具的 ID 屬於別的表（重要道具在戰鬥中也會用到）。
+            if (actionType is ActionType.Mount or ActionType.Item or ActionType.EventItem)
                 return;
 
             // Event: Cast By Player (Excl. Auto-Attacks)
@@ -247,6 +259,8 @@ public static class ActionWatching
             {
                 ActionTimestamps[actionId] = currentTick;
                 UsedOnDict[(actionId, targetObjectId)] = currentTick;
+                if (BmrManualPushGuard.HasPending && ActionSheet.TryGetValue(actionId, out var sentRow))
+                    BmrManualPushGuard.NoteSent(sentRow.CooldownGroup);
             }
 
             // Update Trackers
@@ -268,14 +282,15 @@ public static class ActionWatching
                 $"Params: [{a5}, {a6}, {a7}, {a8}, {a9}]"
             );
 #endif
-
-            SendActionHook!.Original(targetObjectId, actionType, actionId, sequence, a5, a6, a7, a8, a9);
         }
         catch (Exception ex)
         {
             Svc.Log.Error(ex, "SendActionDetour");
-            SendActionHook!.Original(targetObjectId, actionType, actionId, sequence, a5, a6, a7, a8, a9);
         }
+
+        // fail-closed：Original 刻意放在 try 外面、只出現一次：寫在 try 裡又在 catch 重複的話，
+        // Original 自己（或 catch 裡的 log）擲例外時動作會被送第二次。我們自己的記帳失敗絕不可以改變遊戲做的事。
+        SendActionHook!.OriginalDisposeSafe(targetObjectId, actionType, actionId, sequence, a5, a6, a7, a8, a9);
     }
 
     /// <summary> Checks if at least two abilities were used between GCDs. </summary>
@@ -320,22 +335,43 @@ public static class ActionWatching
         UseActionHook?.Dispose();
     }
 
+    // 型別初始化不可以擲（擲了之後每次碰到這個型別都是 TypeInitializationException）：
+    // 三個 hook 各自解不到就留 null、只停掉該項。detour 只在自己的 hook 建立並啟用後才會被呼叫。
     static unsafe ActionWatching()
     {
-        ReceiveActionEffectHook ??= Svc.Hook.HookFromAddress<ReceiveActionEffectDelegate>(Addresses.Receive.Value, ReceiveActionEffectDetour);
-        SendActionHook ??= Svc.Hook.HookFromSignature<SendActionDelegate>("48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 48 8B E9 41 0F B7 D9", SendActionDetour);
-        UseActionHook ??= Svc.Hook.HookFromAddress<UseActionDelegate>(ActionManager.Addresses.UseAction.Value, UseActionDetour);
+        ReceiveActionEffectHook ??= GameFunctionGuard.HookFromAddress<ReceiveActionEffectDelegate>((nint)Addresses.Receive.Value, ReceiveActionEffectDetour,
+            "ActionEffectHandler.Receive", "技能命中的追蹤（上一個技能、連段與插入計數、隊員血量預估）；循環判斷會失準");
+        SendActionHook ??= GameFunctionGuard.HookFromSignature<SendActionDelegate>("48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 48 81 EC ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 48 8B E9 41 0F B7 D9", SendActionDetour,
+            "SendAction", "技能送出的追蹤（技能使用時間、開場循環進度、忍者結印狀態）；循環判斷會失準");
+        UseActionHook ??= GameFunctionGuard.HookFromAddress<UseActionDelegate>((nint)ActionManager.Addresses.UseAction.Value, UseActionDetour,
+            "ActionManager.UseAction", "效能模式的技能替換與技能目標重導");
     }
 
     /// <summary> Handles logic when an action is used. </summary>
+    // fail-closed：Original 只呼叫一次，而且在所有 try 之外。
+    // Original 之後才擲的例外（最可能是落地目標那一行的 ActionManager.Instance()：特徵碼對不上時擲 InvalidOperationException）
+    // 不可以讓 catch 把動作再送一次；Original 之前會擲的是 ActionSheet[replacedWith]（字典索引子，不認得的技能擲 KeyNotFoundException）。
+    // 失敗時退回遊戲原本要求的技能與目標＝不替換連段、不重定向。
     private unsafe static bool UseActionDetour(ActionManager* actionManager, ActionType actionType, uint actionId, ulong targetId, uint extraParam, ActionManager.UseActionMode mode, uint comboRouteId, bool* outOptAreaTargeted)
     {
-        try
+        var requestedActionId = actionId; //What the game asked for, used to roll back if our logic throws
+        var requestedTargetId = targetId;
+        var changed = false;
+        ManualPressDiag.Press press = default;
+        var onFramework = actionType is ActionType.Action or ActionType.Ability &&
+                          FrameworkThreadGate.Check("UseAction");
+        var ownBmrPush = false;
+        uint ownBmrAction = 0;
+        if (onFramework)
+            LastSendHeldForManual = false;
+
+        if (onFramework)
         {
-            if (actionType is ActionType.Action or ActionType.Ability)
+            try
             {
                 var original = actionId; //Save the original action, do not modify
                 var originalTargetId = targetId; //Save the original target, do not modify
+                CustomComboPreset? perfPreset = null;
 
                 if (Service.Configuration.ActionChanging && Service.Configuration.PerformanceMode) //Performance mode only logic, to modify the actionId
                 {
@@ -345,12 +381,16 @@ public static class ActionWatching
                         if (combo.TryInvoke(actionId, out result))
                         {
                             actionId = Service.ActionReplacer.LastActionInvokeFor[actionId] = result; //Sets actionId and the LastActionInvokeFor dictionary entry to the result of the combo
+                            perfPreset = combo.Preset;
                             break;
                         }
                     }
                 }
 
-                var changed = CheckForChangedTarget(original, ref targetId,
+                if (ManualPressDiag.Active)
+                    press = ManualPressDiag.Begin(actionManager, mode, original, actionId, perfPreset);
+
+                changed = CheckForChangedTarget(original, ref targetId,
                     out var replacedWith); //Passes the original action to the retargeting framework, outputs a targetId and a replaced action
 
                 var areaTargeted = ActionSheet[replacedWith].TargetArea;
@@ -361,32 +401,130 @@ public static class ActionWatching
                             .FirstOrDefault(x => x.GameObjectId == targetId)
                             .Struct()))
                         targetId = originalTargetId;
-
-                //Important to pass actionId here and not replaced. Performance mode = result from earlier, which could be modified. Non-performance mode = original action, which gets modified by the hook. Same result.
-                var hookResult = UseActionHook.Original(actionManager, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
-
-                // If the target was changed, support changing the target for ground actions, too
-                if (changed)
-                    ActionManager.Instance()->AreaTargetingExecuteAtObject =
-                        targetId;
-
-                return hookResult;
             }
-            else
+            catch (Exception ex)
             {
-                return UseActionHook.Original(actionManager, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
+                Svc.Log.Error(ex, "UseActionDetour");
+                actionId = requestedActionId;
+                targetId = requestedTargetId;
+                changed = false;
             }
         }
-        catch (Exception ex)
+
+        if (onFramework && actionType is ActionType.Action && mode == ActionManager.UseActionMode.None &&
+            (AutoRotationController.InRotation || ManualPressDiag.OwnSendOutsideRotation))
         {
-            Svc.Log.Error(ex, "UseActionDetour");
-            return UseActionHook.Original(actionManager, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
+            try
+            {
+                if (ConflictingPluginsChecks.BossModReborn.ManualQueueTakeover)
+                {
+                    ownBmrAction = QueuedAsAction(actionId);
+                    var now = Environment.TickCount64;
+                    // 回 false＝與 BMR 收進佇列時相同；呼叫端照 ActionAccepted 當成已排入。
+                    if (BmrManualPushGuard.HasPending && ActionSheet.TryGetValue(ownBmrAction, out var ownRow) &&
+                        BmrManualPushGuard.ShouldHold(ownRow.CooldownGroup, now, out var manualAction, out var manualAge))
+                    {
+                        LastSendHeldForManual = true;
+                        ManualPressDiag.NoteManualHold(manualAction, ownBmrAction, manualAge);
+                        return false;
+                    }
+                    if (BmrOwnPushGuard.ShouldHold(ownBmrAction, targetId, now, ActionTimestamps))
+                        return false;
+                    ownBmrPush = true;
+                }
+            }
+            catch (Exception ex)
+            {
+                ownBmrPush = false;
+                ReportOwnPushGuardFailure(ex);
+            }
         }
+
+        //Important to pass actionId here and not replaced. Performance mode = result from earlier, which could be modified. Non-performance mode = original action, which gets modified by the hook. Same result.
+        var hookResult = UseActionHook.OriginalDisposeSafe(actionManager, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
+
+        if (press.Valid)
+            ManualPressDiag.End(in press, actionManager, hookResult);
+
+        if (ownBmrPush && !hookResult)
+        {
+            try
+            {
+                BmrOwnPushGuard.NoteQueued(ownBmrAction, targetId, IsGcdForQueue(ownBmrAction), Environment.TickCount64);
+            }
+            catch (Exception ex)
+            {
+                ReportOwnPushGuardFailure(ex);
+            }
+        }
+        else if (!hookResult && onFramework && actionType is ActionType.Action && mode == ActionManager.UseActionMode.None &&
+                 !AutoRotationController.InRotation && !ManualPressDiag.OwnSendOutsideRotation)
+        {
+            try
+            {
+                // 玩家（或別的插件）按的、BMR 收進佇列：之後自己的送出不碰同一冷卻群組，免得把它換掉。
+                if (ConflictingPluginsChecks.BossModReborn.ManualQueueTakeover)
+                {
+                    var manual = QueuedAsAction(actionId);
+                    if (ActionSheet.TryGetValue(manual, out var row))
+                        BmrManualPushGuard.NoteManual(manual, row.CooldownGroup, targetId, IsGcdForQueue(manual), Environment.TickCount64);
+                }
+            }
+            catch (Exception ex)
+            {
+                ReportOwnPushGuardFailure(ex);
+            }
+        }
+
+        // If the target was changed, support changing the target for ground actions, too
+        if (changed)
+        {
+            try
+            {
+                ActionManager.Instance()->AreaTargetingExecuteAtObject =
+                    targetId;
+            }
+            catch (Exception ex)
+            {
+                // The action has already been sent at this point; all we lose is the ground-target fixup.
+                Svc.Log.Error(ex, "UseActionDetour (ground target)");
+            }
+        }
+
+        return hookResult;
+    }
+
+    /// <summary> 上一次（框架執行緒上的）UseAction 是不是因為玩家手動排的同群組技能被擋下、沒有送進 BMR。 </summary>
+    internal static bool LastSendHeldForManual;
+
+    // BMR 排的是遊戲換過之後的技能（它呼叫 GetAdjustedActionId，也就是我們的快捷列替換）；效能模式下 actionId 已經換過。
+    private static uint QueuedAsAction(uint actionId) =>
+        !Service.Configuration.PerformanceMode &&
+        Service.ActionReplacer.LastActionInvokeFor.TryGetValue(actionId, out var adjusted) && adjusted != 0
+            ? adjusted
+            : actionId;
+
+    // 與 BMR 判 GCD 的方式相同：主或額外冷卻群組是 58。查不到的當 GCD（期限短，保守）。
+    private static bool IsGcdForQueue(uint actionId) =>
+        !ActionSheet.TryGetValue(actionId, out var row) ||
+        row.CooldownGroup == 58 || row.AdditionalCooldownGroup == 58;
+
+    private static bool _ownPushGuardFailed;
+
+    // 記帳失敗只會讓那一次退回「照舊送出」，不影響出招；只記一次。
+    private static void ReportOwnPushGuardFailure(Exception ex)
+    {
+        if (_ownPushGuardFailed)
+            return;
+        _ownPushGuardFailed = true;
+        Svc.Log.Warning($"[WrathCombo] BMR 佇列重送防護失敗，該次照舊送出（本次載入只記這一則）：{ex.GetType().Name}: {ex.Message}");
     }
 
     private static bool CheckForChangedTarget(uint actionId, ref ulong targetObjectId, out uint replacedWith)
     {
         replacedWith = actionId;
+        if (AutoRotationController.IsRdmAutoRezTarget(actionId, targetObjectId))
+            return false;
         if (!P.ActionRetargeting.TryGetTargetFor(actionId, out var target, out replacedWith) ||
             target is null)
             return false;
@@ -426,7 +564,7 @@ public static class ActionWatching
 
     public static void Disable()
     {
-        ReceiveActionEffectHook.Disable();
+        ReceiveActionEffectHook?.Disable();
         SendActionHook?.Disable();
         UseActionHook?.Disable();
         Svc.Condition.ConditionChange -= ResetActions;

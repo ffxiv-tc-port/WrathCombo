@@ -7,7 +7,9 @@ using Dalamud.Game.ClientState.Statuses;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
+using MitPolicy = WrathCombo.Data.RaidwideMitigationPolicy;
 
 // ReSharper disable AccessToStaticMemberViaDerivedType
 // ReSharper disable ConditionIsAlwaysTrueOrFalse
@@ -93,8 +95,7 @@ internal partial class WHM
                 action = DivineBenison;
                 enabled = IsEnabled(CustomComboPreset.WHM_STHeals_Benison) &&
                           BenisonShield == null &&
-                          GetRemainingCharges(DivineBenison) >
-                          Config.WHM_STHeals_BenisonCharges &&
+                          PoolAllows(DivineBenison, Config.WHM_STHeals_BenisonCharges) &&
                           (!Config.WHM_STHeals_BenisonWeave || CanWeave());
                 return Config.WHM_STHeals_BenisonHP;
             case 3:
@@ -247,14 +248,14 @@ internal partial class WHM
     {
         return IsEnabled(CustomComboPreset.WHM_Raidwide_Asylum) &&
                ActionReady(Asylum) &&
-               CanWeave() && RaidWideCasting();
+               CanWeave() && MitPolicy.Due(Asylum, 24f);
     }
 
     internal static bool RaidwideTemperance()
     {
         return IsEnabled(CustomComboPreset.WHM_Raidwide_Temperance) &&
                ActionReady(OriginalHook(Temperance)) &&
-               CanWeave() && RaidWideCasting();
+               CanWeave() && MitPolicy.Due(OriginalHook(Temperance), 20f);
     }
 
     internal static bool RaidwideLiturgyOfTheBell()
@@ -262,7 +263,7 @@ internal partial class WHM
         return IsEnabled(CustomComboPreset.WHM_Raidwide_LiturgyOfTheBell) &&
                ActionReady(LiturgyOfTheBell) &&
                !HasStatusEffect(Buffs.LiturgyOfTheBell) &&
-               RaidWideCasting() && CanWeave();
+               CanWeave() && MitPolicy.Due(LiturgyOfTheBell, 20f);
     }
 
     #endregion
@@ -287,6 +288,53 @@ internal partial class WHM
     internal static bool FullLily => gauge.Lily == 3;
     internal static bool AlmostFullLily => gauge is { Lily: 2, LilyTimer: >= 17000 };
     internal static bool BloodLilyReady => gauge.BloodLily == 3;
+
+    internal static bool SolaceForLilyOvercap =>
+        WhmPolicy.SolaceCoversLilyOvercap(LevelChecked(AfflatusRapture), LevelChecked(AfflatusMisery), gauge.BloodLily) &&
+        ActionReady(AfflatusSolace);
+
+    internal static bool AssizeInReach => HasBattleTarget() && InActionRange(Assize);
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 白魔接爆發控制的轉接物件（幻術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new WhmBurstJob();
+
+    private sealed class WhmBurstJob : IBurstJob
+    {
+        public string JobName => "白魔道士";
+
+        public BurstProfile Profile => WhmBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.WHM_Burst_Participate, row, Config.WHM_Burst_HoldFrom, Config.WHM_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"{PresenceOfMind.ActionName()}{CooldownText(PresenceOfMind)}｜{Assize.ActionName()}{CooldownText(Assize)}｜" +
+            $"百合 {gauge.Lily}｜血百合 {gauge.BloodLily}";
+
+        private static string CooldownText(uint id) =>
+            LevelChecked(id) ? $"冷卻 {GetCooldownRemainingTime(id):F1} 秒" : "未學";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。只給輸出分支用。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>WHM_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(WhmBurstPolicy.Profile) : Config.WHM_Burst_Hold;
+
+    internal static bool BurstHeld(in BurstContext ctx, bool[] on, WhmBurstPolicy.Slot slot) =>
+        WhmBurstPolicy.Held(ctx, on, slot);
+
+    internal static bool LilyDumpAllowed(in BurstContext ctx, bool[] on) =>
+        ctx.Mode != BurstMode.Hold || WhmBurstPolicy.LilyDumpAllowed(ctx, on, gauge.BloodLily);
 
     #endregion
 

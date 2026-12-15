@@ -4,7 +4,7 @@ using ECommons.GameFunctions;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.System.Framework;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -40,8 +40,15 @@ internal abstract partial class CustomComboFunctions
         if ((optionalTarget ?? CurrentTarget) is not IBattleChara chara)
             return false;
 
-        return ActionWatching.BNPCSheet.TryGetValue(chara.DataId, out var charaSheet) && charaSheet.Rank is 2 or 6;
+        return ActionWatching.BNPCSheet.TryGetValue(chara.BaseId, out var charaSheet) && charaSheet.Rank is 2 or 6;
     }
+
+    /// <summary>
+    ///     目標（預設目前目標）照最近的掉血速度還能活幾秒，見 <see cref="TimeToKill" />。
+    ///     估不出來（樣本不足、血量沒降、不是敵對 NPC）回 false：呼叫端一律當「照舊」，不要當成快死或不會死。
+    /// </summary>
+    internal static bool TryGetTimeToKill(out float seconds, IGameObject? optionalTarget = null) =>
+        TimeToKill.TryGetSeconds(optionalTarget ?? CurrentTarget, out seconds);
 
     /// <summary> Checks if an object is quest-related. Defaults to CurrentTarget unless specified. </summary>
     internal static unsafe bool IsQuestMob(IGameObject? optionalTarget = null)
@@ -72,7 +79,7 @@ internal abstract partial class CustomComboFunctions
         if ((optionalTarget ?? CurrentTarget) is not IBattleChara chara || HasStatusEffect(3808, chara, true))
             return false;
 
-        return ActionWatching.BNPCSheet.TryGetValue(chara.DataId, out var charaSheet) && !charaSheet.IsOmnidirectional;
+        return ActionWatching.BNPCSheet.TryGetValue(chara.BaseId, out var charaSheet) && !charaSheet.IsOmnidirectional;
     }
 
     /// <summary>
@@ -121,11 +128,10 @@ internal abstract partial class CustomComboFunctions
 
         float minThreshold = Math.Clamp(minCastPercent ?? (float)Service.Configuration.InterruptDelay, 0f, 1f);
 
-        return chara.CurrentCastTime >= chara.TotalCastTime * minThreshold;
+        return chara.CurrentCastTime >= chara.TotalCastTime * minThreshold &&
+               DeepDungeonInterruptFilter.Allows(chara) &&
+               !MechanicHints.InterruptHeldByReservation(chara);
     }
-
-    /// <summary> Gets all bosses from the object table. </summary>
-    internal static IEnumerable<IBattleChara> NearbyBosses => Svc.Objects.OfType<IBattleChara>().Where(x => x.ObjectKind == ObjectKind.BattleNpc && TargetIsBoss(x));
 
     #endregion
 
@@ -231,11 +237,15 @@ internal abstract partial class CustomComboFunctions
     ///     <see cref="PluginConfiguration.IgnoredNPCs"/> list. <br />
     ///     (Optional, defaults to false)
     /// </param>
+    /// <param name="engagedOnly">
+    ///     只算已在戰鬥中的敵人，以及 <paramref name="target" /> 本身（見 <see cref="DeepDungeonAoeSpare" />）。
+    ///     (Optional, defaults to false)
+    /// </param>
     /// <returns>
     ///     Number of enemies within the specified action's range.
     /// </returns>
     public static int NumberOfEnemiesInRange
-        (uint aoeSpell, IGameObject? target = null, bool checkIgnoredList = false)
+        (uint aoeSpell, IGameObject? target = null, bool checkIgnoredList = false, bool engagedOnly = false)
     {
         if (!ActionWatching.ActionSheet.TryGetValue(aoeSpell, out var sheetSpell))
             return 0;
@@ -249,14 +259,15 @@ internal abstract partial class CustomComboFunctions
         {
             1 => 1,
             2 => sheetSpell.CanTargetSelf
-                ? NumberOfObjectsInRange<SelfCircle>(sheetSpell.EffectRange,
-                    checkIgnoredList: checkIgnoredList)
+                ? NumberOfObjectsInRange<SelfCircle>(sheetSpell.EffectRange, target,
+                    checkIgnoredList: checkIgnoredList, engagedOnly: engagedOnly)
                 : NumberOfObjectsInRange<Circle>(sheetSpell.EffectRange, target,
-                    checkIgnoredList: checkIgnoredList),
+                    checkIgnoredList: checkIgnoredList, engagedOnly: engagedOnly),
             3 => NumberOfObjectsInRange<Cone>(sheetSpell.Range, target,
-                checkIgnoredList: checkIgnoredList),
+                checkIgnoredList: checkIgnoredList,
+                coneHalfAngleDeg: ConeShapes.HalfAngleDeg(sheetSpell.RowId), engagedOnly: engagedOnly),
             4 => NumberOfObjectsInRange<Line>(sheetSpell.Range, target,
-                sheetSpell.XAxisModifier, checkIgnoredList: checkIgnoredList),
+                sheetSpell.XAxisModifier, checkIgnoredList: checkIgnoredList, engagedOnly: engagedOnly),
             _ => 0,
         };
 
@@ -299,7 +310,8 @@ internal abstract partial class CustomComboFunctions
                     enemies: false),
             // No current cones or lines for allies, but may as well have them here
             3 => NumberOfObjectsInRange<Cone>(sheetSpell.Range, target,
-                enemies: false),
+                enemies: false,
+                coneHalfAngleDeg: ConeShapes.HalfAngleDeg(sheetSpell.RowId)),
             4 => NumberOfObjectsInRange<Line>(sheetSpell.Range, target,
                 sheetSpell.XAxisModifier, enemies: false),
             _ => 0,
@@ -325,7 +337,17 @@ internal abstract partial class CustomComboFunctions
         RaycastHit hit;
         var flags = stackalloc int[] { 0x4000, 0, 0x4000, 0 };
 
-        return !Framework.Instance()->BGCollisionModule->RaycastMaterialFilter(&hit, &sourcePos, &direction, distance, 1, flags);
+        // Framework.Instance() 是 isPointer:true 的 [StaticAddress]：回的是全域指標槽的內容，遊戲還沒建好／正在拆掉 Framework 時合法為 null；
+        // BGCollisionModule 也只是普通指標欄位，場景載入前同樣可能是 null。
+        // 每幀熱路徑（AutoRotationController 逐一篩選候選目標時呼叫），所以刻意不寫 log。
+        // fail-closed：拿不到碰撞模組就回 false＝「沒有視線」，這幀不把該目標選進來、不出手；
+        // 回 true 等於在零依據下宣稱「看得到」，會讓 rotation 對著牆後的目標放技能。
+        var framework = Framework.Instance();
+        var collision = framework != null ? framework->BGCollisionModule : null;
+        if (collision == null)
+            return false;
+
+        return !collision->RaycastMaterialFilter(&hit, &sourcePos, &direction, distance, 1, flags);
     }
 
     #endregion
@@ -428,6 +450,13 @@ internal abstract partial class CustomComboFunctions
     ///     Whether enemy targets are what is searched;
     ///     if <see langword="false" /> then will search for allies instead.
     /// </param>
+    /// <param name="coneHalfAngleDeg">
+    ///     Half-angle of the cone in degrees - Only for Cone AoEs.
+    ///     (Optional, defaults to <see cref="ConeShapes.DefaultHalfAngleDeg"/>)
+    /// </param>
+    /// <param name="engagedOnly">
+    ///     只算已在戰鬥中的敵人與 <paramref name="target" /> 本身；<see cref="SelfCircle"/> 也看這個 target。
+    /// </param>
     /// <returns>
     ///     Number of enemies within the specified AoE shape.
     /// </returns>
@@ -440,7 +469,9 @@ internal abstract partial class CustomComboFunctions
         IGameObject? target = null,
         float width = 0f,
         bool checkIgnoredList = false,
-        bool enemies = true)
+        bool enemies = true,
+        float coneHalfAngleDeg = ConeShapes.DefaultHalfAngleDeg,
+        bool engagedOnly = false)
         where T : IAoeShape
     {
         // Bail if the player is not available
@@ -470,9 +501,9 @@ internal abstract partial class CustomComboFunctions
         if (typeof(T) == typeof(Cone))
             return targets.Count(o =>
                 GetTargetDistance(o) <= size &&
-                PointInCone(o.Position - player.Position,
+                HitboxInCone(player.Position,
                     PositionalMath.GetDirection(player.Position, target.Position),
-                    45f));
+                    o.Position, o.HitboxRadius, coneHalfAngleDeg));
         
         // Line AoEs
         if (typeof(T) == typeof(Line))
@@ -498,7 +529,10 @@ internal abstract partial class CustomComboFunctions
                    o.IsHostile() &&
                    !TargetIsInvincible(o) &&
                    (!checkIgnoredList ||
-                    !Service.Configuration.IgnoredNPCs.ContainsKey(o.DataId));
+                    !Service.Configuration.IgnoredNPCs.ContainsKey(o.BaseId)) &&
+                   (!engagedOnly ||
+                    DeepDungeonAoeSpare.CountsTowardThreshold(true, DeepDungeonAoeSpare.InCombat(o),
+                        o.GameObjectId, target?.GameObjectId ?? 0));
         }
     }
 
@@ -518,9 +552,32 @@ internal abstract partial class CustomComboFunctions
     #endregion
 
     #region Point in Cone
+    // halfAngle 以弧度解讀；我方錐形計數已改走 HitboxInCone，保留給外部參考。
     public static bool PointInCone(Vector3 offsetFromOrigin, Vector3 direction, float halfAngle)
     {
         return Vector3.Dot(Vector3.Normalize(offsetFromOrigin), direction) > MathF.Cos(halfAngle);
+    }
+
+    /// <summary>
+    ///     半徑 <paramref name="radius" /> 的圓（對方 hitbox）是否碰到以 <paramref name="origin" /> 為頂點、
+    ///     朝 <paramref name="direction" />、半角 <paramref name="halfAngleDeg" />（度）的錐形；只看水平面（X、Z），不判射程。
+    ///     頂點落在圓內一律算碰到；方向在水平面上長度為 0 時回 false。不產生 NaN。
+    /// </summary>
+    public static bool HitboxInCone(Vector3 origin, Vector3 direction, Vector3 position, float radius, float halfAngleDeg)
+    {
+        var offset = new Vector2(position.X - origin.X, position.Z - origin.Z);
+        var r = MathF.Max(radius, 0f);
+        var dist = offset.Length();
+        if (dist <= r)
+            return true;
+
+        var dir = new Vector2(direction.X, direction.Z);
+        var dirLen = dir.Length();
+        if (dirLen <= float.Epsilon)
+            return false;
+
+        var cos = Math.Clamp(Vector2.Dot(offset, dir) / (dist * dirLen), -1f, 1f);
+        return MathF.Acos(cos) <= PositionalMath.ToRadians(halfAngleDeg) + MathF.Asin(MathF.Min(1f, r / dist));
     }
     #endregion
 

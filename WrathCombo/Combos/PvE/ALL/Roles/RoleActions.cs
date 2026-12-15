@@ -117,11 +117,14 @@ internal static partial class RoleActions
         public static bool CanPeloton() =>
             ActionReady(Peloton);
 
+        // 深宮改打：目前目標不該打時，被標記的施放者也算（送出時由 DeepDungeonInterruptFilter 換技能目標）。
         public static bool CanHeadGraze(CustomComboPreset preset, WeaveTypes weave = WeaveTypes.None) =>
-            IsEnabled(preset) && CanInterruptEnemy() && ActionReady(HeadGraze) && CheckWeave(weave);
+            IsEnabled(preset) && (CanInterruptEnemy() || DeepDungeonInterruptFilter.RetargetCaster(HeadGraze) is not null) &&
+            ActionReady(HeadGraze) && CheckWeave(weave);
 
         public static bool CanHeadGraze(bool simpleMode, WeaveTypes weave = WeaveTypes.None) =>
-            simpleMode && CanInterruptEnemy() && ActionReady(HeadGraze) && CheckWeave(weave);
+            simpleMode && (CanInterruptEnemy() || DeepDungeonInterruptFilter.RetargetCaster(HeadGraze) is not null) &&
+            ActionReady(HeadGraze) && CheckWeave(weave);
     }
 
     public static class Melee
@@ -149,6 +152,16 @@ internal static partial class RoleActions
 
         public static bool CanLegSweep() =>
             ActionReady(LegSweep);
+
+        /// <summary>
+        ///     近戰自動掃腿：只在 BossMod(Reborn) 標記目前目標這一發該暈眩時，oGCD 窗內、射程內、冷卻好、遞減未滿才成立。
+        /// </summary>
+        /// <remarks>刻意不對沒標記的讀條出手（使用者要求危險性低的省下來）；標記判定放最後，只有真的要放時才記 log。</remarks>
+        public static bool CanLegSweepMarkedCast() =>
+            CanLegSweep() && TargetIsCasting() && CanWeave() && InActionRange(LegSweep) &&
+            (ICDTracker.StatusIsExpired(All.Debuffs.Stun, CurrentTarget.GameObjectId) || ICDTracker.NumberOfTimesApplied(All.Debuffs.Stun, CurrentTarget.GameObjectId) < 3) &&
+            !MechanicHints.StunHeldByReservation(CurrentTarget) &&
+            MechanicHints.StunMarkedForLegSweep(CurrentTarget);
 
         public static bool CanBloodBath(int healthPercent) =>
             ActionReady(Bloodbath) && PlayerHealthPercentageHp() <= healthPercent;
@@ -182,7 +195,12 @@ internal static partial class RoleActions
             ActionReady(Rampart) && PlayerHealthPercentageHp() <= healthPercent;
 
         public static bool CanLowBlow() =>
-            ActionReady(LowBlow) && TargetIsCasting() && (ICDTracker.StatusIsExpired(All.Debuffs.Stun, CurrentTarget.GameObjectId) || ICDTracker.NumberOfTimesApplied(All.Debuffs.Stun, CurrentTarget.GameObjectId) < 3);
+            ActionReady(LowBlow) && TargetIsCasting() && (ICDTracker.StatusIsExpired(All.Debuffs.Stun, CurrentTarget.GameObjectId) || ICDTracker.NumberOfTimesApplied(All.Debuffs.Stun, CurrentTarget.GameObjectId) < 3) &&
+            !MechanicHints.StunHeldByReservation(CurrentTarget);
+
+        /// <summary>自動眩暈的首領排除：BMR 標記目前目標該眩暈時越過，否則照舊不暈首領、首領戰中不暈。</summary>
+        public static bool StunBossGuardPasses() =>
+            MechanicHints.StunOverridesBossCheck(CurrentTarget) || !TargetIsBoss() && !InBossEncounter();
 
         public static bool CanProvoke() =>
             ActionReady(Provoke);
@@ -194,6 +212,25 @@ internal static partial class RoleActions
             (checkTargetForDebuff && !HasStatusEffect(Debuffs.Reprisal, CurrentTarget, true) || !checkTargetForDebuff) &&
             (enemyCount is null ? InActionRange(Reprisal) : NumberOfEnemiesInRange(Reprisal) >= enemyCount) &&
             ActionReady(Reprisal) && PlayerHealthPercentageHp() <= healthPercent && CanApplyStatus(CurrentTarget, Debuffs.Reprisal);
+
+        /// <summary>
+        ///     騎士／戰士／絕槍戰士自動循環的雪仇：有隊伍的首領戰不看血量（見 <see cref="TankReprisalPolicy" />），單人與雜兵用 <paramref name="legacyHealthPercent" />。
+        ///     成立時呼叫端要在條件鏈最後接 <see cref="ReprisalTimingAllows" />(<paramref name="raidwideTiming" />)。
+        /// </summary>
+        /// <remarks>雪仇沒轉好就不查首領戰與隊伍（要掃物件表），此時 <paramref name="raidwideTiming" /> 為假、本式也必為假。</remarks>
+        public static bool CanReprisalBossAware(int legacyHealthPercent, out bool raidwideTiming, int? enemyCount = null, bool checkTargetForDebuff = true)
+        {
+            var boss = ActionReady(Reprisal) && InBossEncounter();
+            raidwideTiming = TankReprisalPolicy.UsesRaidwideTiming(boss, boss ? GetPartyMembers().Count : 0);
+            return CanReprisal(TankReprisalPolicy.HealthThreshold(raidwideTiming, legacyHealthPercent), enemyCount, checkTargetForDebuff);
+        }
+
+        /// <summary>有隊伍的首領戰：照 BMR 全體傷害預告（沒有預告＝看敵方全體範圍詠唱）；其餘恆真。</summary>
+        public static bool ReprisalTimingAllows(bool raidwideTiming) =>
+            TankReprisalPolicy.TimingAllows(raidwideTiming, ReprisalRaidwideDue);
+
+        // 持續時間給各等級最短值 10 秒（98 級起 15 秒），與暗黑騎士同一接法。
+        private static readonly System.Func<bool> ReprisalRaidwideDue = () => RaidwideMitigationPolicy.Due(Reprisal, 10f);
 
         public static bool CanShirk() =>
             ActionReady(Shirk);

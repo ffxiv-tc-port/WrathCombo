@@ -1,11 +1,13 @@
 ﻿#region Dependencies
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using System;
 using System.Collections.Generic;
 using WrathCombo.Combos.PvE.Content;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
 #endregion
@@ -299,7 +301,7 @@ internal partial class GNB : Tank
     internal static int MaxCartridges() => TraitLevelChecked(Traits.CartridgeChargeII) ? 3 : TraitLevelChecked(Traits.CartridgeCharge) ? 2 : 0;
     internal static uint GetVariantAction()
     {
-        if (Variant.CanCure(CustomComboPreset.GNB_Variant_Cure, Config.GNB_VariantCure))
+        if (Variant.CanCure(CustomComboPreset.GNB_Variant_Cure, GnbPolicy.VariantCureHealth(Config.GNB_VariantCure)))
             return Variant.Cure;
         if (Variant.CanSpiritDart(CustomComboPreset.GNB_Variant_SpiritDart) && CanWeave())
             return Variant.SpiritDart;
@@ -380,32 +382,104 @@ internal partial class GNB : Tank
     #endregion
 
     #region Rotation
-    internal static bool ShouldUseNoMercy
+    internal static bool ShouldUseNoMercy => NoMercyReady(default);
+
+    /// <summary> 無情該放了；<paramref name="burst" />＝爆發時不等晶壤（其餘照舊）。 </summary>
+    private static bool NoMercyReady(in BurstContext burst)
     {
-        get
-        {
-            var minimum = NMcd < 0.6f && InCombat() && HasBattleTarget();
-            var three = (InOdd && (Ammo >= 2 || (ComboAction is BrutalShell && Ammo == 1))) || (!InOdd && Ammo != 3);
-            var two = TraitLevelChecked(Traits.CartridgeCharge) ? Ammo > 0 : NMcd < 0.6f;
-            var condition = minimum && (TraitLevelChecked(Traits.CartridgeChargeII) ? three : two);
-            return (SlowGNB && condition && CanWeave()) || (MidGNB && condition && (InOdd ? CanWeave() : CanLateWeave)) || (FastGNB && condition && CanLateWeave);
-        }
+        var minimum = NMcd < 0.6f && InCombat() && HasBattleTarget();
+        var three = (InOdd && (Ammo >= 2 || (ComboAction is BrutalShell && Ammo == 1))) || (!InOdd && Ammo != 3);
+        var two = TraitLevelChecked(Traits.CartridgeCharge) ? Ammo > 0 : NMcd < 0.6f;
+        var condition = minimum && GnbBurstPolicy.NoMercyCartridgeOk(burst, TraitLevelChecked(Traits.CartridgeChargeII) ? three : two);
+        return (SlowGNB && condition && CanWeave()) || (MidGNB && condition && (InOdd ? CanWeave() : CanLateWeave)) || (FastGNB && condition && CanLateWeave);
     }
     internal static bool ShouldUseBloodfest => HasBattleTarget() && CanWeave() && CanBF && Ammo == 0;
     internal static bool ShouldUseZone => CanZone && CanWeave() && NMcd is < 57.5f and > 17f;
     internal static bool ShouldUseBowShock => CanBow && CanWeave() && NMcd is < 57.5f and >= 40;
-    internal static bool ShouldUseContinuation => CanContinue && (HasStatusEffect(Buffs.ReadyToRip) || HasStatusEffect(Buffs.ReadyToTear) || HasStatusEffect(Buffs.ReadyToGouge) || 
+    internal static bool ShouldUseContinuation => CanContinue && InActionRange(JugularRip) && (HasStatusEffect(Buffs.ReadyToRip) || HasStatusEffect(Buffs.ReadyToTear) || HasStatusEffect(Buffs.ReadyToGouge) || 
         (LevelChecked(Hypervelocity) && HasStatusEffect(Buffs.ReadyToBlast) && (LevelChecked(DoubleDown) ? (SlowGNB ? NMcd is > 1.5f || CanDelayedWeave(0.6f, 0) : (FastGNB || MidGNB)) : !LevelChecked(DoubleDown))));
     internal static bool ShouldUseGnashingFang => CanGF && (NMcd is > 17 and < 35 || JustUsed(NoMercy, 6f));
     internal static bool ShouldUseDoubleDown => CanDD && HasNM && (IsOnCooldown(GnashingFang) || Ammo == 1);
     internal static bool ShouldUseSonicBreak => CanSB && ((IsOnCooldown(GnashingFang) || !LevelChecked(GnashingFang)) && (IsOnCooldown(DoubleDown) || !LevelChecked(DoubleDown)));
     internal static bool ShouldUseReignOfBeasts => CanReign && IsOnCooldown(GnashingFang) && IsOnCooldown(DoubleDown) && !HasStatusEffect(Buffs.ReadyToBreak) && GunStep == 0;
-    internal static bool ShouldUseBurstStrike => (CanBS && HasNM && IsOnCooldown(GnashingFang) && (IsOnCooldown(DoubleDown) || (!LevelChecked(DoubleDown) && Ammo > 0)) && !HasReign && GunStep == 0);
+    internal static bool ShouldUseBurstStrike => (CanBS && HasNM && GnbPolicy.GnashingFangSpentOrUnlearned(IsOnCooldown(GnashingFang), LevelChecked(GnashingFang)) && (IsOnCooldown(DoubleDown) || (!LevelChecked(DoubleDown) && Ammo > 0)) && !HasReign && GunStep == 0);
     internal static uint STCombo 
         => ComboTimer > 0 ? ComboAction == KeenEdge && LevelChecked(BrutalShell) ? BrutalShell : ComboAction == BrutalShell && LevelChecked(SolidBarrel)
         ? (Config.GNB_ST_Overcap_Choice == 0 && LevelChecked(BurstStrike) && Ammo == MaxCartridges() ? BurstStrike : SolidBarrel) : KeenEdge : KeenEdge;
-    internal static uint AOECombo => (ComboTimer > 0 && ComboAction == DemonSlice && LevelChecked(DemonSlaughter) && (Ammo != MaxCartridges() || Config.GNB_AoE_Overcap_Choice == 1)) ? DemonSlaughter : DemonSlice;
+    internal static uint AOECombo => GnbPolicy.AoEFallsBackToSingle(LevelChecked(DemonSlice)) ? STCombo : (ComboTimer > 0 && ComboAction == DemonSlice && LevelChecked(DemonSlaughter) && (Ammo != MaxCartridges() || Config.GNB_AoE_Overcap_Choice == 1)) ? DemonSlaughter : DemonSlice;
     internal static bool ShouldUseLightningShot => LevelChecked(LightningShot) && !InMeleeRange() && HasBattleTarget();
+    #endregion
+
+    #region 爆發控制
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 絕槍戰士接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new GnbBurstJob();
+
+    private sealed class GnbBurstJob : IBurstJob
+    {
+        public string JobName => "絕槍戰士";
+
+        public BurstProfile Profile => GnbBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.GNB_Burst_Participate, row, Config.GNB_Burst_HoldFrom, Config.GNB_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"晶壤 {Ammo}/{MaxCartridges()}｜無情冷卻 {NMcd:F1} 秒｜" +
+            $"烈牙 {(LevelChecked(GnashingFang) ? $"冷卻 {GetCooldownRemainingTime(GnashingFang):F1} 秒" : "未學")}｜" +
+            $"血壤 {(LevelChecked(Bloodfest) ? $"冷卻 {BFcd:F1} 秒" : "未學")}｜連段 {GunStep}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>GNB_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(GnbBurstPolicy.Profile) : Config.GNB_Burst_Hold;
+
+    /// <summary> 這一槽此刻要扣（保留階段、有勾、規則說要扣）；不在保留時恆為 false、不讀遊戲狀態。 </summary>
+    internal static bool BurstHeld(in BurstContext ctx, bool[] on, GnbBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, GnbBurstPolicy.Profile, (int)slot,
+            slot == GnbBurstPolicy.Slot.Cartridges
+                ? new HoldFacts(0, 0, 0f, GnbBurstPolicy.CartridgesAtCap(Ammo, MaxCartridges()))
+                : default);
+
+    private static bool Anchor(in BurstContext ctx, bool[] on, GnbBurstPolicy.Slot slot, bool legacy, bool openInBurst, out bool held)
+    {
+        held = BurstHeld(ctx, on, slot);
+        return GnbBurstPolicy.AnchorWaitOpen(ctx, BurstHeld(ctx, on, GnbBurstPolicy.Slot.NoMercy), held, legacy, openInBurst);
+    }
+
+    // 以下各式在 Auto（以及保留但沒勾）時與對應的 ShouldUse* 逐項相同。
+    internal static bool NoMercyFor(in BurstContext ctx, bool[] on) =>
+        NoMercyReady(ctx) && !BurstHeld(ctx, on, GnbBurstPolicy.Slot.NoMercy);
+
+    internal static bool BloodfestFor(in BurstContext ctx, bool[] on) =>
+        ShouldUseBloodfest && !BurstHeld(ctx, on, GnbBurstPolicy.Slot.Bloodfest);
+
+    internal static bool ZoneFor(in BurstContext ctx, bool[] on) =>
+        CanZone && CanWeave() && Anchor(ctx, on, GnbBurstPolicy.Slot.DangerZone, NMcd is < 57.5f and > 17f, true, out var held) && !held;
+
+    internal static bool BowShockFor(in BurstContext ctx, bool[] on) =>
+        CanBow && CanWeave() && Anchor(ctx, on, GnbBurstPolicy.Slot.BowShock, NMcd is < 57.5f and >= 40, true, out var held) && !held;
+
+    internal static bool GnashingFangFor(in BurstContext ctx, bool[] on) =>
+        CanGF && Anchor(ctx, on, GnbBurstPolicy.Slot.GnashingFang, NMcd is > 17 and < 35 || JustUsed(NoMercy, 6f), false, out var held) && !held;
+
+    internal static bool DoubleDownFor(in BurstContext ctx, bool[] on) =>
+        CanDD && Anchor(ctx, on, GnbBurstPolicy.Slot.DoubleDown, HasNM, false, out var held) && (IsOnCooldown(GnashingFang) || Ammo == 1) && !held;
+
+    internal static bool BurstStrikeFor(in BurstContext ctx, bool[] on) =>
+        CanBS && Anchor(ctx, on, GnbBurstPolicy.Slot.Cartridges, HasNM, false, out var held) &&
+        GnbPolicy.GnashingFangSpentOrUnlearned(IsOnCooldown(GnashingFang), LevelChecked(GnashingFang)) &&
+        (IsOnCooldown(DoubleDown) || (!LevelChecked(DoubleDown) && Ammo > 0)) && !HasReign && GunStep == 0 && !held;
+
+    /// <summary> 範圍：「在無情中」這類條件（倍攻、烈牙、命運之環）；<paramref name="slot" /> 不扣時才可能為真。 </summary>
+    internal static bool InNoMercyFor(in BurstContext ctx, bool[] on, GnbBurstPolicy.Slot slot) =>
+        Anchor(ctx, on, slot, HasNM, false, out var held) && !held;
     #endregion
 
     #region IDs
@@ -521,52 +595,54 @@ internal partial class GNB : Tank
     ///   The order of the list needs to match the order in
     ///   <see cref="CustomComboPreset" />.
     ///</summary>
-    ///<value>
+    ///<returns>
     ///   <c>Action</c> is the action to use.<br />
     ///   <c>Preset</c> is the preset to check if the action is enabled.<br />
     ///   <c>Logic</c> is the logic for whether to use the action.
-    ///</value>
+    ///</returns>
     ///<remarks>
     ///    Each logic check is already combined with checking if the preset is
     ///    enabled and if the action is <see cref="ActionReady(uint)">ready</see>
     ///    and <see cref="LevelChecked(uint)">level-checked</see>.<br />
     ///   Do not add any of these checks to <c>Logic</c>.
     ///</remarks>
-    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)[]
-        PrioritizedMitigation =>
-    [
+    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)
+        PrioritizedMitigation(int index) => index switch
+    {
+        // 只建被要求的那一格（快捷列 hook 路徑每次都呼叫）；OriginalHook 的格要在呼叫當下求值，不可改成靜態快取。
         //Heart of Corundum
-        (OriginalHook(HeartOfStone), CustomComboPreset.GNB_Mit_Corundum,
+        0 => (OriginalHook(HeartOfStone), CustomComboPreset.GNB_Mit_Corundum,
             () => !HasStatusEffect(Buffs.HeartOfCorundum) &&
                   !HasStatusEffect(Buffs.HeartOfStone) &&
                   PlayerHealthPercentageHp() <= Config.GNB_Mit_Corundum_Health),
         //Aurora
-        (Aurora, CustomComboPreset.GNB_Mit_Aurora,
+        1 => (Aurora, CustomComboPreset.GNB_Mit_Aurora,
             () => !(TargetIsFriendly() && HasStatusEffect(Buffs.Aurora, CurrentTarget, true) ||
                     !TargetIsFriendly() && HasStatusEffect(Buffs.Aurora, anyOwner: true)) &&
-                  GetRemainingCharges(Aurora) > Config.GNB_Mit_Aurora_Charges &&
+                  PoolAllows(Aurora, Config.GNB_Mit_Aurora_Charges) &&
                   PlayerHealthPercentageHp() <= Config.GNB_Mit_Aurora_Health),
         //Camouflage
-        (Camouflage, CustomComboPreset.GNB_Mit_Camouflage, () => true),
+        2 => (Camouflage, CustomComboPreset.GNB_Mit_Camouflage, () => true),
         //Reprisal
-        (Role.Reprisal, CustomComboPreset.GNB_Mit_Reprisal,
+        3 => (Role.Reprisal, CustomComboPreset.GNB_Mit_Reprisal,
             () => Role.CanReprisal(checkTargetForDebuff:false)),
         //Heart of Light
-        (HeartOfLight, CustomComboPreset.GNB_Mit_HeartOfLight,
+        4 => (HeartOfLight, CustomComboPreset.GNB_Mit_HeartOfLight,
             () => Config.GNB_Mit_HeartOfLight_PartyRequirement ==
                   (int)PartyRequirement.No ||
                   IsInParty()),
         //Rampart
-        (Role.Rampart, CustomComboPreset.GNB_Mit_Rampart,
+        5 => (Role.Rampart, CustomComboPreset.GNB_Mit_Rampart,
             () => Role.CanRampart(Config.GNB_Mit_Rampart_Health)),
         //Arm's Length
-        (Role.ArmsLength, CustomComboPreset.GNB_Mit_ArmsLength,
+        6 => (Role.ArmsLength, CustomComboPreset.GNB_Mit_ArmsLength,
             () => Role.CanArmsLength(Config.GNB_Mit_ArmsLength_EnemyCount,
                 Config.GNB_Mit_ArmsLength_Boss)),
         //Nebula
-        (OriginalHook(Nebula), CustomComboPreset.GNB_Mit_Nebula,
-            () => PlayerHealthPercentageHp() <= Config.GNB_Mit_Nebula_Health)
-    ];
+        7 => (OriginalHook(Nebula), CustomComboPreset.GNB_Mit_Nebula,
+            () => PlayerHealthPercentageHp() <= Config.GNB_Mit_Nebula_Health),
+        _ => throw new System.IndexOutOfRangeException()
+    };
 
     ///<summary>
     ///   Given the index of a mitigation in <see cref="PrioritizedMitigation" />,
@@ -587,10 +663,11 @@ internal partial class GNB : Tank
     private static bool CheckMitigationConfigMeetsRequirements
         (int index, out uint action)
     {
-        action = PrioritizedMitigation[index].Action;
+        var entry = PrioritizedMitigation(index);
+        action = entry.Action;
         return ActionReady(action) && LevelChecked(action) &&
-               PrioritizedMitigation[index].Logic() &&
-               IsEnabled(PrioritizedMitigation[index].Preset);
+               entry.Logic() &&
+               IsEnabled(entry.Preset);
     }
 
     #endregion

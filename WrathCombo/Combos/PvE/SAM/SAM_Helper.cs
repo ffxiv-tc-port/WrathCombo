@@ -1,5 +1,6 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using System;
 using System.Collections.Generic;
@@ -27,10 +28,31 @@ internal partial class SAM
     internal static int SenCount =>
         GetSenCount();
 
+    internal static float GCD => GetCooldown(OriginalHook(Hakaze)).CooldownTotal;
+
     internal static bool UseTsubame =>
         LevelChecked(TsubameGaeshi) &&
         (HasStatusEffect(Buffs.TendoKaeshiSetsugekkaReady) ||
-         (HasStatusEffect(Buffs.TsubameReady) && (SenCount is 3 || GetCooldownRemainingTime(Senei) > 33)));
+         (HasStatusEffect(Buffs.TsubameReady) && (SenCount is 3 || GetCooldownRemainingTime(Senei) > 33)) ||
+         SamPolicy.TsubameFallback(HasStatusEffect(Buffs.TsubameReady),
+             GetStatusEffectRemainingTime(Buffs.TsubameReady), GCD, InBossEncounter()));
+
+    /// <summary> 刃風／曉風之後的第二段（見 <see cref="SamPolicy.AfterHakaze" />）。 </summary>
+    internal static SamPolicy.SecondStep AfterHakaze(bool useGekko, bool useKasha, bool useYukikaze) =>
+        SamPolicy.AfterHakaze(
+            LevelChecked(Jinpu), LevelChecked(Shifu), LevelChecked(Gekko), LevelChecked(Kasha), LevelChecked(Yukikaze),
+            useGekko, useKasha, useYukikaze,
+            HasGetsu, HasKa, HasSetsu,
+            GetStatusEffectRemainingTime(Buffs.Fugetsu), GetStatusEffectRemainingTime(Buffs.Fuka), GCD);
+
+    /// <summary> 第二段對應的技能 ID；<see cref="SamPolicy.SecondStep.None" /> 回 0。 </summary>
+    internal static uint SecondStepAction(SamPolicy.SecondStep step) => step switch
+    {
+        SamPolicy.SecondStep.Yukikaze => Yukikaze,
+        SamPolicy.SecondStep.Jinpu => Jinpu,
+        SamPolicy.SecondStep.Shifu => Shifu,
+        _ => 0,
+    };
 
     internal static bool M6SReady =>
         !HiddenFeaturesData.IsEnabledWith(CustomComboPreset.SAM_Hid_M6SHoldSquirrelBurst, () =>
@@ -38,14 +60,18 @@ internal partial class SAM
 
     #region Meikyo
 
-    internal static bool UseMeikyo()
+    /// <param name="burstNow"> 爆發控制的爆發階段：前置條件（剛打完終結技等）照舊，只略過 7 輪計數與首領判斷這些時機。 </param>
+    internal static bool UseMeikyo(bool burstNow = false)
     {
-        float gcd = ActionManager.GetAdjustedRecastTime(ActionType.Action, Hakaze) / 100f;
+        float gcd = SamPolicy.RecastMsToSeconds(ActionManager.GetAdjustedRecastTime(ActionType.Action, Hakaze));
         int meikyoUsed = CombatActions.Count(x => x == MeikyoShisui);
 
         if (ActionReady(MeikyoShisui) && !HasStatusEffect(Buffs.Tendo) && !HasStatusEffect(Buffs.MeikyoShisui) &&
             (JustUsed(Gekko) || JustUsed(Kasha) || JustUsed(Yukikaze)))
         {
+            if (burstNow)
+                return true;
+
             if ((SAM_ST_Meikyo_Suboption == 0 || InBossEncounter() ||
                  IsEnabled(CustomComboPreset.SAM_ST_SimpleMode) && InBossEncounter()))
             {
@@ -74,6 +100,10 @@ internal partial class SAM
 
                     // reset meikyo
                     if (gcd >= 2.09f && meikyoUsed % 7 is 0 && JustUsed(Yukikaze))
+                        return true;
+
+                    if (SamPolicy.MeikyoOvercap(TraitLevelChecked(Traits.EnhancedMeikyoShishui),
+                            GetCooldownChargeRemainingTime(MeikyoShisui), GCD, GetCooldownRemainingTime(Senei)))
                         return true;
                 }
 
@@ -104,7 +134,7 @@ internal partial class SAM
             if (IsEnabled(CustomComboPreset.SAM_ST_AdvancedMode) &&
 
                 //Higanbana
-                ((SAM_ST_CDs_IaijutsuOption[0] &&
+                ((SAM_ST_CDs_IaijutsuOption_v2[0] &&
                   SenCount is 1 && GetTargetHPPercent() > higanbanaHPThreshold &&
                   (SAM_ST_Higanbana_Suboption == 0 || TargetIsBoss()) &&
                   CanApplyStatus(CurrentTarget, Debuffs.Higanbana) &&
@@ -112,11 +142,11 @@ internal partial class SAM
                    !HasStatusEffect(Debuffs.Higanbana, CurrentTarget))) ||
 
                  //Tenka Goken
-                 (SAM_ST_CDs_IaijutsuOption[1] && SenCount is 2 &&
+                 (SAM_ST_CDs_IaijutsuOption_v2[1] && SenCount is 2 &&
                   !LevelChecked(MidareSetsugekka)) ||
 
                  //Midare Setsugekka
-                 (SAM_ST_CDs_IaijutsuOption[2] && SenCount is 3 &&
+                 (SAM_ST_CDs_IaijutsuOption_v2[2] && SenCount is 3 &&
                   LevelChecked(MidareSetsugekka) && !HasStatusEffect(Buffs.TsubameReady))))
                 return true;
 
@@ -140,6 +170,76 @@ internal partial class SAM
 
         return false;
     }
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 武士接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new SamBurstJob();
+
+    private sealed class SamBurstJob : IBurstJob
+    {
+        public string JobName => "武士";
+
+        public BurstProfile Profile => SamBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(SAM_Burst_Participate, row, SAM_Burst_HoldFrom, SAM_Burst_BurstAt, out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"劍氣 {Kenki}｜閃 {SenCount}｜" +
+            $"明鏡止水 {(LevelChecked(MeikyoShisui) ? $"{GetRemainingCharges(MeikyoShisui)}/{GetMaxCharges(MeikyoShisui)} 次" : "未學")}｜" +
+            $"閃影／紅蓮冷卻 {(LevelChecked(Guren) ? $"{GetCooldownRemainingTime(LevelChecked(Senei) ? Senei : Guren):F1} 秒" : "未學")}｜" +
+            $"意氣衝天冷卻 {(LevelChecked(Ikishoten) ? $"{GetCooldownRemainingTime(Ikishoten):F1} 秒" : "未學")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>SAM_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(SamBurstPolicy.Profile) : SAM_Burst_Hold;
+
+    private static bool BurstHeld(in BurstContext ctx, bool[] on, SamBurstPolicy.Slot slot, in HoldFacts facts) =>
+        BurstJobKit.Held(ctx, on, SamBurstPolicy.Profile, (int)slot, facts);
+
+    /// <summary> 震天／九天（劍氣消耗）：劍氣快溢出照放。 </summary>
+    internal static bool KenkiSpenderHeld(in BurstContext ctx, bool[] on, uint spender) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on,
+            spender == Kyuten ? SamBurstPolicy.Slot.Kyuten : SamBurstPolicy.Slot.Shinten, SamBurstPolicy.KenkiFacts(Kenki));
+
+    internal static bool MeikyoHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, SamBurstPolicy.Slot.Meikyo,
+            HoldFacts.ForCharges(GetRemainingCharges(MeikyoShisui), GetMaxCharges(MeikyoShisui)));
+
+    internal static bool IkishotenHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, SamBurstPolicy.Slot.Ikishoten, default);
+
+    /// <summary> 閃影（72 級前紅蓮，共用冷卻）。 </summary>
+    internal static bool SeneiHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, SamBurstPolicy.Slot.Senei, default);
+
+    /// <summary> 奧義斬浪；回返斬浪永不扣（見 <see cref="SamBurstPolicy.OgiHeld" />）。 </summary>
+    internal static bool OgiHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && SamBurstPolicy.OgiHeld(
+            BurstHeld(ctx, on, SamBurstPolicy.Slot.OgiNamikiri, HoldFacts.ForStatus(StatusLeft(Buffs.OgiNamikiriReady))),
+            NamikiriReady);
+
+    internal static bool ZanshinHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstHeld(ctx, on, SamBurstPolicy.Slot.Zanshin,
+            SamBurstPolicy.ZanshinFacts(Kenki, StatusLeft(Buffs.ZanshinReady)));
+
+    /// <summary> 爆發時燕回返預備在身上就放，不等 3 閃／閃影冷卻；其他模式照 <see cref="UseTsubame" />。 </summary>
+    internal static bool UseTsubameNow(in BurstContext ctx) =>
+        UseTsubame || ctx.Mode == BurstMode.Burst && LevelChecked(TsubameGaeshi) && HasStatusEffect(Buffs.TsubameReady);
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
 
     #endregion
 
@@ -289,7 +389,7 @@ internal partial class SAM
         TendoKaeshiSetsugekka = 36968,
         Zanshin = 36964,
         TendoSetsugekka = 36966,
-        Tengentsu = 7498,
+        Tengentsu = 36962,
         Gyofu = 36963;
 
     public static class Buffs

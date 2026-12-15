@@ -51,6 +51,7 @@ internal partial class DRK : Tank
             const Combo comboFlags = Combo.ST | Combo.Adv;
             var newAction = HardSlash;
             _ = IsBursting;
+            BeginBurstEval(OptionalTarget, simple: false);
 
             // Unmend Option for Pulling
             var skipBecauseOpener =
@@ -89,13 +90,6 @@ internal partial class DRK : Tank
                 return HardSlash;
             }
 
-            // Unmend Option for Uptime
-            if (IsEnabled(Preset.DRK_ST_RangedUptime) &&
-                ActionReady(Unmend) &&
-                !InMeleeRange() &&
-                HasBattleTarget())
-                return Unmend;
-
             if (TryGetAction<VariantAction>(comboFlags, ref newAction))
                 return newAction;
 
@@ -110,6 +104,11 @@ internal partial class DRK : Tank
                 TryGetAction<Mitigation>(comboFlags, ref newAction))
                 return newAction;
 
+            // Unmend Option for Uptime
+            if (IsEnabled(Preset.DRK_ST_RangedUptime) &&
+                TryGetRangedAction(comboFlags, ref newAction))
+                return newAction;
+
             var specialManaOnly = true;
             if (IsEnabled(Preset.DRK_ST_Spenders) &&
                 TryGetAction<Spender>(comboFlags, ref newAction, specialManaOnly))
@@ -118,8 +117,8 @@ internal partial class DRK : Tank
             var cdBossRequirement =
                 (int)Config.DRK_ST_CDsBossRequirement ==
                 (int)Config.BossRequirement.On;
-            var cdBossRequirementMet = !cdBossRequirement ||
-                                       (cdBossRequirement && InBossEncounter());
+            var cdBossRequirementMet = BurstRules.GateOpen(BurstNow, GateKind.BossOnly,
+                !cdBossRequirement || (cdBossRequirement && InBossEncounter()));
             if (IsEnabled(Preset.DRK_ST_CDs) &&
                 cdBossRequirementMet &&
                 TryGetAction<Cooldown>(comboFlags, ref newAction))
@@ -148,9 +147,11 @@ internal partial class DRK : Tank
             const Combo comboFlags = Combo.ST | Combo.Simple;
             var newAction = HardSlash;
             _ = IsBursting;
+            BeginBurstEval(OptionalTarget, simple: true);
 
-            // Unmend Option
-            if (ActionReady(Unmend) &&
+            // Unmend Option（開怪）
+            if (!InCombat() &&
+                ActionReady(Unmend) &&
                 !InMeleeRange() &&
                 HasBattleTarget())
                 return Unmend;
@@ -170,6 +171,9 @@ internal partial class DRK : Tank
                 return newAction;
 
             if (TryGetAction<Mitigation>(comboFlags, ref newAction))
+                return newAction;
+
+            if (TryGetRangedAction(comboFlags, ref newAction))
                 return newAction;
 
             if (TryGetAction<Cooldown>(comboFlags, ref newAction, true))
@@ -199,6 +203,7 @@ internal partial class DRK : Tank
 
             const Combo comboFlags = Combo.AoE | Combo.Adv;
             var newAction = Unleash;
+            BeginBurstEval(OptionalTarget, simple: false);
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
@@ -244,6 +249,7 @@ internal partial class DRK : Tank
 
             const Combo comboFlags = Combo.AoE | Combo.Simple;
             var newAction = Unleash;
+            BeginBurstEval(OptionalTarget, simple: true);
 
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
@@ -291,7 +297,7 @@ internal partial class DRK : Tank
 
             if (IsEnabled(Preset.DRK_oGCD_Delirium) &&
                 ActionReady(BloodWeapon))
-                return OriginalHook(Delirium);
+                return DrkPolicy.DeliriumOrBloodWeapon(LevelChecked(Delirium), OriginalHook(Delirium), BloodWeapon);
 
             if (IsEnabled(Preset.DRK_oGCD_Shadow) &&
                 IsOffCooldown(LivingShadow) &&
@@ -346,7 +352,7 @@ internal partial class DRK : Tank
                 ))
                 return LivingDead;
 
-            foreach (var priority in Config.DRK_Mit_Priorities.Items.OrderBy(x => x))
+            foreach (var priority in Config.DRK_Mit_Priorities.SortedItems(stackalloc int[16]))
             {
                 var index = Config.DRK_Mit_Priorities.IndexOf(priority);
                 if (CheckMitigationConfigMeetsRequirements(index, out var action))

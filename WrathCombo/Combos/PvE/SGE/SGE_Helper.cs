@@ -6,9 +6,11 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using static WrathCombo.Combos.PvE.SGE.Config;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
+using MitPolicy = WrathCombo.Data.RaidwideMitigationPolicy;
 namespace WrathCombo.Combos.PvE;
 
 internal partial class SGE
@@ -25,13 +27,53 @@ internal partial class SGE
     internal static IGameObject? Target =>
         SimpleTarget.UIMouseOverTarget.IfCanUseOn(Kardia).IfWithinRange(30) ??
         SimpleTarget.HardTarget.IfCanUseOn(Kardia).IfWithinRange(30) ??
-        SimpleTarget.AnyTank;
+        SimpleTarget.AnyTank ??
+        (SgePolicy.KardiaFallsBackToSelf(GetPartyMembers().Count) ? SimpleTarget.Self : null);
 
     internal static bool HasAddersgall() =>
         Addersgall > 0;
 
     internal static bool HasAddersting() =>
         Addersting > 0;
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+
+    internal static IBurstJob BurstJob => _burstJob ??= new SgeBurstJob();
+
+    private sealed class SgeBurstJob : IBurstJob
+    {
+        public string JobName => "賢者";
+
+        public BurstProfile Profile => SgeBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(SGE_Burst_Participate, row, SGE_Burst_HoldFrom, SGE_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources()
+        {
+            uint phlegma = OriginalHook(Phlegma);
+            return $"{phlegma.ActionName()} {GetRemainingCharges(phlegma)}/{GetMaxCharges(phlegma)} 層｜" +
+                   $"{Psyche.ActionName()}{(LevelChecked(Psyche) ? $"冷卻 {GetCooldownRemainingTime(Psyche):F1} 秒" : "未學")}｜" +
+                   $"蛇膽 {Addersgall}｜蛇刺 {Addersting}｜心關{(HasStatusEffect(Buffs.Kardia) ? "在" : "不在")}";
+        }
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。只給輸出分支用。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 只在保留窗內才讀層數。 </summary>
+    internal static bool PhlegmaHeld(in BurstContext ctx, bool[] on)
+    {
+        if (ctx.Mode != BurstMode.Hold)
+            return false;
+        uint phlegma = OriginalHook(Phlegma);
+        return SgeBurstPolicy.PhlegmaHeld(ctx, on, GetRemainingCharges(phlegma), GetMaxCharges(phlegma));
+    }
+
+    #endregion
 
     #region Healing
 
@@ -40,19 +82,22 @@ internal partial class SGE
     internal static bool HiddenKerachole() =>
         IsEnabled(CustomComboPreset.SGE_Hidden_Kerachole) &&
         ActionReady(Kerachole) && HasAddersgall() &&
-        CanWeave() && RaidWideCasting();
+        CanWeave() && MitPolicy.Due(Kerachole, 15f);
 
     internal static bool HiddenHolos() =>
         IsEnabled(CustomComboPreset.SGE_Hidden_Holos) &&
-        ActionReady(Holos) && CanWeave() && RaidWideCasting() &&
-        GetPartyAvgHPPercent() <= SGE_Hidden_HolosOption;
+        ActionReady(Holos) && CanWeave() &&
+        GetPartyAvgHPPercent() <= SGE_Hidden_HolosOption &&
+        MitPolicy.Due(Holos, 20f);
 
     internal static bool HiddenEprognosis()
     {
         bool shieldCheck = GetPartyBuffPercent(Buffs.EukrasianPrognosis) <= SGE_AoE_Heal_EPrognosisOption &&
                            GetPartyBuffPercent(SCH.Buffs.Galvanize) <= SGE_AoE_Heal_EPrognosisOption;
 
-        return IsEnabled(CustomComboPreset.SGE_Hidden_EPrognosis) && shieldCheck && RaidWideCasting();
+        // 還沒均衡時要先按均衡（佔一個短 GCD），當成 1 秒讀條。
+        return IsEnabled(CustomComboPreset.SGE_Hidden_EPrognosis) && LevelChecked(Eukrasia) && shieldCheck &&
+               MitPolicy.Due(OriginalHook(EukrasianPrognosis), 30f, castSeconds: HasStatusEffect(Buffs.Eukrasia) ? 0f : 1f);
     }
 
     #endregion
@@ -223,33 +268,38 @@ internal partial class SGE
 
     #region Movement Prio
 
-    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)[]
-        PrioritizedMovement =>
-    [
+    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)
+        PrioritizedMovement(int index) => index switch
+    {
+        // 只建被要求的那一格（快捷列 hook 路徑每次都呼叫）；OriginalHook 的格要在呼叫當下求值，不可改成靜態快取。
         //Toxikon
-        (OriginalHook(Toxikon), CustomComboPreset.SGE_ST_DPS_Movement,
+        0 => (OriginalHook(Toxikon), CustomComboPreset.SGE_ST_DPS_Movement,
             () => SGE_ST_DPS_Movement[0] &&
                   ActionReady(Toxikon) &&
                   HasAddersting()),
         // Dyskrasia
-        (OriginalHook(Dyskrasia), CustomComboPreset.SGE_ST_DPS_Movement,
+        1 => (OriginalHook(Dyskrasia), CustomComboPreset.SGE_ST_DPS_Movement,
             () => SGE_ST_DPS_Movement[1] &&
                   ActionReady(Dyskrasia) &&
                   InActionRange(Dyskrasia)),
         //Eukrasia
-        (Eukrasia, CustomComboPreset.SGE_ST_DPS_Movement,
+        2 => (Eukrasia, CustomComboPreset.SGE_ST_DPS_Movement,
             () => SGE_ST_DPS_Movement[2] &&
                   ActionReady(Eukrasia) &&
-                  !HasStatusEffect(Buffs.Eukrasia))
-    ];
+                  !HasStatusEffect(Buffs.Eukrasia) &&
+                  SgePolicy.MovementEukrasiaDue(DosisDebuff?.RemainingTime, DyskrasiaDebuff?.RemainingTime,
+                      SGE_ST_DPS_Movement_EDosisRefresh)),
+        _ => throw new System.IndexOutOfRangeException()
+    };
 
     private static bool CheckMovementConfigMeetsRequirements
         (int index, out uint action)
     {
-        action = PrioritizedMovement[index].Action;
+        var entry = PrioritizedMovement(index);
+        action = entry.Action;
         return ActionReady(action) && LevelChecked(action) &&
-               PrioritizedMovement[index].Logic() &&
-               IsEnabled(PrioritizedMovement[index].Preset);
+               entry.Logic() &&
+               IsEnabled(entry.Preset);
     }
 
     #endregion

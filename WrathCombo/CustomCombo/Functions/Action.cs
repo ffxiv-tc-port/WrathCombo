@@ -11,6 +11,7 @@ using System.Linq;
 using WrathCombo.Core;
 using WrathCombo.Data;
 using WrathCombo.Services;
+using WrathCombo.Services.ActionRequestIPC;
 using static WrathCombo.Data.ActionWatching;
 
 namespace WrathCombo.CustomComboNS.Functions;
@@ -66,9 +67,17 @@ internal abstract partial class CustomComboFunctions
 
     /// <summary> Gets the name of an action as a string. </summary>
     /// <param name="actionId"> The action ID. </param>
-    public static string GetActionName(uint actionId) => ActionSheet.TryGetValue(actionId, out var actionSheet)
-        ? actionSheet.Name.ToString()
-        : "Unknown Action";
+    public static string GetActionName(uint actionId) =>
+        ActionNameCache.Names.GetOrAdd(actionId, static id => ActionSheet.TryGetValue(id, out var actionSheet)
+            ? actionSheet.Name.ToString()
+            : "Unknown Action");
+
+    // 技能表是整個工作階段不變的 FrozenDictionary，但 Name.ToString() 每次都新建字串（設定視窗每幀上百次）⇒ 按 ID 記住。
+    // 放在獨立的型別：partial 類別別檔的靜態初始式先跑到這裡也不會讀到還沒建好的欄位。
+    private static class ActionNameCache
+    {
+        internal static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, string> Names = new();
+    }
 
     /// <summary> Gets the name of a trait as a string. </summary>
     /// <param name="traitId"> The trait ID. </param>
@@ -117,11 +126,24 @@ internal abstract partial class CustomComboFunctions
     /// <param name="actionId"> The action ID. </param>
     public static unsafe bool ActionReady(uint actionId, bool recastCheck = false, bool castCheck = false)
     {
+        // 其他外掛透過 WrathCombo.ActionRequest.RequestBlacklist 封鎖的動作一律視為不可用。
+        // ⚠️ 比對的是「呼叫端傳進來的原始 ID」而不是 OriginalHook 之後的 ID，與上游一致：
+        //    封鎖的一方看到的是遊戲介面上的那個動作 ID。
+        if (ActionRequestIPCProvider.GetArtificialCooldown(ActionType.Action, actionId) > 0)
+            return false;
+
         uint hookedId = OriginalHook(actionId);
 
         return (HasCharges(hookedId) || (GetAttackType(hookedId) != ActionAttackType.Ability && GetCooldownRemainingTime(hookedId) <= RemainingGCD + BaseActionQueue)) &&
             ActionManager.Instance()->GetActionStatus(ActionType.Action, hookedId, checkRecastActive: recastCheck, checkCastingActive: castCheck) is 0 or 582 or 580;
     }
+
+    /// <summary>
+    ///     位移技現在能不能放：只有自動循環正在跑這個預設、而 BossMod(Reborn) 判落點危險時為 <see langword="false" />。
+    /// </summary>
+    /// <param name="actionId"> 實際會送出的技能 ID（替換後的）；目標一律是目前目標。 </param>
+    /// <remarks> 放在呼叫條件的最後一項，讓不能放時連段自然改選下一招。 </remarks>
+    public static bool DashAllowed(uint actionId) => DashSafety.Allowed(actionId);
 
     /// <summary> Checks if all passed actions are ready to be used. </summary>
     /// <param name="actionIds"> The action IDs. </param>
@@ -249,7 +271,7 @@ internal abstract partial class CustomComboFunctions
         var animationLock = ActionManager.Instance()->AnimationLock;
 
         return WeaveActions.Count < weaveLimit &&                                    // Multi-weave Check
-               animationLock <= BaseActionQueue &&                                   // Animation Threshold
+               animationLock <= BaseAnimationLock &&                                 // Animation Threshold
                remainingCast <= BaseActionQueue &&                                   // Casting Threshold
                RemainingGCD > (remainingCast + estimatedWeaveTime + animationLock);  // Window End Threshold
     }
@@ -317,12 +339,36 @@ internal abstract partial class CustomComboFunctions
                ActionReady(actionId);                              // Action Ready
     }
 
-    private static bool _raidwideInc;
+    // 快取與參數無關的掃描結果：不同 timeRemaining 的呼叫者共用同一個節流鍵，
+    // 快取單一 bool 時後到者會拿到別人參數算出的答案。
+    private static bool _raidwideAny;
+    private static float _raidwideMinRemaining = float.PositiveInfinity;
+    private static RaidwideMitigationPolicy.DamageKind _raidwideKind;
     public static unsafe bool RaidWideCasting(float timeRemaining = 0f)
     {
-        if (!EzThrottler.Throttle("RaidWideCheck", 100))
-            return _raidwideInc;
+        if (EzThrottler.Throttle("RaidWideCheck", 100))
+            (_raidwideAny, _raidwideMinRemaining, _raidwideKind) = ScanRaidwideCasts();
 
+        return _raidwideAny &&
+               (timeRemaining == 0f || _raidwideMinRemaining <= timeRemaining);
+    }
+
+    /// <summary>
+    ///     <see cref="RaidWideCasting" /> 成立時，最早命中那一波詠唱的傷害屬性（同波屬性不一致＝不知道）；不成立時恆為不知道。
+    /// </summary>
+    internal static RaidwideMitigationPolicy.DamageKind RaidWideCastKind(float timeRemaining = 0f) =>
+        RaidWideCasting(timeRemaining) ? _raidwideKind : RaidwideMitigationPolicy.DamageKind.Unknown;
+
+    // 重用的掃描暫存，不每次配置；超過容量的詠唱不進屬性判斷，屬性改記成不知道。
+    private static readonly float[] RaidwideCastRemaining = new float[16];
+    private static readonly RaidwideMitigationPolicy.DamageKind[] RaidwideCastKinds = new RaidwideMitigationPolicy.DamageKind[16];
+
+    private static (bool Any, float MinRemaining, RaidwideMitigationPolicy.DamageKind Kind) ScanRaidwideCasts()
+    {
+        var any = false;
+        var minRemaining = float.PositiveInfinity;
+        var count = 0;
+        var overflow = false;
         foreach (var obj in Svc.Objects)
         {
             if (obj is not IBattleChara caster || !caster.IsHostile() || !caster.IsCasting)
@@ -330,18 +376,29 @@ internal abstract partial class CustomComboFunctions
 
             if (ActionSheet.TryGetValue(caster.CastActionId, out var spellSheet))
             {
-                if (spellSheet.CastType is 2 or 5 && spellSheet.EffectRange >= 30)
+                if (NonResolvingCasts.IsRaidwideCast(caster.CastActionId, spellSheet.CastType, spellSheet.EffectRange))
                 {
-                    if (timeRemaining == 0f)
-                        return _raidwideInc = true;
-                   
-                    if ((caster.TotalCastTime - caster.CurrentCastTime) <= timeRemaining)
-                        return _raidwideInc = true;
+                    any = true;
+                    var remaining = caster.TotalCastTime - caster.CurrentCastTime;
+                    if (remaining < minRemaining)
+                        minRemaining = remaining;
+
+                    if (count < RaidwideCastRemaining.Length)
+                    {
+                        RaidwideCastRemaining[count] = remaining;
+                        RaidwideCastKinds[count] = RaidwideMitigationPolicy.KindOfAttackType(spellSheet.AttackType.RowId);
+                        count++;
+                    }
+                    else
+                        overflow = true;
                 }
             }
         }
 
-        return _raidwideInc = false;
+        var kind = overflow
+            ? RaidwideMitigationPolicy.DamageKind.Unknown
+            : RaidwideMitigationPolicy.SameHitKind(RaidwideCastRemaining, RaidwideCastKinds, count);
+        return (any, minRemaining, kind);
     }
 
     private static bool _beingTargetedHostile;

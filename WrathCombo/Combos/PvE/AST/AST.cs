@@ -35,6 +35,9 @@ internal partial class AST : Healer
             //In combat
             if (InCombat())
             {
+                var burst = BurstCtx(OptionalTarget);
+                bool[] hold = BurstHold(true);
+
                 //Variant stuff
                 if (Variant.CanRampart(CustomComboPreset.AST_Variant_Rampart))
                     return Variant.Rampart;
@@ -52,13 +55,14 @@ internal partial class AST : Healer
                     return Role.LucidDreaming;
 
                 //Play Card
-                if (HasDPSCard && CanWeave())
+                if (HasDPSCard && CanWeave() && CardAllowed(burst, hold, AstBurstPolicy.Slot.Card, true))
                     return OriginalHook(Play1).Retarget(replacedActions, CardResolver);
                        
 
                 //Minor Arcana / Lord of Crowns
                 if (ActionReady(OriginalHook(MinorArcana)) &&
-                    HasLord && HasBattleTarget() && CanWeave())
+                    HasLord && HasBattleTarget() && CanWeave() &&
+                    CardAllowed(burst, hold, AstBurstPolicy.Slot.Lord, true))
                     return OriginalHook(MinorArcana);
 
                 //Card Draw
@@ -66,15 +70,19 @@ internal partial class AST : Healer
                     return OriginalHook(AstralDraw);
 
                 //Divination
-                if (IsEnabled(CustomComboPreset.AST_DPS_Divination) && HasBattleTarget() &&
+                // 簡易模式不讀進階子預設（AST_DPS_Divination）：那是進階單體的開關，簡易使用者不會開。
+                if (HasBattleTarget() &&
                     ActionReady(Divination) && !HasDivination &&
                     !HasStatusEffect(Buffs.Divining) &&
+                    AstBurstPolicy.DivinationAllowed(burst, hold,
+                        AstPolicy.DivinationTargetWorthIt(GetTargetHPPercent(), InBossEncounter())) &&
                     CanWeave() && ActionWatching.NumberOfGcdsUsed >= 3)
                     return Divination;
 
                 //Earthly Star
                 if (!HasStatusEffect(Buffs.EarthlyDominance) && ActionReady(EarthlyStar) &&
-                    IsOffCooldown(EarthlyStar) && CanWeave())
+                    IsOffCooldown(EarthlyStar) && CanWeave() &&
+                    !AstBurstPolicy.Held(burst, hold, AstBurstPolicy.Slot.EarthlyStar))
                     return EarthlyStar.Retarget(replacedActions, SimpleTarget.AnyEnemy ?? SimpleTarget.Stack.Allies);
 
                 //Oracle
@@ -135,6 +143,9 @@ internal partial class AST : Healer
             //In combat
             if (InCombat())
             {
+                var burst = BurstCtx(OptionalTarget);
+                bool[] hold = BurstHold(false);
+
                 //Variant stuff
                 if (Variant.CanRampart(CustomComboPreset.AST_Variant_Rampart))
                     return Variant.Rampart;
@@ -145,7 +156,7 @@ internal partial class AST : Healer
                 //Lightspeed Movement
                 if (IsEnabled(CustomComboPreset.AST_DPS_LightSpeed) &&
                     ActionReady(Lightspeed) &&
-                    GetTargetHPPercent() > Config.AST_ST_DPS_LightSpeedOption &&
+                    AstPolicy.LightspeedHpGate(GetTargetHPPercent(), Config.AST_ST_DPS_LightSpeedOption) &&
                     IsMoving() && !HasStatusEffect(Buffs.Lightspeed) &&
                     (IsNotEnabled(CustomComboPreset.AST_DPS_LightSpeedHold) ||
                     LightspeedChargeCD < DivinationCD ||
@@ -171,7 +182,8 @@ internal partial class AST : Healer
                 //Play Card
                 if (IsEnabled(CustomComboPreset.AST_DPS_AutoPlay) &&
                     HasDPSCard && CanWeave() &&
-                    (HasDivination || !cardPooling || !LevelChecked(Divination)))
+                    CardAllowed(burst, hold, AstBurstPolicy.Slot.Card,
+                        HasDivination || !cardPooling || !LevelChecked(Divination)))
                     return IsEnabled(CustomComboPreset.AST_Cards_QuickTargetCards)
                         ? OriginalHook(Play1).Retarget(replacedActions, CardResolver)
                         : OriginalHook(Play1);
@@ -180,7 +192,8 @@ internal partial class AST : Healer
                 if (ActionReady(OriginalHook(MinorArcana)) &&
                     IsEnabled(CustomComboPreset.AST_DPS_LazyLord) &&
                     HasLord && HasBattleTarget() && CanWeave() &&
-                    (HasDivination || !lordPooling || !LevelChecked(Divination)))
+                    CardAllowed(burst, hold, AstBurstPolicy.Slot.Lord,
+                        HasDivination || !lordPooling || !LevelChecked(Divination)))
                     return OriginalHook(MinorArcana);
 
                 //Card Draw
@@ -193,21 +206,22 @@ internal partial class AST : Healer
                 //Lightspeed Burst
                 if (IsEnabled(CustomComboPreset.AST_DPS_LightspeedBurst) &&
                     ActionReady(Lightspeed) && !HasStatusEffect(Buffs.Lightspeed) &&
-                    DivinationCD < 5 && CanWeave())
+                    DivinationCD < 5 && CanWeave() && AstBurstPolicy.LightspeedBurstAllowed(burst, hold))
                     return Lightspeed;
 
                 //Divination
                 if (IsEnabled(CustomComboPreset.AST_DPS_Divination) && HasBattleTarget() &&
                     ActionReady(Divination) && !HasDivination && //Overwrite protection
                     !HasStatusEffect(Buffs.Divining) &&
-                    GetTargetHPPercent() > divHPThreshold &&
+                    AstBurstPolicy.DivinationAllowed(burst, hold, GetTargetHPPercent() > divHPThreshold) &&
                     CanWeave() && ActionWatching.NumberOfGcdsUsed >= 3)
                     return Divination;
 
                 //Earthly Star
                 if (IsEnabled(CustomComboPreset.AST_ST_DPS_EarthlyStar) &&
                     !HasStatusEffect(Buffs.EarthlyDominance) && ActionReady(EarthlyStar) &&
-                    IsOffCooldown(EarthlyStar) && CanWeave())
+                    IsOffCooldown(EarthlyStar) && CanWeave() &&
+                    !AstBurstPolicy.Held(burst, hold, AstBurstPolicy.Slot.EarthlyStar))
                     return EarthlyStar.Retarget(replacedActions,
                         SimpleTarget.AnyEnemy ?? SimpleTarget.Stack.Allies);
                 
@@ -245,6 +259,9 @@ internal partial class AST : Healer
             if (!GravityList.Contains(actionID))
                 return actionID;
 
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = BurstHold(true);
+
             //Variant stuff
             if (Variant.CanRampart(CustomComboPreset.AST_Variant_Rampart))
                 return Variant.Rampart;
@@ -264,12 +281,12 @@ internal partial class AST : Healer
                 return Role.LucidDreaming;
 
             //Play Card
-            if (HasDPSCard && CanWeave())
+            if (HasDPSCard && CanWeave() && CardAllowed(burst, hold, AstBurstPolicy.Slot.Card, true))
                 return OriginalHook(Play1).Retarget(GravityList.ToArray(), CardResolver);
 
             //Minor Arcana / Lord of Crowns
             if (ActionReady(OriginalHook(MinorArcana)) && HasLord &&
-                HasBattleTarget() && CanWeave())
+                HasBattleTarget() && CanWeave() && CardAllowed(burst, hold, AstBurstPolicy.Slot.Lord, true))
                 return OriginalHook(MinorArcana);
 
             //Card Draw
@@ -278,13 +295,13 @@ internal partial class AST : Healer
 
             //Divination
             if (HasBattleTarget() && ActionReady(Divination) && !HasDivination && CanWeave() &&
-                ActionWatching.NumberOfGcdsUsed >= 3)
+                ActionWatching.NumberOfGcdsUsed >= 3 && AstBurstPolicy.DivinationAllowed(burst, hold, true))
                 return Divination;
 
             //Earthly Star
             if (!IsMoving() && !HasStatusEffect(Buffs.EarthlyDominance) && ActionReady(EarthlyStar) &&
                 IsOffCooldown(EarthlyStar) && CanWeave() &&
-                ActionWatching.NumberOfGcdsUsed >= 3)
+                ActionWatching.NumberOfGcdsUsed >= 3 && !AstBurstPolicy.Held(burst, hold, AstBurstPolicy.Slot.EarthlyStar))
                 return EarthlyStar.Retarget(GravityList.ToArray(), SimpleTarget.AnyEnemy ?? SimpleTarget.Stack.Allies);            
             
             //Oracle
@@ -304,6 +321,10 @@ internal partial class AST : Healer
             if (ActionReady(dotAction) && target != null)
                 return OriginalHook(Combust).Retarget([Gravity, Gravity2], target);
 
+            // 45 級前沒有重力：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Gravity))
+                return OriginalHook(Malefic);
+
             return actionID;
         }
     }
@@ -313,14 +334,18 @@ internal partial class AST : Healer
         protected internal override CustomComboPreset Preset { get; } = CustomComboPreset.AST_AOE_DPS;
         protected override uint Invoke(uint actionID)
         {
+            if (!GravityList.Contains(actionID))
+                return actionID;
+
+            // 判完技能編號才算：快捷列 hook 對每個技能都會呼叫 Invoke，InBossEncounter 要走整張物件表。
             #region Variables
             bool cardPooling = IsEnabled(CustomComboPreset.AST_AOE_CardPool);
             bool lordPooling = IsEnabled(CustomComboPreset.AST_AOE_LordPool);
-            int divHPThreshold = Config.AST_ST_DPS_DivinationSubOption == 1 || !InBossEncounter() ? Config.AST_ST_DPS_DivinationOption : 0;
+            int divHPThreshold = AstPolicy.DivinationHpThreshold(Config.AST_AOE_DivinationSubOption, InBossEncounter(), Config.AST_AOE_DivinationOption);
             #endregion
 
-            if (!GravityList.Contains(actionID))
-                return actionID;
+            var burst = BurstCtx(OptionalTarget);
+            bool[] hold = BurstHold(false);
 
             //Variant stuff
             if (Variant.CanRampart(CustomComboPreset.AST_Variant_Rampart))
@@ -335,7 +360,7 @@ internal partial class AST : Healer
             //Lightspeed Movement
             if (IsEnabled(CustomComboPreset.AST_AOE_LightSpeed) &&
                 ActionReady(Lightspeed) &&
-                GetTargetHPPercent() > Config.AST_AOE_LightSpeedOption &&
+                AstPolicy.LightspeedHpGate(GetTargetHPPercent(), Config.AST_AOE_LightSpeedOption) &&
                 IsMoving() && !HasStatusEffect(Buffs.Lightspeed) &&
                 (IsNotEnabled(CustomComboPreset.AST_AOE_LightSpeedHold) ||
                 LightspeedChargeCD < DivinationCD  ||
@@ -361,7 +386,8 @@ internal partial class AST : Healer
             //Play Card
             if (IsEnabled(CustomComboPreset.AST_AOE_AutoPlay) &&
                 HasDPSCard && CanWeave() && 
-                (HasDivination || !cardPooling || !LevelChecked(Divination)))
+                CardAllowed(burst, hold, AstBurstPolicy.Slot.Card,
+                    HasDivination || !cardPooling || !LevelChecked(Divination)))
                 return IsEnabled(CustomComboPreset.AST_Cards_QuickTargetCards)
                     ? OriginalHook(Play1).Retarget(GravityList.ToArray(),
                         CardResolver)
@@ -371,7 +397,8 @@ internal partial class AST : Healer
             if (ActionReady(OriginalHook(MinorArcana)) &&
                 IsEnabled(CustomComboPreset.AST_AOE_LazyLord) && HasLord &&
                 HasBattleTarget() && CanWeave() &&
-                (HasDivination || !lordPooling || !LevelChecked(Divination)))
+                CardAllowed(burst, hold, AstBurstPolicy.Slot.Lord,
+                    HasDivination || !lordPooling || !LevelChecked(Divination)))
                 return OriginalHook(MinorArcana);
 
             //Card Draw
@@ -385,13 +412,13 @@ internal partial class AST : Healer
             if (IsEnabled(CustomComboPreset.AST_AOE_LightspeedBurst) &&
                 ActionReady(Lightspeed) && !HasStatusEffect(Buffs.Lightspeed) &&
                 DivinationCD < 5 && ActionWatching.NumberOfGcdsUsed >= 3 &&
-                CanWeave())
+                CanWeave() && AstBurstPolicy.LightspeedBurstAllowed(burst, hold))
                 return Lightspeed;
 
             //Divination
             if (IsEnabled(CustomComboPreset.AST_AOE_Divination) && HasBattleTarget() &&
                 ActionReady(Divination) && !HasDivination && //Overwrite protection
-                GetTargetHPPercent() > divHPThreshold && CanWeave() &&
+                AstBurstPolicy.DivinationAllowed(burst, hold, GetTargetHPPercent() > divHPThreshold) && CanWeave() &&
                 ActionWatching.NumberOfGcdsUsed >= 3)
                 return Divination;
 
@@ -399,7 +426,7 @@ internal partial class AST : Healer
             if (IsEnabled(CustomComboPreset.AST_AOE_DPS_EarthlyStar) && !IsMoving() &&
                 !HasStatusEffect(Buffs.EarthlyDominance) && ActionReady(EarthlyStar) &&
                 IsOffCooldown(EarthlyStar) && CanWeave() &&
-                ActionWatching.NumberOfGcdsUsed >= 3)
+                ActionWatching.NumberOfGcdsUsed >= 3 && !AstBurstPolicy.Held(burst, hold, AstBurstPolicy.Slot.EarthlyStar))
                 return EarthlyStar.Retarget(GravityList.ToArray(),
                     SimpleTarget.AnyEnemy ?? SimpleTarget.Stack.Allies); 
             
@@ -435,6 +462,10 @@ internal partial class AST : Healer
                 ActionReady(dotAction) && target != null)
                 return OriginalHook(Combust).Retarget([Gravity, Gravity2], target);
 
+            // 45 級前沒有重力：退回單體，不回傳沒學會的技能（自動循環會卡在範圍鎖）。
+            if (!LevelChecked(Gravity))
+                return OriginalHook(Malefic);
+
             return actionID;
         }
     }
@@ -461,8 +492,10 @@ internal partial class AST : Healer
             #endregion
 
             if (IsEnabled(CustomComboPreset.AST_ST_Heals_Esuna) && ActionReady(Role.Esuna) &&
-                GetTargetHPPercent(healTarget, Config.AST_ST_SimpleHeals_IncludeShields) >= Config.AST_ST_SimpleHeals_Esuna &&
-                HasCleansableDebuff(healTarget))
+                HasCleansableDebuff(healTarget) &&
+                EsunaAllowed(healTarget,
+                    GetTargetHPPercent(healTarget, Config.AST_ST_SimpleHeals_IncludeShields) >= Config.AST_ST_SimpleHeals_Esuna,
+                    Config.AST_ST_SimpleHeals_EsunaCriticalHP, Config.AST_ST_SimpleHeals_IncludeShields))
                 return Role.Esuna
                     .RetargetIfEnabled(OptionalTarget, Benefic2);
             

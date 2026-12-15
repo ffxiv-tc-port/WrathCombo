@@ -2,13 +2,18 @@
 
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
+using ECommons.ExcelServices;
 using ECommons.GameFunctions;
 using ECommons.GameHelpers;
 using ECommons.Logging;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using WrathCombo.Attributes;
+using WrathCombo.AutoRotation;
+using WrathCombo.Combos;
 using WrathCombo.Combos.PvE;
+using WrathCombo.Combos.PvE.Content;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
@@ -134,24 +139,25 @@ internal static class SimpleTarget
             (StackOption stack = StackOption.UserChosenHealStack,
                 Func<IGameObject?, IGameObject?>? logicForEachEntryInStack = null)
         {
+            // 兩個治療集合的每一項都跳過屍體（補不到），照原優先序往下找；復活集合（RaiseStack）不經過這裡、照舊挑屍體。
             #region Default Heal Stack
             if (stack is StackOption.DefaultHealStack ||
                 (stack is StackOption.UserChosenHealStack &&
                  !cfg.UseCustomHealStack))
                 return
                     (cfg.UseUIMouseoverOverridesInDefaultHealStack
-                        ? CustomLogic(UIMouseOverTarget.IfFriendly())
+                        ? CustomLogic(UIMouseOverTarget.IfAlive().IfFriendly())
                         : null) ??
                     (cfg.UseFieldMouseoverOverridesInDefaultHealStack
-                        ? CustomLogic(ModelMouseOverTarget.IfFriendly())
+                        ? CustomLogic(ModelMouseOverTarget.IfAlive().IfFriendly())
                         : null) ??
-                    CustomLogic(SoftTarget.IfFriendly()) ??
-                    CustomLogic(HardTarget.IfFriendly()) ??
+                    CustomLogic(SoftTarget.IfAlive().IfFriendly()) ??
+                    CustomLogic(HardTarget.IfAlive().IfFriendly()) ??
                     (cfg.UseFocusTargetOverrideInDefaultHealStack
-                        ? CustomLogic(FocusTarget.IfFriendly().IfWithinRange())
+                        ? CustomLogic(FocusTarget.IfAlive().IfFriendly().IfWithinRange())
                         : null) ??
                     (cfg.UseLowestHPOverrideInDefaultHealStack
-                        ? CustomLogic(LowestHPPAlly.IfWithinRange().IfMissingHP())
+                        ? CustomLogic(LowestHPPAlly.IfAlive().IfWithinRange().IfMissingHP())
                         : null) ??
                     Self;
             #endregion
@@ -167,7 +173,7 @@ internal static class SimpleTarget
                 {
                     var resolved = GetSimpleTargetValueFromName(name);
                     var target =
-                        CustomLogic(resolved.IfFriendly().IfTargetable().IfWithinRange());
+                        CustomLogic(resolved.IfAlive().IfFriendly().IfTargetable().IfWithinRange());
 
                     // Only include Missing-HP options if they are missing HP
                     if (name.Contains("Missing"))
@@ -195,10 +201,11 @@ internal static class SimpleTarget
             if (stack is StackOption.RaiseStack)
             {
                 var logging = EZ.Throttle("raiseStackLog", TS.FromSeconds(10));
+                var rdmReserve = RdmReserveLastShot();
 
                 foreach (var name in Service.Configuration.RaiseStack)
                 {
-                    var resolved = GetSimpleTargetValueFromName(name);
+                    var resolved = ResolveRaiseEntry(name);
                     var target =
                         CustomLogic(resolved.IfCanUseOn(WHM.Raise).IfTargetable()
                             .IfDead().IfWithinRange(30));
@@ -212,12 +219,20 @@ internal static class SimpleTarget
                             $"is dead: {resolved.IsDead(),5})"
                         );
 
+                    if (target != null && SkipLimitedRaiseAutoPick(name, target)) target = null;
+                    if (target != null && rdmReserve && !ManualRaisePicks.Contains(name) && IsDpsRole(target)) target = null;
                     if (target != null) return target;
                 }
 
                 // Fall back to Hard Target, if the stack is small and returned nothing
                 if (Service.Configuration.RaiseStack.Length <= 4)
-                    return HardTarget.IfCanUseOn(WHM.Raise).IfDead() ?? AnyDeadPartyMember;
+                {
+                    var hard = HardTarget.IfCanUseOn(WHM.Raise).IfDead();
+                    if (hard != null) return hard;
+                    return rdmReserve
+                        ? FirstDeadPartyMember(nameof(AnyDeadPartyMember), skipDps: true)
+                        : ResolveRaiseEntry(nameof(AnyDeadPartyMember));
+                }
             }
             #endregion
 
@@ -231,6 +246,45 @@ internal static class SimpleTarget
                 return logicForEachEntryInStack(target);
             }
         }
+
+        // 玩家自己指的目標：「自動復活跳過有『限制復活』的隊友」開著也照選（那就是「改人工」）。
+        private static readonly HashSet<string> ManualRaisePicks = new(StringComparer.Ordinal)
+            { nameof(HardTarget), nameof(SoftTarget), nameof(FocusTarget), nameof(UIMouseOverTarget), nameof(ModelMouseOverTarget) };
+
+        internal static bool SkipLimitedRaiseAutoPick(string stackEntry, IGameObject target) =>
+            Service.Configuration.RotationConfig.HealerSettings.AutoRezSkipLimitedRaise &&
+            !ManualRaisePicks.Contains(stackEntry) &&
+            RezThrottle.SkipLimitedRaise(target, "復活重定向");
+
+        // 赤魔「最後一發只給坦克與治療職業」（判準同 RdmRaisePolicy.IsLastShot）：復活集合自動挑的條目跳過 DPS，玩家自己指的目標照選。
+        // 刻意不管復活集合的順序：那是玩家自己排的；變異復活不吃 MP，所以那時不保留。
+        private static bool RdmReserveLastShot()
+        {
+            if (Player.Job is not Job.RDM || Player.Object is null ||
+                !Service.Configuration.RotationConfig.HealerSettings.AutoRezRDMReserveLastForTankHealer ||
+                Variant.CanRaise(CustomComboPreset.RDM_Variant_Raise) ||
+                !RdmRaisePolicy.IsLastShot(Player.Object.CurrentMp, CustomComboFunctions.GetResourceCost(RDM.Verraise)))
+                return false;
+            foreach (var m in CustomComboFunctions.GetPartyMembers())
+                if (m.BattleChara.IsNotThePlayer() && m.GetRole() is CombatRole.Tank or CombatRole.Healer)
+                    return true;
+            return false;
+        }
+
+        private static bool IsDpsRole(IGameObject target) =>
+            target is not ICharacter c || c.GetRole() is not (CombatRole.Tank or CombatRole.Healer);
+
+        // 「挑第一個死者」的條目在選項開著時跳過有限制復活的、改挑同一條件下的下一位；選項關著時與屬性本身相同。
+        private static IGameObject? ResolveRaiseEntry(string name) => name switch
+        {
+            nameof(AnyDeadPartyMember) => FirstDeadPartyMember(name),
+            nameof(AnyDeadNonPartyMember) => FirstDeadNonPartyMember(name),
+            nameof(AnyDeadTankIfNoneAlive) => DeadIfNoneAlive(TankGroup, name),
+            nameof(AnyDeadHealerIfNoneAlive) => DeadIfNoneAlive(HealerGroup, name),
+            nameof(AnyDeadRaiserIfNoneAlive) => DeadIfNoneAlive(RaiserGroup, name),
+            nameof(AnyDeadRaiserDPSIfNoneAlive) => DeadIfNoneAlive(RaiserDPSGroup, name),
+            _ => GetSimpleTargetValueFromName(name),
+        };
 
         private static IGameObject? GetSimpleTargetValueFromName(string name)
         {
@@ -291,11 +345,15 @@ internal static class SimpleTarget
     {
         get
         {
-            if (!PronounService.PronounsReady) return null;
             unsafe
             {
+                // 直接判 Module 本身,不要靠 PronounsReady 當前置條件 ——
+                // 兩者各自重新解析,拿 Module 才是真正要解參考的那個指標。
+                var module = PronounService.Module;
+                if (module == null) return null;
+
                 return GameObjectExtensions.GetObjectFrom(
-                    PronounService.Module->UiMouseOverTarget);
+                    module->UiMouseOverTarget);
             }
         }
     }
@@ -332,39 +390,85 @@ internal static class SimpleTarget
     public static IGameObject? LowestHPPEnemy =>
         Svc.Objects
             .OfType<IBattleChara>()
-            .Where(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange())
-            .OrderBy(x => x.CurrentHp / x.MaxHp * 100)
+            .Where(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange() &&
+                        x.MaxHp > 0)
+            .OrderBy(x => (double)x.CurrentHp / x.MaxHp)
             .FirstOrDefault();
 
     public static IGameObject? LowestHPPEnemyIfNotInvuln =>
         Svc.Objects
             .OfType<IBattleChara>()
             .Where(x => x.IsHostile() && x.IsTargetable &&
-                        x.IsWithinRange() && x.IsNotInvincible())
-            .OrderBy(x => x.CurrentHp / x.MaxHp * 100)
+                        x.IsWithinRange() && x.IsNotInvincible() &&
+                        x.MaxHp > 0)
+            .OrderBy(x => (double)x.CurrentHp / x.MaxHp)
             .FirstOrDefault();
 
     public static IGameObject? InterruptableEnemy =>
-        Svc.Objects
-            .OfType<IBattleChara>()
-            .Where(x => x.IsHostile() && x.IsTargetable &&
-                        x.IsWithinRange(3) && x.IsCastInterruptible)
-            .OrderByDescending(x => Svc.Targets.Target?.GameObjectId == x.GameObjectId)
-            .FirstOrDefault();
+        PickEnemy(
+            Svc.Objects
+                .OfType<IBattleChara>()
+                .Where(x => x.IsHostile() && x.IsTargetable &&
+                            x.IsWithinRange(3) && x.IsCastInterruptible &&
+                            !MechanicHints.InterruptHeldByReservation(x)),
+            MechanicHints.HintKind.Interrupt);
 
     public static IGameObject? StunnableEnemy(int reStunCheck = 3) =>
-        Svc.Objects
-            .OfType<IBattleChara>()
-            .Where(x => x.IsHostile() && x.IsTargetable &&
-                        !x.IsBoss() && x.IsWithinRange(3) &&
-                        !CustomComboFunctions.HasStatusEffect(All.Debuffs.Stun, x) &&
-                        (ICDTracker.StatusIsExpired(All.Debuffs.Stun, x.GameObjectId) ||
-                         ICDTracker.Trackers.FirstOrDefault(y =>
-                             y.StatusID == All.Debuffs.Stun &&
-                             x.GameObjectId == y.GameObjectId)?
-                             .TimesApplied < reStunCheck))
-            .OrderByDescending(x => Svc.Targets.Target?.GameObjectId == x.GameObjectId)
+        PickEnemy(
+            Svc.Objects
+                .OfType<IBattleChara>()
+                .Where(x => x.IsHostile() && x.IsTargetable &&
+                            (!x.IsBoss() || MechanicHints.StunOverridesBossCheck(x)) &&
+                            x.IsWithinRange(3) && !MechanicHints.StunHeldByReservation(x) &&
+                            !CustomComboFunctions.HasStatusEffect(All.Debuffs.Stun, x) &&
+                            (ICDTracker.StatusIsExpired(All.Debuffs.Stun, x.GameObjectId) ||
+                             ICDTracker.Trackers.FirstOrDefault(y =>
+                                 y.StatusID == All.Debuffs.Stun &&
+                                 x.GameObjectId == y.GameObjectId)?
+                                 .TimesApplied < reStunCheck) &&
+                            // MonsterDex 明確說「不吃暈眩」才排除；
+                            // 功能關閉／沒安裝／查無資料、或 BMR 標記該眩暈的一律放行。
+                            (MonsterVulnerability.CanBeStunned(x) || MechanicHints.StunOverridesBossCheck(x))),
+            MechanicHints.HintKind.Stun);
+
+    /// <summary>
+    ///     從已經過濾好的候選敵人裡挑一個，並套用「機制感知」偏好。
+    /// </summary>
+    /// <param name="candidates">
+    ///     <b>已經</b>通過所有既有條件（敵對／可選取／距離／可打斷／ICD…）的候選。
+    /// </param>
+    /// <param name="kind">要問 BossMod(Reborn) 哪一份提示清單。</param>
+    /// <returns>
+    ///     功能關閉時 ＝ 現有硬目標優先，其餘取第一個。<br />
+    ///     功能開啟、非嚴格：BMR 標記過的排前面，沒有標記時退化成上面那條。<br />
+    ///     功能開啟、嚴格：候選先與 BMR 標記<b>取交集</b>，交集為空就回
+    ///     <see langword="null" />（＝不出手）。
+    /// </returns>
+    /// <remarks>
+    ///     🔴 BMR 回的是模組原始標記，不含 InCombat／詠唱中之類的策略過濾 ——
+    ///     所以這裡永遠是「既有過濾 ∩ 標記」，標記從來不會放寬既有條件。
+    /// </remarks>
+    private static IGameObject? PickEnemy
+        (IEnumerable<IBattleChara> candidates, MechanicHints.HintKind kind)
+    {
+        // 功能關閉時完全不碰 IPC。
+        if (!MechanicHints.Enabled)
+            return candidates
+                .OrderByDescending(x =>
+                    Svc.Targets.Target?.GameObjectId == x.GameObjectId)
+                .FirstOrDefault();
+
+        var hints = MechanicHints.Hints(kind);
+
+        if (MechanicHints.StrictOnly)
+            candidates = candidates.Where(x => MechanicHints.IsFlagged(hints, x));
+
+        return candidates
+            .OrderByDescending(x => MechanicHints.IsFlagged(hints, x))
+            .ThenByDescending(x =>
+                Svc.Targets.Target?.GameObjectId == x.GameObjectId)
             .FirstOrDefault();
+    }
 
     public static IGameObject? DottableEnemy
     (uint dotAction,
@@ -374,24 +478,29 @@ internal static class SimpleTarget
         int maxNumberOfEnemiesInRange = 3)
     {
         var action = ActionSheet[dotAction];
+        // 擴散只挑已開打的怪（換目標發生在送出那一刻，不經過深宮開怪檢查）；目前目標照舊算，它已由自動循環的開怪檢查問過。
+        ulong mainId = CustomComboFunctions.CurrentTarget?.GameObjectId ?? 0;
         var numberOfEnemiesInRange = Svc.Objects
             .OfType<IBattleChara>()
-            .Count(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange(15f));
+            .Count(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange(15f) &&
+                        (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)));
 
         if (numberOfEnemiesInRange > maxNumberOfEnemiesInRange)
             return null;
 
         return Svc.Objects
             .OfType<IBattleChara>()
-            .Where(x => x.IsHostile() && x.IsTargetable && x.CanUseOn(dotAction) &&
-                        x.CurrentHp * 100u / x.MaxHp > minHPPercent &&
+            .Where(x => x.IsHostile() && x.IsTargetable &&
+                        (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)) &&
+                        x.CanUseOn(dotAction) &&
+                        x.MaxHp > 0 && x.CurrentHp * 100f / x.MaxHp > minHPPercent &&
                         !CustomComboFunctions.JustUsedOn(dotAction, x) &&
                         CustomComboFunctions.GetStatusEffectRemainingTime
                             (dotDebuff, x) <= reapplyThreshold &&
                         CustomComboFunctions.CanApplyStatus(x, dotDebuff) &&
                         x.IsWithinRange(action.Range))
             .OrderBy(x => CustomComboFunctions.GetStatusEffectRemainingTime(dotDebuff, x))
-            .ThenByDescending(x => x.CurrentHp / x.MaxHp * 100)
+            .ThenByDescending(x => (double)x.CurrentHp / x.MaxHp)
             .FirstOrDefault();
     }
 
@@ -420,41 +529,85 @@ internal static class SimpleTarget
             .FirstOrDefault(x =>
                 CustomComboFunctions.HasStatusEffect(SGE.Buffs.Kardion, x));
 
-    public static IGameObject? AnyDeadPartyMember =>
-        CustomComboFunctions
-            .GetPartyMembers()
-            .Select(x => x.BattleChara)
-            .FirstOrDefault(x => x?.IsDead() == true);
+    public static IGameObject? AnyDeadPartyMember => FirstDeadPartyMember(null);
 
-    public static IGameObject? AnyDeadNonPartyMember =>
-        Svc.Objects
-            .Where(x => x.IsAPlayer() && x.IsTargetable &&
-                        !x.IsInParty())
-            .FirstOrDefault(x => x.IsDead());
+    public static IGameObject? AnyDeadNonPartyMember => FirstDeadNonPartyMember(null);
+
+    // skipLimitedFor：null＝不跳過任何人；否則是復活堆疊的條目名，交給 Stack.SkipLimitedRaiseAutoPick 判要不要跳過。
+    private static IGameObject? FirstDeadPartyMember(string? skipLimitedFor, bool skipDps = false)
+    {
+        foreach (var member in CustomComboFunctions.GetPartyMembers())
+        {
+            var x = member.BattleChara;
+            if (skipDps && member.GetRole() is not (CombatRole.Tank or CombatRole.Healer))
+                continue;
+            if (x?.IsDead() == true && (skipLimitedFor is null || !Stack.SkipLimitedRaiseAutoPick(skipLimitedFor, x)))
+                return x;
+        }
+        return null;
+    }
+
+    private static IGameObject? FirstDeadNonPartyMember(string? skipLimitedFor)
+    {
+        foreach (var x in Svc.Objects)
+            if (x.IsAPlayer() && x.IsTargetable && !x.IsInParty() && x.IsDead() &&
+                (skipLimitedFor is null || !Stack.SkipLimitedRaiseAutoPick(skipLimitedFor, x)))
+                return x;
+        return null;
+    }
 
     #region HP-Based Targets
 
-    public static IGameObject? LowestHPAlly =>
-        CustomComboFunctions
-            .GetPartyMembers()
-            .Select(x => x.BattleChara)
-            .Where(x => x is not null && x.IsDead() == false)
-            .OrderBy(x => x.CurrentHp)
-            .FirstOrDefault();
+    public static IGameObject? LowestHPAlly => LowestAlly(byPercent: false);
 
     public static IGameObject? LowestHPAllyIfMissingHP =>
         LowestHPAlly?.IfMissingHP();
 
-    public static IGameObject? LowestHPPAlly =>
-        CustomComboFunctions
-            .GetPartyMembers()
-            .Select(x => x.BattleChara)
-            .Where(x => x is not null && x.IsDead() == false)
-            .OrderBy(x => x.CurrentHp / x.MaxHp * 100)
-            .FirstOrDefault();
+    public static IGameObject? LowestHPPAlly => LowestAlly(byPercent: true);
 
     public static IGameObject? LowestHPPAllyIfMissingHP =>
         LowestHPPAlly?.IfMissingHP();
+
+    private static IBattleChara? LowestAlly(bool byPercent) =>
+        LowestOf(CustomComboFunctions.GetPartyMembers(), static m => m.BattleChara, byPercent);
+
+    // 補血對象的判死只看當下：倒地旗標或 HP 0 就跳過。
+    // 刻意不用 IsDead()／IsDeadEvenIfUnraisable()：那是復活用的判死（死滿 2 秒、帶復活狀態或非玩家都不算死），
+    // 剛倒地的人會被挑成血最少的活人。
+    internal static bool IsDownForHealing(IBattleChara x) => x.IsDead || x.CurrentHp == 0;
+
+    // 同 members.Select(chara).Where(非 null 且沒倒地).OrderBy(鍵).FirstOrDefault()，不建迭代器：
+    // 照名單順序走訪，鍵「嚴格小於」目前最小值才換人（OrderBy 是穩定排序，平手取先出現的）。
+    // 百分比鍵用浮點；MaxHp 為 0 的人跳過（原式在那裡會除以零擲例外），不參與比較。
+    internal static IBattleChara? LowestOf<T>(List<T> members, Func<T, IBattleChara?> chara, bool byPercent)
+    {
+        IBattleChara? best = null;
+        double bestKey = 0;
+        foreach (var member in members)
+        {
+            var x = chara(member);
+            if (x is null || IsDownForHealing(x))
+                continue;
+
+            double key;
+            if (byPercent)
+            {
+                var maxHp = x.MaxHp;
+                if (maxHp == 0)
+                    continue;
+                key = (double)x.CurrentHp / maxHp;
+            }
+            else
+                key = x.CurrentHp;
+            if (best is null || key < bestKey)
+            {
+                best = x;
+                bestKey = key;
+            }
+        }
+
+        return best;
+    }
 
     #endregion
 
@@ -598,90 +751,42 @@ internal static class SimpleTarget
     #region Slightly More Specific Roles, with Additions
 
     /// Gets any Tank that is dead (but only if all tanks are dead).
-    public static IGameObject? AnyDeadTankIfNoneAlive
-    {
-        get
-        {
-            var tanks = CustomComboFunctions
-                .GetPartyMembers()
-                .Where(x => x.BattleChara.IsNotThePlayer() && x.GetRole() is CombatRole.Tank)
-                .ToArray();
-            var deadTanks =
-                tanks.Where(x => x?.BattleChara.IsDead() == true).ToArray();
-
-            if (deadTanks.Length == 0)
-                return null;
-            if (tanks.Any(x => x?.BattleChara.IsDead() == false))
-                return null;
-
-            return deadTanks.FirstOrDefault()?.BattleChara;
-        }
-    }
+    public static IGameObject? AnyDeadTankIfNoneAlive => DeadIfNoneAlive(TankGroup, null);
 
     /// Gets any Healer that is dead (but only if all healers are dead).
-    public static IGameObject? AnyDeadHealerIfNoneAlive
-    {
-        get
-        {
-            var healers = CustomComboFunctions
-                .GetPartyMembers()
-                .Where(x => x.BattleChara.IsNotThePlayer() && x.GetRole() is CombatRole.Healer)
-                .ToArray();
-            var deadHealers =
-                healers.Where(x => x?.BattleChara.IsDead() == true).ToArray();
-
-            if (deadHealers.Length == 0)
-                return null;
-            if (healers.Any(x => x?.BattleChara.IsDead() == false))
-                return null;
-
-            return deadHealers.FirstOrDefault()?.BattleChara;
-        }
-    }
+    public static IGameObject? AnyDeadHealerIfNoneAlive => DeadIfNoneAlive(HealerGroup, null);
 
     /// Gets any Raiser (Healer or DPS) that is dead (but only if all Raisers are dead).
-    public static IGameObject? AnyDeadRaiserIfNoneAlive
-    {
-        get
-        {
-            var raisers = CustomComboFunctions
-                .GetPartyMembers()
-                .Where(x => x.BattleChara.IsNotThePlayer() &&
-                            (x.GetRole() is CombatRole.Healer ||
-                             x?.RealJob?.RowId is SMN.JobID or RDM.JobID))
-                .ToArray();
-            var deadRaisers =
-                raisers.Where(x => x?.BattleChara.IsDead() == true).ToArray();
-
-            if (deadRaisers.Length == 0)
-                return null;
-            if (raisers.Any(x => x?.BattleChara.IsDead() == false))
-                return null;
-
-            return deadRaisers.FirstOrDefault()?.BattleChara;
-        }
-    }
+    public static IGameObject? AnyDeadRaiserIfNoneAlive => DeadIfNoneAlive(RaiserGroup, null);
 
     /// Gets any Raiser DPS that is dead (but only if all Raiser DPS are dead).
-    public static IGameObject? AnyDeadRaiserDPSIfNoneAlive
+    public static IGameObject? AnyDeadRaiserDPSIfNoneAlive => DeadIfNoneAlive(RaiserDPSGroup, null);
+
+    private static readonly Func<WrathPartyMember, bool>
+        TankGroup = static x => x.GetRole() is CombatRole.Tank,
+        HealerGroup = static x => x.GetRole() is CombatRole.Healer,
+        RaiserGroup = static x => x.GetRole() is CombatRole.Healer || x.RealJob?.RowId is SMN.JobID or RDM.JobID,
+        RaiserDPSGroup = static x => x.RealJob?.RowId is SMN.JobID or RDM.JobID;
+
+    // 該組（不含自己）有人死且沒有人活著時回第一個死者；skipLimitedFor 同 FirstDeadPartyMember。
+    private static IGameObject? DeadIfNoneAlive(Func<WrathPartyMember, bool> inGroup, string? skipLimitedFor)
     {
-        get
-        {
-            var raisers = CustomComboFunctions
-                .GetPartyMembers()
-                .Where(x => x.BattleChara.IsNotThePlayer() &&
-                            x?.RealJob?.RowId is SMN.JobID or RDM.JobID)
-                .ToArray();
-            var deadRaisers =
-                raisers.Where(x => x?.BattleChara.IsDead() == true).ToArray();
+        var group = CustomComboFunctions
+            .GetPartyMembers()
+            .Where(x => x.BattleChara.IsNotThePlayer() && inGroup(x))
+            .ToArray();
+        var dead =
+            group.Where(x => x.BattleChara.IsDead()).ToArray();
 
-            if (deadRaisers.Length == 0)
-                return null;
-            if (raisers.Any(x => x?.BattleChara.IsDead() == false))
-                return null;
+        if (dead.Length == 0)
+            return null;
+        if (group.Any(x => !x.BattleChara.IsDeadEvenIfUnraisable()))
+            return null;
 
-            return deadRaisers.FirstOrDefault()?.BattleChara;
-        }
+        foreach (var x in dead)
+            if (skipLimitedFor is null || !Stack.SkipLimitedRaiseAutoPick(skipLimitedFor, x.BattleChara!))
+                return x.BattleChara;
+        return null;
     }
 
     #endregion

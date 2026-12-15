@@ -4,10 +4,12 @@ using Dalamud.Interface.Utility.Raii;
 using ECommons.ExcelServices;
 using ECommons.GameHelpers;
 using ECommons.ImGuiMethods;
-using ImGuiNET;
+using ECommons.LanguageHelpers;
+using Dalamud.Bindings.ImGui;
 using System.Linq;
 using System.Numerics;
 using ECommons.Logging;
+using WrathCombo.Combos;
 using WrathCombo.Combos.PvE;
 using WrathCombo.Core;
 using WrathCombo.Services;
@@ -26,7 +28,7 @@ namespace WrathCombo.Window.Tabs
             //#if !DEBUG
             if (ActionReplacer.ClassLocked())
             {
-                ImGui.TextWrapped("Equip your job stone to re-unlock features.");
+                ImGui.TextWrapped("Equip your job stone to re-unlock features.".Loc());
                 return;
             }
             //#endif
@@ -41,9 +43,10 @@ namespace WrathCombo.Window.Tabs
                 if (OpenJob == string.Empty)
                 {
                     ImGui.SameLine(indentwidth);
-                    ImGuiEx.LineCentered(() =>
+                    // 不給 id 的多載每幀擷取整條呼叫堆疊當鍵。
+                    ImGuiEx.LineCentered("WrathPvEJobListTitle", static () =>
                     {
-                        ImGuiEx.TextUnderlined("从下面选择一个职业，以启用并配置其功能。");
+                        ImGuiEx.TextUnderlined("Select a job from below to enable and configure features for it.".Loc());
                     });
 
                     ColCount = Math.Max(1, (int)(ImGui.GetContentRegionAvail().X / 200f.Scale()));
@@ -57,17 +60,18 @@ namespace WrathCombo.Window.Tabs
 
                         foreach (string? jobName in groupedPresets.Keys)
                         {
-                            string abbreviation = groupedPresets[jobName].First().Info.JobShorthand;
-                            string header = string.IsNullOrEmpty(abbreviation) ? jobName : $"{jobName} - {abbreviation}";
+                            var row = GetJobListRow(jobName);
+                            string abbreviation = row.Abbreviation;
                             var id = groupedPresets[jobName].First().Info.JobID;
                             IDalamudTextureWrap? icon = Icons.GetJobIcon(id);
                             ImGuiEx.Spacing(new Vector2(0, 2f.Scale()));
-                            using (var disabled = ImRaii.Disabled(DisabledJobsPVE.Any(x => x == id)))
+                            using (var disabled = ImRaii.Disabled(DisabledJobsPVE.Contains(id)))
                             {
-                                if (ImGui.Selectable($"###{header}", OpenJob == jobName, ImGuiSelectableFlags.None, new Vector2(0, iconMaxSize)))
+                                if (ImGui.Selectable(row.SelectableLabel, OpenJob == jobName, ImGuiSelectableFlags.None, new Vector2(0, iconMaxSize)))
                                 {
                                     OpenJob = jobName;
                                 }
+                                DrawJobListRowTooltip(row);
                                 ImGui.SameLine(indentwidth);
                                 if (icon != null)
                                 {
@@ -76,7 +80,7 @@ namespace WrathCombo.Window.Tabs
                                     var padSize = (iconMaxSize - imgSize.X) / 2f;
                                     if (padSize > 0)
                                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + padSize);
-                                    ImGui.Image(icon.ImGuiHandle, imgSize);
+                                    ImGui.Image(icon.Handle, imgSize);
                                 }
                                 else
                                 {
@@ -85,7 +89,7 @@ namespace WrathCombo.Window.Tabs
                                 ImGui.SameLine(indentwidth2);
 
                                 ImGuiEx.Spacing(new Vector2(0, verticalCenteringPadding));
-                                ImGui.Text($"{header} {(disabled ? "(Disabled due to update)" : "")}");
+                                ImGui.Text(disabled ? $"{row.Header} {"(Disabled due to update)".Loc()}" : row.EnabledText);
 
                                 if (!string.IsNullOrEmpty(abbreviation) &&
                                     P.UIHelper.JobControlled(id) is not null)
@@ -107,13 +111,13 @@ namespace WrathCombo.Window.Tabs
 
                     using (ImRaii.Child("HeadingTab", new Vector2(ImGui.GetContentRegionAvail().X, iconMaxSize)))
                     {
-                        if (ImGui.Button("返回", new Vector2(0, 24f.Scale())))
+                        if (ImGui.Button("Back".Loc(), new Vector2(0, 24f.Scale())))
                         {
                             OpenJob = "";
                             return;
                         }
                         ImGui.SameLine();
-                        ImGuiEx.LineCentered(() =>
+                        ImGuiEx.LineCentered("WrathPvEJobHeading", () =>
                         {
                             if (icon != null)
                             {
@@ -122,7 +126,7 @@ namespace WrathCombo.Window.Tabs
                                 var padSize = (iconMaxSize - imgSize.X) / 2f;
                                 if (padSize > 0)
                                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + padSize);
-                                ImGui.Image(icon.ImGuiHandle, imgSize);
+                                ImGui.Image(icon.Handle, imgSize);
                             }
                             else
                             {
@@ -142,6 +146,8 @@ namespace WrathCombo.Window.Tabs
 
                     }
 
+                    PresetSearch.DrawSearchBar();
+
                     using (var contents = ImRaii.Child("Contents", new Vector2(0)))
                     {
                         currentPreset = 1;
@@ -149,7 +155,7 @@ namespace WrathCombo.Window.Tabs
                         {
                             if (ImGui.BeginTabBar($"subTab{OpenJob}", ImGuiTabBarFlags.Reorderable | ImGuiTabBarFlags.AutoSelectNewTabs))
                             {
-                                if (ImGui.BeginTabItem("普通场景"))
+                                if (ImGui.BeginTabItem("Normal".Loc()))
                                 {
                                     DrawHeadingContents(OpenJob);
                                     ImGui.EndTabItem();
@@ -157,7 +163,7 @@ namespace WrathCombo.Window.Tabs
 
                                 if (groupedPresets[OpenJob].Any(x => PresetStorage.IsVariant(x.Preset)))
                                 {
-                                    if (ImGui.BeginTabItem("多变迷宫"))
+                                    if (ImGui.BeginTabItem("Variant Dungeons".Loc()))
                                     {
                                         DrawVariantContents(OpenJob);
                                         ImGui.EndTabItem();
@@ -166,7 +172,7 @@ namespace WrathCombo.Window.Tabs
 
                                 if (groupedPresets[OpenJob].Any(x => PresetStorage.IsBozja(x.Preset)))
                                 {
-                                    if (ImGui.BeginTabItem("特殊场景"))
+                                    if (ImGui.BeginTabItem("Bozja".Loc()))
                                     {
                                         DrawBozjaContents(OpenJob);
                                         ImGui.EndTabItem();
@@ -175,7 +181,7 @@ namespace WrathCombo.Window.Tabs
 
                                 if (groupedPresets[OpenJob].Any(x => PresetStorage.IsEureka(x.Preset)))
                                 {
-                                    if (ImGui.BeginTabItem("优雷卡"))
+                                    if (ImGui.BeginTabItem("Eureka".Loc()))
                                     {
                                         ImGui.EndTabItem();
                                     }
@@ -197,22 +203,30 @@ namespace WrathCombo.Window.Tabs
 
         private static void DrawVariantContents(string jobName)
         {
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvEVariant, jobName, groupedPresets[jobName],
+                    static p => PresetStorage.IsVariant(p) && !PresetStorage.ShouldBeHidden(p), 1f, 8f, 0f))
+                return;
+
             foreach (var (preset, info) in groupedPresets[jobName].Where(x =>
                          PresetStorage.IsVariant(x.Preset) &&
                          !PresetStorage.ShouldBeHidden(x.Preset)))
             {
-                InfoBox presetBox = new() { Color = Colors.Grey, BorderThickness = 1f, CurveRadius = 8f, ContentsAction = () => { Presets.DrawPreset(preset, info); } };
+                var presetBox = Presets.GetPresetBox(preset, info, Colors.Grey, 1f, 8f, 0f, false);
                 presetBox.Draw();
                 ImGuiEx.Spacing(new Vector2(0, 12));
             }
         }
         private static void DrawBozjaContents(string jobName)
         {
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvEBozja, jobName, groupedPresets[jobName],
+                    static p => PresetStorage.IsBozja(p) && !PresetStorage.ShouldBeHidden(p), 1f, 8f, 0f))
+                return;
+
             foreach (var (preset, info) in groupedPresets[jobName].Where(x =>
                          PresetStorage.IsBozja(x.Preset) &&
                          !PresetStorage.ShouldBeHidden(x.Preset)))
             {
-                InfoBox presetBox = new() { Color = Colors.Grey, BorderThickness = 1f, CurveRadius = 8f, ContentsAction = () => { Presets.DrawPreset(preset, info); } };
+                var presetBox = Presets.GetPresetBox(preset, info, Colors.Grey, 1f, 8f, 0f, false);
                 presetBox.Draw();
                 ImGuiEx.Spacing(new Vector2(0, 12));
             }
@@ -222,21 +236,19 @@ namespace WrathCombo.Window.Tabs
         {
             if (!Messages.PrintBLUMessage(jobName)) return;
 
-            foreach (var (preset, info) in groupedPresets[jobName].Where(x =>
-                         !PresetStorage.IsPvP(x.Preset) &&
-                         !PresetStorage.IsVariant(x.Preset) &&
-                         !PresetStorage.IsBozja(x.Preset) &&
-                         !PresetStorage.IsEureka(x.Preset) &&
-                         !PresetStorage.ShouldBeHidden(x.Preset)))
+            if (PresetSearch.DrawResults(PresetSearch.Page.PvENormal, jobName, groupedPresets[jobName],
+                    static p => IsNormalTabPreset(p), 2f.Scale(), 1f, 5f.Scale()))
+                return;
+
+            foreach (var (preset, info) in groupedPresets[jobName].Where(x => IsNormalTabPreset(x.Preset)))
             {
-                InfoBox presetBox = new() { Color = Colors.Grey, BorderThickness = 2f.Scale(), ContentsOffset = 5f.Scale(), ContentsAction = () => { Presets.DrawPreset(preset, info); } };
+                var presetBox = Presets.GetPresetBox(preset, info, Colors.Grey, 2f.Scale(), 1f, 5f.Scale(), false);
 
                 if (Service.Configuration.HideConflictedCombos)
                 {
                     var conflictOriginals = PresetStorage.GetConflicts(preset); // Presets that are contained within a ConflictedAttribute
-                    var conflictsSource = PresetStorage.GetAllConflicts();      // Presets with the ConflictedAttribute
 
-                    if (!conflictsSource.Where(x => x == preset).Any() || conflictOriginals.Length == 0)
+                    if (!PresetStorage.HasConflictEntry(preset) || conflictOriginals.Length == 0)
                     {
                         presetBox.Draw();
                         ImGuiEx.Spacing(new Vector2(0, 12));
@@ -247,7 +259,7 @@ namespace WrathCombo.Window.Tabs
                     {
                         if (DateTime.UtcNow - LastPresetDeconflictTime > TimeSpan.FromSeconds(3))
                         {
-                            if (Service.Configuration.EnabledActions.Remove(preset))
+                            if (Service.Configuration.DisableAction(preset))
                             {
                                 PluginLog.Debug($"Removed {preset} due to conflict");
                                 Service.Configuration.Save();
@@ -274,6 +286,13 @@ namespace WrathCombo.Window.Tabs
                 }
             }
         }
+
+        private static bool IsNormalTabPreset(CustomComboPreset preset) =>
+            !PresetStorage.IsPvP(preset) &&
+            !PresetStorage.IsVariant(preset) &&
+            !PresetStorage.IsBozja(preset) &&
+            !PresetStorage.IsEureka(preset) &&
+            !PresetStorage.ShouldBeHidden(preset);
 
         internal static void OpenToCurrentJob(bool onJobChange)
         {

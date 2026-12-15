@@ -1,10 +1,13 @@
 ﻿using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Game.ClientState.Statuses;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
+using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 namespace WrathCombo.Combos.PvE;
 
@@ -21,7 +24,7 @@ internal partial class BLM
         FirePhase && !ActionReady(Despair) && !ActionReady(FireSpam) && !ActionReady(FlareStar);
 
     internal static bool EndOfIcePhase =>
-        IcePhase && CurMp is MP.MaxMP && HasMaxUmbralHeartStacks;
+        IcePhase && BlmPolicy.IceDone(TraitLevelChecked(Traits.UmbralHeart), UmbralHearts, CurMp is MP.MaxMP);
 
     internal static bool EndOfIcePhaseAoEMaxLevel =>
         IcePhase && HasMaxUmbralHeartStacks && TraitLevelChecked(Traits.EnhancedAstralFire);
@@ -52,18 +55,41 @@ internal partial class BLM
             : Blizzard;
 
     internal static bool HasMaxUmbralHeartStacks =>
-        !TraitLevelChecked(Traits.UmbralHeart) || UmbralHearts is 3; //Returns true before you can have Umbral Hearts out of design
+        BlmPolicy.UmbralHeartsFull(UmbralHearts);
 
     internal static bool HasPolyglotStacks() =>
         PolyglotStacks > 0;
 
+    // 兩個門檻都是 0 時不碰目標、首領判斷與移動計時。
+    internal static bool LeyLinesGate(int hpStop, int hpScope, float stillSeconds) =>
+        hpStop <= 0 && stillSeconds <= 0 ||
+        BlmPolicy.LeyLinesAllowed(GetTargetHPPercent(), hpStop, hpScope == 1, hpStop > 0 && InBossEncounter(),
+            stillSeconds, IsMoving(), TimeStoodStill.TotalSeconds);
+
+    internal static bool PolyglotCastableNow =>
+        BlmPolicy.PolyglotCastable(TraitLevelChecked(Traits.EnhancedFoul), IsMoving());
+
+    /// <summary> 66 級前移動中的崩潰，星極火中先換成其他瞬發；0＝沒有可放的。 </summary>
+    internal static uint ScatheMovementAction(uint thunderAction) =>
+        BlmPolicy.ScatheFiller(FirePhase,
+            LevelChecked(Fire3) && HasStatusEffect(Buffs.Firestarter),
+            LevelChecked(thunderAction) && HasStatusEffect(Buffs.Thunderhead),
+            ActionReady(Scathe)) switch
+        {
+            BlmPolicy.MoveFill.Fire3 => Fire3,
+            BlmPolicy.MoveFill.Thunder => OriginalHook(thunderAction),
+            BlmPolicy.MoveFill.Scathe => Scathe,
+            _ => 0,
+        };
+
     #region Movement Prio
 
-    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)[]
-        PrioritizedMovement =>
-    [
+    private static (uint Action, CustomComboPreset Preset, System.Func<bool> Logic)
+        PrioritizedMovement(int index) => index switch
+    {
+        // 只建被要求的那一格（快捷列 hook 路徑每次都呼叫）；OriginalHook 的格要在呼叫當下求值，不可改成靜態快取。
         //Triplecast
-        (Triplecast, CustomComboPreset.BLM_ST_Movement,
+        0 => (Triplecast, CustomComboPreset.BLM_ST_Movement,
             () => Config.BLM_ST_MovementOption[0] &&
                   ActionReady(Triplecast) &&
                   !HasStatusEffect(Buffs.Triplecast) &&
@@ -71,7 +97,7 @@ internal partial class BLM
                   !HasStatusEffect(Buffs.LeyLines)),
 
         // Paradox
-        (OriginalHook(Paradox), CustomComboPreset.BLM_ST_Movement,
+        1 => (OriginalHook(Paradox), CustomComboPreset.BLM_ST_Movement,
             () => Config.BLM_ST_MovementOption[1] &&
                   ActionReady(Paradox) &&
                   FirePhase && ActiveParadox &&
@@ -80,26 +106,28 @@ internal partial class BLM
                   !HasStatusEffect(Role.Buffs.Swiftcast)),
 
         //Swiftcast
-        (Role.Swiftcast, CustomComboPreset.BLM_ST_Movement,
+        2 => (Role.Swiftcast, CustomComboPreset.BLM_ST_Movement,
             () => Config.BLM_ST_MovementOption[2] &&
                   ActionReady(Role.Swiftcast) &&
                   !HasStatusEffect(Buffs.Triplecast)),
 
         //Xeno
-        (Xenoglossy, CustomComboPreset.BLM_ST_Movement,
+        3 => (Xenoglossy, CustomComboPreset.BLM_ST_Movement,
             () => Config.BLM_ST_MovementOption[3] &&
                   HasPolyglotStacks() &&
                   !HasStatusEffect(Buffs.Triplecast) &&
-                  !HasStatusEffect(Role.Buffs.Swiftcast))
-    ];
+                  !HasStatusEffect(Role.Buffs.Swiftcast)),
+        _ => throw new System.IndexOutOfRangeException()
+    };
 
     private static bool CheckMovementConfigMeetsRequirements
         (int index, out uint action)
     {
-        action = PrioritizedMovement[index].Action;
+        var entry = PrioritizedMovement(index);
+        action = entry.Action;
         return ActionReady(action) && LevelChecked(action) &&
-               PrioritizedMovement[index].Logic() &&
-               IsEnabled(PrioritizedMovement[index].Preset);
+               entry.Logic() &&
+               IsEnabled(entry.Preset);
     }
 
     #endregion
@@ -236,6 +264,48 @@ internal partial class BLM
     }
 
   #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 黑魔接爆發控制的轉接物件（咒術士也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new BlmBurstJob();
+
+    private sealed class BlmBurstJob : IBurstJob
+    {
+        public string JobName => "黑魔道士";
+
+        public BurstProfile Profile => BlmBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.BLM_Burst_Participate, row, Config.BLM_Burst_HoldFrom, Config.BLM_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"MP {CurMp}｜{(FirePhase ? $"星極火 {AstralFireStacks}" : IcePhase ? $"靈極冰 {UmbralIceStacks}" : "無屬性")}｜" +
+            $"{LeyLines.ActionName()} {(LevelChecked(LeyLines) ? $"{GetRemainingCharges(LeyLines)}/{GetMaxCharges(LeyLines)} 次" : "未學")}｜" +
+            $"{Manafont.ActionName()}冷卻 {(LevelChecked(Manafont) ? $"{GetCooldownRemainingTime(Manafont):F1} 秒" : "未學")}｜" +
+            $"通曉 {(LevelChecked(Foul) ? $"{PolyglotStacks}/{MaxPolyglot}" : "未學")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>BLM_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(BlmBurstPolicy.Profile) : Config.BLM_Burst_Hold;
+
+    /// <summary> 整段扣住的槽（黑魔紋、魔泉、詳述）。 </summary>
+    internal static bool SlotHeld(in BurstContext ctx, bool[] on, BlmBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BlmBurstPolicy.Profile, (int)slot, default);
+
+    internal static bool PolyglotHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, BlmBurstPolicy.Profile, (int)BlmBurstPolicy.Slot.Polyglot,
+            BlmBurstPolicy.PolyglotFacts(PolyglotStacks, MaxPolyglot));
+
+    #endregion
 
     #region Gauge
 

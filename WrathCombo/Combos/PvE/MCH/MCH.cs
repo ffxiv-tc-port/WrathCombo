@@ -1,5 +1,6 @@
 using Dalamud.Game.ClientState.Statuses;
 using WrathCombo.CustomComboNS;
+using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.MCH.Config;
 namespace WrathCombo.Combos.PvE;
 
@@ -75,9 +76,10 @@ internal partial class MCH : PhysicalRanged
                         !HasStatusEffect(Buffs.FullMetalMachinist))
                         return BarrelStabilizer;
 
-                    // Hypercharge
+                    // Hypercharge；整備還在時不開，免得過熱中的熱衝擊把它吃掉
                     if ((Heat >= 50 || HasStatusEffect(Buffs.Hypercharged)) &&
-                        !IsComboExpiring(6) && ActionReady(Hypercharge))
+                        !IsComboExpiring(6) && ActionReady(Hypercharge) &&
+                        !HasStatusEffect(Buffs.Reassembled))
                     {
                         // Ensures Hypercharge is double weaved with WF
                         if (LevelChecked(FullMetalField) && JustUsed(FullMetalField) &&
@@ -91,7 +93,9 @@ internal partial class MCH : PhysicalRanged
                             (!LevelChecked(Wildfire) ||
                              LevelChecked(Wildfire) &&
                              (GetCooldownRemainingTime(Wildfire) > 40 ||
-                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist))))
+                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist) ||
+                              MchPolicy.HyperchargeAtHeatCap(Heat, true, GetCooldownRemainingTime(Wildfire)) &&
+                              !HasStatusEffect(Buffs.FullMetalMachinist))))
                             return Hypercharge;
                     }
 
@@ -103,17 +107,20 @@ internal partial class MCH : PhysicalRanged
                     if (Reassembled())
                         return Reassemble;
 
-                    // Gauss Round and Ricochet outside HC
-                    if (JustUsed(OriginalHook(AirAnchor), 2f) ||
-                        JustUsed(Chainsaw, 2f) ||
-                        JustUsed(Drill, 2f) ||
-                        JustUsed(Excavator, 2f))
+                    // Gauss Round and Ricochet outside HC；工具技窗以外，快溢出的那一招也放。
+                    bool toolWindow = JustUsed(OriginalHook(AirAnchor), 2f) ||
+                                      JustUsed(Chainsaw, 2f) ||
+                                      JustUsed(Drill, 2f) ||
+                                      JustUsed(Excavator, 2f);
+                    bool gaussCap = GaussNearCap(OriginalHook(GaussRound));
+                    bool ricoCap = GaussNearCap(OriginalHook(Ricochet));
+                    if (toolWindow || gaussCap || ricoCap)
                     {
-                        if (ActionReady(GaussRound) &&
+                        if (ActionReady(GaussRound) && GaussSplashSafe && (toolWindow || gaussCap) &&
                             !JustUsed(OriginalHook(GaussRound), 2f))
                             return OriginalHook(GaussRound);
 
-                        if (ActionReady(Ricochet) &&
+                        if (ActionReady(Ricochet) && RicochetSplashSafe && (toolWindow || ricoCap) &&
                             !JustUsed(OriginalHook(Ricochet), 2f))
                             return OriginalHook(Ricochet);
                     }
@@ -127,11 +134,11 @@ internal partial class MCH : PhysicalRanged
                 // Gauss Round and Ricochet during HC
                 if (JustUsed(OriginalHook(Heatblast), 1f) && HasNotWeaved)
                 {
-                    if (ActionReady(GaussRound) &&
+                    if (ActionReady(GaussRound) && GaussSplashSafe &&
                         (UseGaussRound || !LevelChecked(Ricochet)))
                         return OriginalHook(GaussRound);
 
-                    if (ActionReady(Ricochet) && UseRicochet)
+                    if (ActionReady(Ricochet) && RicochetSplashSafe && UseRicochet)
                         return OriginalHook(Ricochet);
                 }
             }
@@ -143,7 +150,7 @@ internal partial class MCH : PhysicalRanged
                 return FullMetalField;
 
             // Heatblast
-            if (IsOverheated && ActionReady(Heatblast))
+            if (OverheatGcdDue)
                 return OriginalHook(Heatblast);
 
             //Tools
@@ -156,8 +163,8 @@ internal partial class MCH : PhysicalRanged
                 if (ComboAction is SplitShot && LevelChecked(SlugShot))
                     return OriginalHook(SlugShot);
 
-                if (ComboAction is SlugShot &&
-                    !LevelChecked(Drill) && !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble))
+                if (MchPolicy.ReassembleForCleanShot(ComboAction is SlugShot, LevelChecked(Drill), LevelChecked(CleanShot)) &&
+                    !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble))
                     return Reassemble;
 
                 if (ComboAction is SlugShot && LevelChecked(CleanShot))
@@ -176,6 +183,11 @@ internal partial class MCH : PhysicalRanged
             if (actionID is not (SplitShot or HeatedSplitShot))
                 return actionID;
 
+            // 首領血量窗：保留＝扣住勾選的技能；爆發＝蓋過血量門檻、首領限定、手動保留層數等閘門。
+            BossHpState win = StBossPhase(OptionalTarget);
+            BossHpPhase phase = win.Phase;
+            bool burst = phase == BossHpPhase.Burst;
+
             // Opener
             if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Opener) &&
                 HasBattleTarget() &&
@@ -189,7 +201,9 @@ internal partial class MCH : PhysicalRanged
                 (ActionReady(Excavator) && MCH_ST_Reassembled[0] ||
                  ActionReady(Chainsaw) && MCH_ST_Reassembled[1] ||
                  LevelChecked(AirAnchor) && IsOffCooldown(AirAnchor) && MCH_ST_Reassembled[2] ||
-                 ActionReady(Drill) && MCH_ST_Reassembled[3]))
+                 ActionReady(Drill) && MCH_ST_Reassembled[3]) &&
+                StHpAllows(MCH_ST_ReassembleHPOption, MCH_ST_ReassembleHPBossOption, TargetIsBossCheck) &&
+                StHpAllows(MCH_ST_ToolsHPOption, MCH_ST_ToolsHPBossOption, TargetIsBossCheck))
                 return Reassemble;
 
             // Interrupt
@@ -205,34 +219,66 @@ internal partial class MCH : PhysicalRanged
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
+            // 爆發前閘門：等資源時只放內丹，其餘不出招（All.SavageBlade＝WC 的「這次不出招」）。
+            if (PreBurstGateWaiting(win))
+                return IsEnabled(CustomComboPreset.MCH_ST_Adv_SecondWind) && CanWeave() &&
+                       Role.CanSecondWind(MCH_ST_SecondWindThreshold)
+                    ? Role.SecondWind
+                    : All.SavageBlade;
+
+            // 爆發中超荷／整備（配鑽頭）此刻要不要佔織入空檔；野火排在超荷前、砲塔讓它們先。
+            bool hcDue = burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_Hypercharge) && !IsOverheated &&
+                         MchPolicy.BurstHyperchargeDue(phase, MCH_DD180_BurstOrderV2,
+                             Heat >= 50 || HasStatusEffect(Buffs.Hypercharged), ActionReady(Hypercharge),
+                             LevelChecked(Drill), ActionReady(Drill));
+            bool reaDue = burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && !IsOverheated &&
+                          LevelChecked(Drill) && ActionReady(Reassemble) && !HasStatusEffect(Buffs.Reassembled) &&
+                          GetCooldownRemainingTime(Drill) <= GCD;
+
             // All weaves
             if (CanWeave())
             {
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_QueenOverdrive) &&
-                    RobotActive && ActionReady(RookOverdrive) &&
+                    RobotActive && !QueenOverdriveDeferredByBossWindow(win) && ActionReady(RookOverdrive) &&
                     GetTargetHPPercent() <= MCH_ST_QueenOverDrive)
                     return OriginalHook(RookOverdrive);
 
                 // Wildfire
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_WildFire) &&
-                    (MCH_ST_Adv_Wildfire_SubOption == 0 || TargetIsBoss()) &&
+                    MchPolicy.GateOpen(phase, MCH_ST_Adv_Wildfire_SubOption == 0 || TargetIsBoss()) &&
                     CanApplyStatus(CurrentTarget, Debuffs.Wildfire) &&
-                    JustUsed(Hypercharge) && ActionReady(Wildfire) &&
-                    !HasStatusEffect(Buffs.Wildfire))
+                    MchPolicy.WildfireTiming(phase, JustUsed(Hypercharge), IsOverheated, hcDue) && ActionReady(Wildfire) &&
+                    !HasStatusEffect(Buffs.Wildfire) &&
+                    !HeldByBossWindow(win, MchPolicy.HoldSlot.Wildfire) &&
+                    MchPolicy.GateOpen(phase, StHpAllows(MCH_ST_WildfireHPOption, MCH_ST_WildfireHPBossOption, TargetIsBossCheck)))
                     return Wildfire;
+
+                // 爆發中的砲塔也可織在高熱衝擊波之間（一般循環的砲塔只在非過熱時判斷）。
+                if (burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_TurretQueen) &&
+                    MchPolicy.BurstQueenNow(ActionReady(RookAutoturret), RobotActive, Battery, hcDue || reaDue))
+                    return OriginalHook(RookAutoturret);
 
                 if (!IsOverheated)
                 {
                     // BarrelStabilizer
                     if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Stabilizer) &&
-                        (MCH_ST_Adv_BarrelStabiliser_SubOption == 0 || TargetIsBoss()) &&
-                        ActionReady(BarrelStabilizer) && !HasStatusEffect(Buffs.FullMetalMachinist))
+                        MchPolicy.GateOpen(phase, MCH_ST_Adv_BarrelStabiliser_SubOption == 0 || TargetIsBoss()) &&
+                        ActionReady(BarrelStabilizer) && !HasStatusEffect(Buffs.FullMetalMachinist) &&
+                        !HeldByBossWindow(win, MchPolicy.HoldSlot.BarrelStabilizer) &&
+                        MchPolicy.GateOpen(phase, StHpAllows(MCH_ST_BarrelStabilizerHPOption, MCH_ST_BarrelStabilizerHPBossOption, TargetIsBossCheck)))
                         return BarrelStabilizer;
 
+                    // 爆發時不看工具技與野火的對齊（含「野火剩 0～40 秒不開」）、也不看連擊快斷，只看選的爆發順序。
+                    if (hcDue)
+                        return Hypercharge;
+
                     // Hypercharge
-                    if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Hypercharge) &&
+                    if (!burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_Hypercharge) &&
                         (Heat >= 50 || HasStatusEffect(Buffs.Hypercharged)) &&
-                        !IsComboExpiring(6) && ActionReady(Hypercharge))
+                        !IsComboExpiring(6) && ActionReady(Hypercharge) &&
+                        !HasStatusEffect(Buffs.Reassembled) &&
+                        !HyperchargeHeldByBossWindow(win) &&
+                        StHpAllows(MCH_ST_HyperchargeHPOption, MCH_ST_HyperchargeHPBossOption, TargetIsBossCheck))
                     {
                         // Ensures Hypercharge is double weaved with WF
                         if (LevelChecked(FullMetalField) && JustUsed(FullMetalField) &&
@@ -246,35 +292,51 @@ internal partial class MCH : PhysicalRanged
                             (!LevelChecked(Wildfire) ||
                              LevelChecked(Wildfire) &&
                              (GetCooldownRemainingTime(Wildfire) > 40 ||
-                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist))))
+                              IsOffCooldown(Wildfire) && !HasStatusEffect(Buffs.FullMetalMachinist) ||
+                              MchPolicy.HyperchargeAtHeatCap(Heat, true, GetCooldownRemainingTime(Wildfire)) &&
+                              !HasStatusEffect(Buffs.FullMetalMachinist))))
                             return Hypercharge;
                     }
 
                     // Queen
-                    if (IsEnabled(CustomComboPreset.MCH_ST_Adv_TurretQueen) &&
-                        UseQueen())
+                    if (!burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_TurretQueen) &&
+                        !HeldByBossWindow(win, MchPolicy.HoldSlot.Queen) &&
+                        UseQueen(HeldByBossWindow(win, MchPolicy.HoldSlot.Wildfire)) &&
+                        StHpAllows(MCH_ST_QueenHPOption, MCH_ST_QueenHPBossOption, InBossEncounterCheck))
                         return OriginalHook(RookAutoturret);
 
                     // Reassemble
                     if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) &&
-                        GetRemainingCharges(Reassemble) > MCH_ST_ReassemblePool &&
-                        Reassembled())
+                        PoolAllows(Reassemble, MchPolicy.ChargePool(phase, MCH_ST_ReassemblePool)) &&
+                        !ReassembleHeldByBossWindow(win) &&
+                        Reassembled(win) &&
+                        MchPolicy.GateOpen(phase,
+                         StHpAllows(MCH_ST_ReassembleHPOption, MCH_ST_ReassembleHPBossOption, TargetIsBossCheck) &&
+                         // 這裡的整備是為工具技而放：工具被血量門檻擋下時，整備會落到普通連擊上。
+                         StHpAllows(MCH_ST_ToolsHPOption, MCH_ST_ToolsHPBossOption, TargetIsBossCheck)))
                         return Reassemble;
 
-                    // Gauss Round and Ricochet outside HC
-                    if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet) &&
-                        (JustUsed(OriginalHook(AirAnchor), 2f) ||
-                         JustUsed(Chainsaw, 2f) ||
-                         JustUsed(Drill, 2f) ||
-                         JustUsed(Excavator, 2f)))
+                    // Gauss Round and Ricochet outside HC；爆發時不等工具技，有層數就放；工具技窗以外，快溢出的那一招也放。
+                    if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet))
                     {
-                        if (ActionReady(GaussRound) &&
-                            GetRemainingCharges(OriginalHook(GaussRound)) > MCH_ST_GaussRicoPool &&
+                        bool toolWindow = MchPolicy.GateOpen(phase,
+                            JustUsed(OriginalHook(AirAnchor), 2f) ||
+                            JustUsed(Chainsaw, 2f) ||
+                            JustUsed(Drill, 2f) ||
+                            JustUsed(Excavator, 2f));
+                        int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
+
+                        if (ActionReady(GaussRound) && GaussSplashSafe &&
+                            (toolWindow || GaussNearCap(OriginalHook(GaussRound))) &&
+                            !GaussHeldByBossWindow(win, OriginalHook(GaussRound)) &&
+                            PoolAllows(OriginalHook(GaussRound), pool) &&
                             !JustUsed(OriginalHook(GaussRound), 2f))
                             return OriginalHook(GaussRound);
 
-                        if (ActionReady(Ricochet) &&
-                            GetRemainingCharges(OriginalHook(Ricochet)) > MCH_ST_GaussRicoPool &&
+                        if (ActionReady(Ricochet) && RicochetSplashSafe &&
+                            (toolWindow || GaussNearCap(OriginalHook(Ricochet))) &&
+                            !GaussHeldByBossWindow(win, OriginalHook(Ricochet)) &&
+                            PoolAllows(OriginalHook(Ricochet), pool) &&
                             !JustUsed(OriginalHook(Ricochet), 2f))
                             return OriginalHook(Ricochet);
                     }
@@ -290,13 +352,17 @@ internal partial class MCH : PhysicalRanged
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_GaussRicochet) &&
                     JustUsed(OriginalHook(Heatblast), 1f) && HasNotWeaved)
                 {
-                    if (ActionReady(GaussRound) &&
-                        GetRemainingCharges(OriginalHook(GaussRound)) > MCH_ST_GaussRicoPool &&
+                    int pool = MchPolicy.ChargePool(phase, MCH_ST_GaussRicoPool);
+
+                    if (ActionReady(GaussRound) && GaussSplashSafe &&
+                        !GaussHeldByBossWindow(win, OriginalHook(GaussRound)) &&
+                        PoolAllows(OriginalHook(GaussRound), pool) &&
                         (UseGaussRound || !LevelChecked(Ricochet)))
                         return OriginalHook(GaussRound);
 
-                    if (ActionReady(Ricochet) &&
-                        GetRemainingCharges(OriginalHook(Ricochet)) > MCH_ST_GaussRicoPool &&
+                    if (ActionReady(Ricochet) && RicochetSplashSafe &&
+                        !GaussHeldByBossWindow(win, OriginalHook(Ricochet)) &&
+                        PoolAllows(OriginalHook(Ricochet), pool) &&
                         UseRicochet)
                         return OriginalHook(Ricochet);
                 }
@@ -304,7 +370,7 @@ internal partial class MCH : PhysicalRanged
 
             // Full Metal Field
             if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Stabilizer_FullMetalField) &&
-                (MCH_ST_Adv_FullMetalMachinist_SubOption == 0 || TargetIsBoss()) &&
+                MchPolicy.GateOpen(phase, MCH_ST_Adv_FullMetalMachinist_SubOption == 0 || TargetIsBoss()) &&
                 HasStatusEffect(Buffs.FullMetalMachinist, out Status? fullMetal) &&
                 !JustUsed(BarrelStabilizer) &&
                 (fullMetal.RemainingTime <= 6 ||
@@ -313,12 +379,12 @@ internal partial class MCH : PhysicalRanged
                 return FullMetalField;
 
             // Heatblast
-            if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Heatblast) &&
-                IsOverheated && ActionReady(Heatblast))
+            if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Heatblast) && OverheatGcdDue)
                 return OriginalHook(Heatblast);
 
             //Tools
-            if (Tools(ref actionID))
+            if (MchPolicy.GateOpen(phase, StHpAllows(MCH_ST_ToolsHPOption, MCH_ST_ToolsHPBossOption, TargetIsBossCheck)) &&
+                Tools(ref actionID, win))
                 return actionID;
 
             // 1-2-3 Combo
@@ -328,8 +394,10 @@ internal partial class MCH : PhysicalRanged
                     return OriginalHook(SlugShot);
 
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_Reassemble) && MCH_ST_Reassembled[4] &&
-                    ComboAction is SlugShot &&
-                    !LevelChecked(Drill) && !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble))
+                    MchPolicy.ReassembleForCleanShot(ComboAction is SlugShot, LevelChecked(Drill), LevelChecked(CleanShot)) &&
+                    !HasStatusEffect(Buffs.Reassembled) && ActionReady(Reassemble) &&
+                    !ReassembleHeldByBossWindow(win) &&
+                    MchPolicy.GateOpen(phase, StHpAllows(MCH_ST_ReassembleHPOption, MCH_ST_ReassembleHPBossOption, TargetIsBossCheck)))
                     return Reassemble;
 
                 if (ComboAction is SlugShot && LevelChecked(CleanShot))
@@ -374,7 +442,7 @@ internal partial class MCH : PhysicalRanged
                         !HasStatusEffect(Buffs.FullMetalMachinist))
                         return BarrelStabilizer;
 
-                    if (Battery is 100)
+                    if (Battery is 100 && ActionReady(RookAutoturret) && !Gauge.IsRobotActive)
                         return OriginalHook(RookAutoturret);
 
                     // Hypercharge
@@ -404,11 +472,11 @@ internal partial class MCH : PhysicalRanged
                 if ((JustUsed(OriginalHook(AutoCrossbow), 1f) ||
                      JustUsed(OriginalHook(Heatblast), 1f)) && HasNotWeaved)
                 {
-                    if (ActionReady(GaussRound) &&
+                    if (ActionReady(GaussRound) && GaussSplashSafe &&
                         (UseGaussRound || !LevelChecked(Ricochet)))
                         return OriginalHook(GaussRound);
 
-                    if (ActionReady(Ricochet) && UseRicochet)
+                    if (ActionReady(Ricochet) && RicochetSplashSafe && UseRicochet)
                         return OriginalHook(Ricochet);
                 }
             }
@@ -440,12 +508,10 @@ internal partial class MCH : PhysicalRanged
             }
 
             if (ActionReady(BlazingShot) && IsOverheated)
-                return HasBattleTarget() &&
-                       (!LevelChecked(CheckMate) ||
-                        LevelChecked(CheckMate) &&
-                        NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) >= 5)
+                return MchPolicy.AoeOverheatUsesAutoCrossbow(LevelChecked(AutoCrossbow), HasBattleTarget(),
+                    LevelChecked(CheckMate), LevelChecked(CheckMate) ? NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) : 0, 5)
                     ? AutoCrossbow
-                    : BlazingShot;
+                    : OriginalHook(Heatblast);
 
             return actionID;
         }
@@ -466,19 +532,19 @@ internal partial class MCH : PhysicalRanged
             bool reassembledChainsawAoE =
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && MCH_AoE_Reassembled[2] && HasStatusEffect(Buffs.Reassembled) ||
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && !MCH_AoE_Reassembled[2] && !HasStatusEffect(Buffs.Reassembled) ||
-                !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_AoE_ReassemblePool ||
+                !HasStatusEffect(Buffs.Reassembled) && !PoolAllows(Reassemble, MCH_AoE_ReassemblePool) ||
                 !IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble);
 
             bool reassembledExcavatorAoE =
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && MCH_AoE_Reassembled[3] && HasStatusEffect(Buffs.Reassembled) ||
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && !MCH_AoE_Reassembled[3] && !HasStatusEffect(Buffs.Reassembled) ||
-                !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_AoE_ReassemblePool ||
+                !HasStatusEffect(Buffs.Reassembled) && !PoolAllows(Reassemble, MCH_AoE_ReassemblePool) ||
                 !IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble);
 
             bool reassembledAirAnchorAoE =
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && MCH_AoE_Reassembled[1] && HasStatusEffect(Buffs.Reassembled) ||
                 IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) && !MCH_AoE_Reassembled[1] && !HasStatusEffect(Buffs.Reassembled) ||
-                !HasStatusEffect(Buffs.Reassembled) && GetRemainingCharges(Reassemble) <= MCH_AoE_ReassemblePool ||
+                !HasStatusEffect(Buffs.Reassembled) && !PoolAllows(Reassemble, MCH_AoE_ReassemblePool) ||
                 !IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble);
 
             if (HasStatusEffect(Buffs.Flamethrower) || JustUsed(Flamethrower, GCD))
@@ -513,7 +579,8 @@ internal partial class MCH : PhysicalRanged
                         return BarrelStabilizer;
 
                     if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_Queen) &&
-                        Battery >= MCH_AoE_TurretUsage)
+                        Battery >= MCH_AoE_TurretUsage &&
+                        ActionReady(RookAutoturret) && !Gauge.IsRobotActive)
                         return OriginalHook(RookAutoturret);
 
                     // Hypercharge
@@ -523,29 +590,31 @@ internal partial class MCH : PhysicalRanged
                         (LevelChecked(BioBlaster) && GetCooldownRemainingTime(BioBlaster) > 10 ||
                          !LevelChecked(BioBlaster) || IsNotEnabled(CustomComboPreset.MCH_AoE_Adv_Bioblaster)) &&
                         (LevelChecked(Flamethrower) && GetCooldownRemainingTime(Flamethrower) > 10 ||
-                         !LevelChecked(Flamethrower) || IsNotEnabled(CustomComboPreset.MCH_AoE_Adv_FlameThrower)))
+                         !LevelChecked(Flamethrower) || IsNotEnabled(CustomComboPreset.MCH_AoE_Adv_FlameThrower)) &&
+                        AoEHpAllows(MCH_AoE_HyperchargeHPThreshold))
                         return Hypercharge;
 
                     if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_Reassemble) &&
                         ActionReady(Reassemble) && !HasStatusEffect(Buffs.Wildfire) &&
                         !HasStatusEffect(Buffs.Reassembled) && !JustUsed(Flamethrower, 10f) &&
-                        GetRemainingCharges(Reassemble) > MCH_AoE_ReassemblePool &&
-                        (MCH_AoE_Reassembled[0] && LevelChecked(Scattergun) ||
-                         IsOverheated && MCH_AoE_Reassembled[1] && LevelChecked(AutoCrossbow) ||
+                        PoolAllows(Reassemble, MCH_AoE_ReassemblePool) &&
+                        (MCH_AoE_Reassembled[0] && LevelChecked(SpreadShot) ||
+                         GetCooldownRemainingTime(AirAnchor) < 1 && MCH_AoE_Reassembled[1] && LevelChecked(AirAnchor) ||
                          GetCooldownRemainingTime(Chainsaw) < 1 && MCH_AoE_Reassembled[2] && LevelChecked(Chainsaw) ||
                          GetCooldownRemainingTime(OriginalHook(Chainsaw)) < 1 && MCH_AoE_Reassembled[3] &&
-                         LevelChecked(Excavator)))
+                         LevelChecked(Excavator)) &&
+                        AoEHpAllows(MCH_AoE_ReassembleHPThreshold))
                         return Reassemble;
 
                     //gauss and ricochet outside HC
                     if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_GaussRicochet) &&
                         Config.MCH_AoE_GaussOptions[0])
                     {
-                        if (ActionReady(GaussRound) &&
+                        if (ActionReady(GaussRound) && GaussSplashSafe &&
                             !JustUsed(OriginalHook(GaussRound), 2.5f))
                             return OriginalHook(GaussRound);
 
-                        if (ActionReady(Ricochet) &&
+                        if (ActionReady(Ricochet) && RicochetSplashSafe &&
                             !JustUsed(OriginalHook(Ricochet), 2.5f))
                             return OriginalHook(Ricochet);
                     }
@@ -561,11 +630,11 @@ internal partial class MCH : PhysicalRanged
                     (JustUsed(OriginalHook(AutoCrossbow), 1f) ||
                      JustUsed(OriginalHook(Heatblast), 1f)) && HasNotWeaved)
                 {
-                    if (ActionReady(GaussRound) &&
+                    if (ActionReady(GaussRound) && GaussSplashSafe &&
                         (UseGaussRound || !LevelChecked(Ricochet)))
                         return OriginalHook(GaussRound);
 
-                    if (ActionReady(Ricochet) && UseRicochet)
+                    if (ActionReady(Ricochet) && RicochetSplashSafe && UseRicochet)
                         return OriginalHook(Ricochet);
                 }
             }
@@ -584,7 +653,8 @@ internal partial class MCH : PhysicalRanged
                     return OriginalHook(BioBlaster);
 
                 if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_FlameThrower) &&
-                    ActionReady(Flamethrower) && !IsMoving())
+                    ActionReady(Flamethrower) && !IsMoving() &&
+                    AoEHpAllows(MCH_AoE_FlamethrowerHPOption))
                     return OriginalHook(Flamethrower);
 
                 if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_Excavator) &&
@@ -602,17 +672,24 @@ internal partial class MCH : PhysicalRanged
                     LevelChecked(AirAnchor) && IsOffCooldown(AirAnchor))
                     return AirAnchor;
 
+                // 毒化衝擊在上面先放；它在冷卻或對象已帶毒時才輪到鑽頭（94 級起兩者共用層數）。
+                if (MCH_AoE_DrillHotShot && ActionReady(Drill))
+                    return Drill;
+
+                if (MCH_AoE_DrillHotShot && !LevelChecked(AirAnchor) && ActionReady(HotShot))
+                    return HotShot;
+
+                // 82 級前霰彈槍還沒學會；回傳它＝範圍鎖住、單體也不跑，整備時間內整個循環停住。
                 if (reassembledScattergunAoE)
-                    return OriginalHook(Scattergun);
+                    return OriginalHook(SpreadShot);
             }
 
             if (ActionReady(BlazingShot) && IsOverheated)
-                return HasBattleTarget() &&
-                       (!LevelChecked(CheckMate) ||
-                        LevelChecked(CheckMate) &&
-                        NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) >= 5)
+                return MchPolicy.AoeOverheatUsesAutoCrossbow(LevelChecked(AutoCrossbow), HasBattleTarget(),
+                    LevelChecked(CheckMate), LevelChecked(CheckMate) ? NumberOfEnemiesInRange(AutoCrossbow, CurrentTarget) : 0,
+                    MCH_AoE_AutoCrossbowTargets)
                     ? AutoCrossbow
-                    : BlazingShot;
+                    : OriginalHook(Heatblast);
 
             return actionID;
         }

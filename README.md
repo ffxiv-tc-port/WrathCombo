@@ -1,236 +1,84 @@
-<section id="top">
-    <p style="text-align:center;" align="center">
-        <img align="center" src="/res/plugin/wrathcombo.png" width="250" />
-    </p>
-    <h1 style="text-align:center;" align="center">Wrath Combo</h1>
-    <p style="text-align:center;" align="center">
-        将连击和互斥技能整合到单个按键上，以及更多功能。
-    </p>
-</section>
+# Wrath Combo
 
-<!-- Badges -->
-<p align="center"> 
-<!-- Build & commit activity -->
-  <!--no workflow on wrathcombo yet <a href="https://github.com/PunishXIV/WrathCombo/actions/workflows/build.yml" alt="Build">
-    <img src="https://img.shields.io/github/actions/workflow/status/PunishXIV/WrathCombo/build.yml?branch=main&style=for-the-badge" /></a>-->
-  <a href="https://github.com/PunishXIV/WrathCombo/commits/main" alt="Commits">
-    <img src="https://img.shields.io/github/last-commit/PunishXIV/WrathCombo/main?color=00D162&style=for-the-badge" /></a>
-   <a href="https://github.com/PunishXIV/WrathCombo/commits/main" alt="Commit Activity">
-    <img src="https://img.shields.io/github/commit-activity/m/PunishXIV/WrathCombo?color=00D162&style=for-the-badge" /></a>
-  <br> 
-<!-- Other -->
-  <a href="https://github.com/PunishXIV/WrathCombo/issues" alt="Open Issues">
-    <img src="https://img.shields.io/github/issues-raw/PunishXIV/WrathCombo?color=EA9C0A&style=for-the-badge" /></a>
-  <a href="https://github.com/PunishXIV/WrathCombo/graphs/contributors" alt="Contributors">
-    <img src="https://img.shields.io/github/contributors/PunishXIV/WrathCombo?color=009009&style=for-the-badge" /></a>
-<br>
-<!-- Version -->
-  <a href="https://github.com/PunishXIV/WrathCombo/tags" alt="Release">
-    <img src="https://img.shields.io/github/v/tag/PunishXIV/WrathCombo?label=Release&logo=git&logoColor=ffffff&style=for-the-badge" /></a>
-<br>
-  <a href="https://discord.gg/Zzrcc8kmvy" alt="Discord">
-    <img src="https://discordapp.com/api/guilds/1001823907193552978/embed.png?style=banner2" /></a>
-</p>
+[WrathCombo](https://github.com/PunishXIV/WrathCombo) 的台服移植版。把連擊與互斥技能整合到單一按鍵上的職業循環插件，PvE、PvP 皆可用。
 
-<br><br>
+## 功能
 
-<section id="localization">
+**PvE**
+- 多數職業提供「簡易」（單鍵）模式與可自訂複雜度的「高級」模式
+- 自動循環：依設定自動執行完整輸出／治療循環，AoE 所需目標數可逐職業設定
+- 多變迷宮專用功能；博茲雅與新月島的專屬技能（新月島輔助職業技能可加入循環）
+- 坦克雙重仇恨保護、坦克打斷；治療職業自動復活；
+  魔法遠程雙重昏亂保護與復活；近戰雙重牽制與真北保護；
+  物理遠程雙重減傷保護與打斷
 
-## 关于汉化
+**PvP**
+- 各職業「爆發模式」攻擊、緊急治療、緊急防護、快速淨化、防護取消預防
+- 全職業開關：目標不是玩家時不放控場技能、目標不是玩家時不放長冷卻技能、目標太近時不放位移技能（三項預設關）
 
-机翻自用，创建此仓库只为将更新推送给CP。<br>
-咸鱼玩家，大部分职业未满级，对输出循环没什么理解。<br>
-调用 DeepSeek-V3 API 进行自动翻译，可能并不符合游戏术语。<br>
+**其他**
+- 無人島衝刺
+- 園藝／採礦：優雷卡、定位與真相
+- 捕魚：拋竿到上鉤、潛水
 
-</section>
+## 與其他插件整合
 
-<section id="about">
+- **Orbwalker**：自動循環模式下選擇施法時自動停下移動，不需手動停止
+- **[AutoDuty](https://github.com/ffxiv-tc-port/AutoDuty)**：可作為副本自動戰鬥引擎
+- **[BossMod Reborn](https://github.com/ffxiv-tc-port/BossmodReborn)**：見下方「搭配 BossMod Reborn」
+- **[DailyDuty](https://github.com/ffxiv-tc-port/DailyDuty)**：DailyDuty 的通緝令「自動開打」提出要求時，自動循環可以在戰鬥外對它指定的那一隻通緝目標出招（設定「DailyDuty 通緝目標繞過『僅於戰鬥中』限制」，預設開）。只在 DailyDuty 提出要求、而且你目前的目標正是那一隻時才作用；要求最多維持 10 秒，進入戰鬥或 DailyDuty 停下就結束。沒裝 DailyDuty 或它那一項沒開時，這個設定沒有任何作用
+- **[MonsterDex](https://github.com/ffxiv-tc-port/MonsterDex)**：可設定略過確定免疫眩暈的敵人（預設關；查不到資料一律當作可以眩暈）
 
-# 关于 Wrath Combo
+AutoDuty 啟用時，會自動鎖定必要的連擊設定為「開啟」以確保循環能運作。
 
-<p> Wrath Combo 是 <a href="https://goatcorp.github.io/" alt="XIVLauncher">XIVLauncher</a> 的一个插件。<br><br>
-    它是 XIVCombo 插件的增强版，提供高度可定制的功能和选项，让用户可以根据需求调整输出循环的复杂度，甚至简化到只需一个按键；适用于 PvE、PvP 等场景。
-    <br><br>
-    Wrath Combo 会定期更新，以包含新功能并适配《最终幻想14》的最新职业改动。
-    <br><br>
-    <img src="/res/readme_images/demo.gif" width="450" />
-    <br>
-    在该演示中，插件被配置为将一个职业的整个循环压缩到单个按键上，
-    该按键被反复按下 - 所有执行的动作都显示在时间轴上进行演示。
-</p>
-</section>
+### 搭配 BossMod Reborn
 
-<!-- Installation -->
-<section>
+有裝 BossMod Reborn 時，自動循環會參考它對首領機制的判斷。它沒載入、版本太舊或沒有資料時，下列各項都退回原本的行為；你自己按的技能一律不擋。
 
-# 安装
+- **位移技落點**：放位移技前先問落點安不安全，危險就改用別的技能
+- **停手機制期間暫停出招**（預設開）：熱病、加速度炸彈這類「出任何招都會出事」的機制，從生效前 1 秒起到解除為止不出招，解除後自動恢復；單次暫停超過 30 秒視為異常，自動恢復出招
+- **照危險讀條標記眩暈／打斷**（預設開）：標記該眩暈或打斷的讀條才用掉眩暈／打斷，近戰會用掃腿；模組要求保留時不把它們用在別的讀條
+- **死刑前的短減傷**（預設開）：預告的死刑會打到你時，坦克循環先開一個冷卻短的減傷；大減傷照舊看血量門檻
+- **依全體傷害危險度安排團減**（預設開）：危險度高才用大招與團盾，中只用冷卻短的，低就省下來
+- **深層迷宮**：開打還沒進入戰鬥的敵人前先問會不會一次拉太多隻（預設開）；非首領層可設定只打斷被標記的詠唱（預設關）
+- **手動技能佇列**：BossMod Reborn 接管手動技能佇列時，你手動按的技能不會被自動循環接著送的技能換掉
 
-<img src="/res/readme_images/adding_repo.jpg" width="450" />
+## 常用指令
 
-在游戏中打开 Dalamud 设置菜单并按照以下步骤操作。
-可以通过插件安装器底部的按钮或在聊天中输入 `/xlsettings` 来完成。
+| 指令 | 功能 |
+|---|---|
+| `/wrath`（舊別名 `/scombo`） | 開關主視窗 |
+| `/wrath pve` / `pvp` / `settings` / `autosettings` | 開啟主視窗並跳至對應分頁 |
+| `/wrath <職業縮寫>` | 開啟主視窗並跳至該職業的 PvE 分頁 |
+| `/wrath auto` / `auto <on\|off\|toggle>` | 切換自動循環 |
+| `/wrath stop` | 關閉自動循環，並收回其他插件對它的控制權 |
+| `/wrath combo` / `combo <on\|off\|toggle>` | 切換動作替換（關閉時循環仍運作，但不替換技能） |
+| `/wrath toggle\|set\|unset <名稱>` | 切換／開啟／關閉指定功能（戰鬥中無效）；`/wrath unsetall` 關閉全部 |
+| `/wrath list set\|unset\|all [職業]` | 於聊天視窗列出功能狀態 |
+| `/wrath ignore` | 把目前選取的敵人加入自動循環的忽略清單 |
+| `/wrath debug [職業\|all]` | 匯出除錯檔到桌面，供回報問題用 |
 
-1. 在自定义插件仓库下，在底部的空白框中输入 `https://love.puni.sh/ment.json`。
-2. 点击"+"按钮。
-3. 点击"保存并关闭"按钮。
+完整指令與選項請見插件內或 `/wrath` 開啟的視窗。
 
-在游戏中打开 Dalamud 插件安装器菜单并按照以下步骤操作。
-可以通过在聊天中输入 `/xlplugins` 来完成。
+## 台服版的修改
 
-1. 点击左侧的"所有插件"标签页。
-2. 搜索"Wrath Combo"。
-3. 点击"安装"按钮。
+- 介面、技能名稱與說明繁體中文化（台服官方譯名，含新月島輔助職業）。
+- 不再連到第三方伺服器取得 IPC 開關與登入公告。
+- 赤魔道士新增 F.A.T.E. 接戰、全體傷害前自動昏亂／抗死、沒有治療職業時用赤療傷自補等選項。
+- 赤魔道士自動復活新增三項規則（三項預設開，在自動循環的治療設定）：魔力只夠最後一發時只留給坦克與治療職業；小隊的坦克或治療職業全倒時中斷輸出先拉人；復活順序為治療職業、坦克、DPS。自動復活本身與「套用到召喚師、赤魔道士」預設關，要先開這兩項才會動；你自己選目標按復活不受這些規則限制。
+- 自動復活不再選身上有「限制復活」狀態的隊友，被伺服器拒絕時不再對同一人連送；治療技能不再挑到剛倒地的隊友，「血量百分比最低」改成真的挑百分比最低的那一位。
+- 自動循環與 BossMod Reborn、DailyDuty、MonsterDex 的整合（見上方「與其他插件整合」）；AoE 所需目標數可逐職業設定。
+- 自動循環新增「提前排隊秒數」（預設 0.1 秒），下一招不必等 GCD 完全轉完才送。
+- 新增 `/wrath stop`；PvP 新增三個全職業開關（見上方功能）。
+- 機工士的跳彈射擊會掃到未交戰的敵人時不放，避免誤拉；多項技能可設定「目標 HP 在多少 % 以下就不放」。
+- 多個插件（AutoDuty、BOCCHI 等）同時接管時，以最近更新的設定為準，停用或更新插件時會通知承租的插件。
+- 遊戲改版後某個遊戲函式解不到時，插件照常載入，只停掉對應的那一項功能。
+- 多處降低記憶體用量。
 
-<p align="right"><a href="#top" alt="返回顶部"><img src=/res/readme_images/arrowhead-up.png width ="25"/></a></p>
-</section> <br>
+## 安裝
 
-<!-- Features -->
-<section>
+`/xlsettings` 開「Dalamud 設定」→「試驗性功能」→「第三方插件倉庫」，加入 `https://raw.githubusercontent.com/ffxiv-tc-port/DalamudPluginsTC/main/repo.json` 並啟用、儲存，再到「插件管理員」（`/xlplugins`）安裝；同一個插件只裝這裡的版本，不要同時裝上游版。
 
-# 功能特性
+原作者：Team Wrath，上游由 [PunishXIV](https://github.com/PunishXIV/WrathCombo) 維護發佈。
 
-下面您可以找到我们在 Wrath Combo 中提供的一些功能和选项的小示例。<br>
-请注意，这只是摘录，并不代表完整的功能集。
-
-
-  <details><summary>PvE 功能</summary> <br>
-
- - 许多职业的"简单"（一键）模式
- - 许多职业的"高级"模式，可以根据需要简化
- - 自动循环，根据您的设置自动执行循环
- - 特殊副本（多变迷宫）专用功能
-<br><br>
- - 坦克双重雪仇保护
- - 坦克打断功能
- - 治疗职业复活功能
- - 魔法远程DPS双重昏乱保护
- - 魔法远程DPS复活功能
- - 近战DPS双重牵制保护
- - 近战DPS真北保护
- - 物理远程DPS双重减伤保护
- - 物理远程DPS打断功能
-    
- 还有更多功能！
-
-  </details>
-
-  <details><summary>PvP 功能</summary> <br>
-
- - 所有职业的"爆发模式"攻击功能
- - 紧急治疗
- - 紧急防护
- - 快速净化
- - 防护取消预防
-    
- 还有更多功能！
-
-  </details>
-
-  <details><summary>其他功能</summary> <br>
-
-- 无人岛冲刺功能
-- [园艺/采矿] 优雷卡功能
-- [园艺/采矿] 定位与真相功能
-- [捕鱼] 抛竿到上钩功能
-- [捕鱼] 潜水功能
-
- 还有更多功能！
-
-  </details>
-
-要体验我们提供的完整功能集，请<a href="#installation" alt="安装">安装</a>插件或访问 [Discord](https://discord.gg/Zzrcc8kmvy) 服务器获取更多信息。
-
-<p align="right"><a href="#top" alt="返回顶部"><img src=/res/readme_images/arrowhead-up.png width ="25"/></a></p>
-
-## 与其他插件配合使用
-
-### [Orbwalker](https://puni.sh/plugin/Orbwalker)
-
-Wrath Combo 可以使用 Orbwalker 在自动循环模式下停止玩家移动，而不需要玩家在选择施法前手动停止移动。
-
-1. 打开 Wrath Combo 的自动循环设置：`/wrath autosettings`。
-2. 勾选"启用 Orbwalker 集成"。
-3. 打开 Orbwalker 并确认您的设置：`/orbwalker`。
-
-### [AutoDuty](https://github.com/ffxivcode/AutoDuty)
-
-Wrath Combo 可以作为 AutoDuty 的循环引擎，使得 Wrath Combo 的自动循环将在副本中使用。
-要启用此功能：
-1. 打开 AutoDuty 的配置窗口：`/autoduty cfg`。
-2. 展开"副本配置设置"部分。
-3. 启用"自动管理循环插件状态"。
-4. （同时勾选"> Wrath 配置选项 <" -> "为自动循环自动设置职业"）\
-   （如果您已经设置好职业，可以跳过此步骤）
-
-### [Questionable](https://git.carvel.li/liza/Questionable)
-
-Wrath Combo 可以作为 Questionable 的战斗模块，使得 Wrath Combo 的自动循环将在任务期间使用。
-要启用此功能：
-1. 打开 Questionable 的设置窗口：`/qst config`。
-2. 转到"常规"标签页。
-3. 选择"Wrath Combo"作为"首选战斗模块"。
-
-> 默认情况下，上述两个插件将确保 Wrath 中的连击已设置好，
-并且如果连击未设置，将锁定这些连击下的所有设置为 `开启`，
-以确保循环能够运行。
-
-  <p align="right"><a href="#top" alt="返回顶部"><img src=/res/readme_images/arrowhead-up.png width ="25"/></a></p>
-</section> 
-
-<!-- Commands -->
-<section>
-
-# 命令
-
-| **聊天命令**                           | **功能**                                                                                                                                                                   |
-|:---------------------------------------|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `/wrath`                               | 切换主插件窗口，您可以在其中启用/禁用功能、访问设置等。                                                                                                                       |
-| `/wrath pve`                           | 打开主插件窗口，转到PvE标签页。                                                                                                                                            |
-| `/wrath pvp`                           | 打开主插件窗口，转到PvP标签页。                                                                                                                                            |
-| `/wrath settings`                      | 打开主插件窗口，转到设置标签页。                                                                                                                                           |
-| `/wrath autosettings`                  | 打开主插件窗口，转到自动循环标签页。                                                                                                                                       |
-| `/wrath <X>`                           | 打开主插件窗口，转到特定职业的PvE功能。<br>将 `<X>` 替换为职业缩写。                                                                                                       |
-| `/wrath auto`                          | 切换自动循环**开启**或**关闭**。                                                                                                                                         |
-| `/wrath auto <X>`                      | 将自动循环设置为特定状态。<br>将 `<X>` 替换为 `on`、`off` 或 `toggle`。                                                                                                  |
-| `/wrath auto target <X> <Y>`           | 设置自动循环目标模式。<br>将 `<X>` 替换为 `damage` 或 `healer`。<br>对于伤害，`<Y>` 可以是：`manual`、`highest_max`、`lowest_max`、`highest_current`、`lowest_current`、`tank_target`、`nearest`、`furthest`。<br>对于治疗，`<Y>` 可以是：`manual`、`highest_current`、`lowest_current`。                |
-| `/wrath combo`                         | 切换动作替换**开启**或**关闭**。<br>关闭时，动作不会被插件的连击替换。自动循环仍将工作。                                                                               |
-| `/wrath combo <X>`                     | 将动作替换设置为特定状态。<br>将 `<X>` 替换为 `on`、`off` 或 `toggle`。                                                                                                  |
-| `/wrath ignore`                        | 将目标NPC及其所有实例添加到自动循环自动目标的忽略列表中。<br>在自动循环标签页中管理此列表。                                                                              |
-| `/wrath toggle <X>`                    | 切换特定功能或选项**开启**或**关闭**。在战斗中不起作用。<br>将 `<X>` 替换为其内部名称（或ID）。                                                                        |
-| `/wrath set <X>`                       | 将特定功能/选项**开启**。在战斗中不起作用。<br>将 `<X>` 替换为其内部名称（或ID）。                                                                                     |
-| `/wrath unset <X>`                     | 将特定功能/选项**关闭**。在战斗中不起作用。<br>将 `<X>` 替换为其内部名称（或ID）。                                                                                     |
-| `/wrath unsetall`                      | 一次性将所有功能和选项**关闭**。                                                                                                                                         |
-| `/wrath list ...`                      | 根据过滤参数将功能的内部名称列表打印到游戏聊天中。<br>需要附加过滤器。见下文。                                                                                           |
-| `/wrath list set`<br/>`/wrath enabled` | 将所有当前启用的功能和选项列表打印到游戏聊天中。                                                                                                                         |
-| `/wrath list unset`                    | 将所有当前禁用的功能和选项列表打印到游戏聊天中。                                                                                                                         |
-| `/wrath list all`                      | 将每个功能和选项列表打印到游戏聊天中，无论状态如何。                                                                                                                     |
-| `/wrath list ... <X>`                  | 所有列表命令也可以可选地接受职业参数，将列表筛选到特定职业。<br>将 `<X>` 替换为职业缩写。                                                                             |
-| `/wrath debug`                         | 输出调试文件到桌面，仅包含您当前职业的相关功能/选项。<br>发送给开发者，帮助修复错误。完全匿名。                                                                       |
-| `/wrath debug <X>`                     | 输出仅包含职业相关功能/选项的调试文件。<br>将 `<X>` 替换为职业缩写。                                                                                                   |
-| `/wrath debug all`                     | 输出包含所有功能/选项的调试文件。                                                                                                                                       |
-
-<p align="right"><a href="#top" alt="返回顶部"><img src=/res/readme_images/arrowhead-up.png width ="25"/></a></p>
-</section>
-
-<!-- Contributing -->
-<section>
-
-# 贡献
-
-我们始终欢迎对项目的贡献 - 请随时在 GitHub 上提交[拉取请求](https://github.com/PunishXIV/WrathCombo/pulls)，但最好在 [Discord](https://discord.gg/Zzrcc8kmvy) 服务器上与我们联系，这样我们可以相互交流，进行必要的更改并审查您的提交！
-
-您还可以在[贡献信息](CONTRIBUTING.md)和[可用指南](CONTRIBUTING.md#guides-on-using-specific-parts-of-wrath)中找到入门帮助。
-
-   <p align="right"><a href="#top" alt="返回顶部"><img src=/res/readme_images/arrowhead-up.png width ="25"/></a></p>
-</section>
-
-<br><br>
-
-<!-- Attribution -->
-<div align="center">
-  <a href="https://puni.sh/" alt="Puni.sh">
-    <img src="https://github.com/PunishXIV/AutoHook/assets/13919114/a8a977d6-457b-4e43-8256-ca298abd9009" /></a>
-<br>
-  <a href="https://discord.gg/Zzrcc8kmvy" alt="Discord">
-    <img src="https://discordapp.com/api/guilds/1001823907193552978/embed.png?style=banner2" /></a>
-</div>
+授權：BSD-3-Clause（見 LICENSE）

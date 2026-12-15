@@ -4,12 +4,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Game.ClientState.JobGauge.Types;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
 using ECommons.GameHelpers;
+using WrathCombo.AutoRotation;
 using WrathCombo.Core;
 using WrathCombo.CustomComboNS;
 using WrathCombo.CustomComboNS.Functions;
+using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Services;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
@@ -52,13 +55,23 @@ internal partial class DNC
     /// </remarks>
     private static bool EnemyIn15Yalms => NumberOfEnemiesInRange(FinishingMove) > 0;
 
-    /// <summary>
-    ///     Checks if any enemy is within 8 yalms.
-    /// </summary>
-    /// <remarks>
-    ///     This is used for <see cref="Improvisation" />.
-    /// </remarks>
-    private static bool EnemyIn8Yalms => NumberOfEnemiesInRange(Improvisation) > 0;
+    /// <summary> 即興表演（自身 8 米）範圍內的隊友數。 </summary>
+    private static int AlliesIn8Yalms => NumberOfAlliesInRange(Improvisation);
+
+    /// <summary> 技巧舞步結束窗內壓住標準舞步，只在學會結束動作後（讓結束動作接手）。 </summary>
+    private static bool ShouldHoldStandardForFinishingMove =>
+        DncPolicy.HoldStandardForFinishingMove(LevelChecked(FinishingMove), HasStatusEffect(Buffs.TechnicalFinish));
+
+    /// <summary> 提拉納預備剩不到 1.5 個 GCD 而且伶俐不滿：先放提拉納，免得過期。 </summary>
+    private static bool TillanaExpiring =>
+        DncPolicy.TillanaExpiring(LevelChecked(Tillana), HasStatusEffect(Buffs.FlourishingFinish),
+            GetStatusEffectRemainingTime(Buffs.FlourishingFinish), (float)GCD, Gauge.Esprit);
+
+    /// <summary> 風車學會前範圍預設的 GCD 退路（瀑瀉／噴泉連擊）。 </summary>
+    private static uint LowLevelAoeFallback =>
+        DncPolicy.LowLevelAoeUsesFountain(LevelChecked(Fountain), ComboAction is Cascade, ComboTimer)
+            ? Fountain
+            : Cascade;
 
     /// <summary>
     ///     Logic to pick different openers.
@@ -118,7 +131,7 @@ internal partial class DNC
                 : (simpleMode
                     ? Options.DNC_AoE_SimpleMode
                     : Options.DNC_AoE_AdvancedMode)
-            ).ToString()
+            ).EnumName()
         )!.Values.Last();
 
     /// <summary>
@@ -155,6 +168,59 @@ internal partial class DNC
         // If there is an enemy in range, or as a fallback, return the desired finish
         return desiredFinish;
     }
+
+    #region Dance Open Preflight
+
+    private const long DanceHeldLogIntervalMs = 10_000;
+    private static readonly long[] DanceHeldLogNextAt = new long[8];
+
+    /// <summary>
+    ///     自動循環開舞前先問：收尾此刻送出會不會被自動循環的安全閘擋；會＝不開舞，照常打其他 GCD。
+    ///     <paramref name="dance" /> 是 <see cref="StandardStep" /> 或 <see cref="TechnicalStep" />。只在框架執行緒呼叫。
+    /// </summary>
+    /// <remarks> 刻意不做「舞步快過期就無視閘門收尾」：閘門擋的是拉到還沒開打的敵人。 </remarks>
+    private static bool DanceFinishClear(uint dance, IGameObject? target, bool aoe)
+    {
+        var finish = dance == TechnicalStep ? TechnicalFinish4 : StandardFinish2;
+        var query = new FinishGateQuery(finish, target, aoe);
+        var blocked = DncPolicy.FirstBlockingDanceGate(AutoRotationController.InRotation, aoe, ref query);
+        if (blocked == DncPolicy.DanceGate.None)
+            return true;
+        LogDanceHeld(dance, finish, blocked);
+        return false;
+    }
+
+    // 參數與自動循環送收尾時相同：收尾不直接打目標；單體路徑不管目標本身是否不可波及，範圍路徑要管。
+    private readonly struct FinishGateQuery(uint finish, IGameObject? target, bool aoe) : DncPolicy.IDanceGateQuery
+    {
+        public bool Allows(DncPolicy.DanceGate gate) => gate switch
+        {
+            DncPolicy.DanceGate.PullSafety => DeepDungeonPullSafety.AllowsAction(finish, target, false),
+            DncPolicy.DanceGate.AoeSpare => DeepDungeonAoeSpare.AllowsAction(finish, target),
+            DncPolicy.DanceGate.AoeAvoid => BossModAoeAvoid.AllowsAction(finish, target, false, exemptTarget: !aoe),
+            _ => true,
+        };
+    }
+
+    private static void LogDanceHeld(uint dance, uint finish, DncPolicy.DanceGate gate)
+    {
+        var slot = (dance == TechnicalStep ? 4 : 0) + (int)gate;
+        var now = Environment.TickCount64;
+        if (now < DanceHeldLogNextAt[slot])
+            return;
+        DanceHeldLogNextAt[slot] = now + DanceHeldLogIntervalMs;
+        var (tag, why) = gate switch
+        {
+            DncPolicy.DanceGate.PullSafety => ("深宮", "BossMod 判開打會一次拉太多隻"),
+            DncPolicy.DanceGate.AoeSpare => ("深宮", "作用範圍內有還沒開打的敵人"),
+            _ => ("範圍技避讓", "會波及 BossMod 標成不可波及的敵人"),
+        };
+        Svc.Log.Information(
+            $"[AutoRotation][{tag}] 舞者：「{finish.ActionName()}」此刻送出會被擋（{why}），先不開始「{dance.ActionName()}」，" +
+            $"照常打其他招；同一情況 {DanceHeldLogIntervalMs / 1000} 秒內不再記。");
+    }
+
+    #endregion
 
     #region GCD Evaluation
 
@@ -196,11 +262,13 @@ internal partial class DNC
     {
         get
         {
+            // 快取的人進過場動畫或變成不可選取時不沿用，立刻重找。
             if (!EZ.Throttle("dncPartnerDesiredCheck", TS.FromSeconds(2)) &&
-                field is not null)
+                field is not null &&
+                IsDancePartnerReady(GameObjectExtensions.FindObjectById(field.Value)))
                 return field;
 
-            field = TryGetDancePartner(out var partner)
+            field = TryGetDancePartner(out var partner) && partner is not null
                 ? partner.GameObjectId
                 : null;
             return field;
@@ -208,20 +276,30 @@ internal partial class DNC
     }
 
     private static bool CurrentPartnerNonOptimal =>
-        DesiredDancePartner is not null &&
-        (!HasStatusEffect(Buffs.ClosedPosition) &&
-         (IsInParty() ||
-          HasCompanionPresent())) ||
-        (CurrentDancePartner is not null &&
-         DesiredDancePartner != CurrentDancePartner);
+        DncPolicy.PartnerNonOptimal(DesiredDancePartner, CurrentDancePartner,
+            HasStatusEffect(Buffs.ClosedPosition), IsInParty() || HasCompanionPresent());
+
+    /// <summary> 閉式舞姿真的放得上去：活著、可選取、不在看過場動畫，而且遊戲判定這個技能能對他用。 </summary>
+    internal static bool IsDancePartnerReady(IGameObject? target) =>
+        target is not null &&
+        !target.IsDead &&
+        target.IsTargetable &&
+        target is not IPlayerCharacter { OnlineStatus.RowId: 15 } &&
+        target.CanUseOn(ClosedPosition);
 
     [ActionRetargeting.TargetResolver]
-    internal static IGameObject? DancePartnerResolver () =>
-        Svc.Objects.FirstOrDefault(x =>
-            x.GameObjectId == DesiredDancePartner) ??
-        (!HasStatusEffect(Buffs.ClosedPosition)
-            ? SimpleTarget.AnySelfishDPS ?? SimpleTarget.AnyMeleeDPS ?? SimpleTarget.AnyDPS
-            : null);
+    internal static IGameObject? DancePartnerResolver()
+    {
+        var desired = DesiredDancePartner is { } id ? GameObjectExtensions.FindObjectById(id) : null;
+        if (IsDancePartnerReady(desired))
+            return desired;
+
+        if (HasStatusEffect(Buffs.ClosedPosition))
+            return null;
+
+        var fallback = SimpleTarget.AnySelfishDPS ?? SimpleTarget.AnyMeleeDPS ?? SimpleTarget.AnyDPS;
+        return IsDancePartnerReady(fallback) ? fallback : null;
+    }
 
     private static bool TryGetDancePartner (out IGameObject? partner)
     {
@@ -251,7 +329,8 @@ internal partial class DNC
             focusTarget.IsInParty() &&
             IsInRange(focusTarget, 30) &&
             SicknessFree(focusTarget) &&
-            DamageDownFree(focusTarget))
+            DamageDownFree(focusTarget) &&
+            IsDancePartnerReady(focusTarget))
         {
             partner = focusTarget;
             return true;
@@ -262,6 +341,7 @@ internal partial class DNC
             .Where(member => member.BattleChara is not null && !member.BattleChara.IsDead)
             .Where(member => IsInRange(member.BattleChara, 30))
             .Where(member => !HasAnyPartner(member) || HasMyPartner(member))
+            .Where(member => IsDancePartnerReady(member.BattleChara))
             .Select(member => member.BattleChara)
             .ToList();
 
@@ -276,7 +356,7 @@ internal partial class DNC
         }
 
         // Fallback to companion
-        if (HasCompanionPresent())
+        if (HasCompanionPresent() && IsDancePartnerReady(SimpleTarget.Chocobo))
         {
             partner = SimpleTarget.Chocobo;
             return true;
@@ -1025,6 +1105,66 @@ internal partial class DNC
     }
 
     #endregion
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 舞者接爆發控制的轉接物件。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new DncBurstJob();
+
+    private sealed class DncBurstJob : IBurstJob
+    {
+        public string JobName => "舞者";
+
+        public BurstProfile Profile => DncBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.DNC_Burst_Participate, row, Config.DNC_Burst_HoldFrom, Config.DNC_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"幻扇 {(LevelChecked(FanDance1) ? $"{Gauge.Feathers} 根" : "未學")}｜伶俐 {(LevelChecked(SaberDance) ? Gauge.Esprit.ToString() : "未學")}｜" +
+            $"{TechnicalStep.ActionName()}冷卻 {(LevelChecked(TechnicalStep) ? $"{GetCooldownRemainingTime(TechnicalStep):F1} 秒" : "未學")}｜" +
+            $"{Devilment.ActionName()}冷卻 {(LevelChecked(Devilment) ? $"{GetCooldownRemainingTime(Devilment):F1} 秒" : "未學")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>DNC_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(DncBurstPolicy.Profile) : Config.DNC_Burst_Hold;
+
+    /// <summary> 整段扣住的槽（技巧舞步的「開始」、進攻之探戈、百花爭艷）。 </summary>
+    internal static bool SlotHeld(in BurstContext ctx, bool[] on, DncBurstPolicy.Slot slot) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)slot, default);
+
+    internal static bool FeatherHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)DncBurstPolicy.Slot.Feathers,
+            DncBurstPolicy.FeatherFacts(Gauge.Feathers,
+                HasStatusEffect(Buffs.SilkenSymmetry) || HasStatusEffect(Buffs.SilkenFlow) ||
+                HasStatusEffect(Buffs.FlourishingSymmetry) || HasStatusEffect(Buffs.FlourishingFlow)));
+
+    internal static bool SaberHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)DncBurstPolicy.Slot.SaberDance,
+            DncBurstPolicy.SaberFacts(Gauge.Esprit, StatusLeft(Buffs.DanceOfTheDawnReady)));
+
+    internal static bool LastDanceHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, DncBurstPolicy.Profile, (int)DncBurstPolicy.Slot.LastDance,
+            HoldFacts.ForStatus(StatusLeft(Buffs.LastDanceReady)));
+
+    /// <summary> 見 <see cref="DncBurstPolicy.DevilmentAligned" />；<paramref name="legacy" />＝現行的對齊條件。 </summary>
+    internal static bool DevilmentAligned(in BurstContext ctx, bool legacy, bool techHeld) =>
+        DncBurstPolicy.DevilmentAligned(ctx, legacy, techHeld, LevelChecked(TechnicalStep),
+            GetCooldownRemainingTime(TechnicalStep));
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
 
     #endregion
 

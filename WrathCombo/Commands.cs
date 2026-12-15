@@ -6,6 +6,7 @@ using System.Linq;
 using ECommons;
 using ECommons.DalamudServices;
 using ECommons.GameFunctions;
+using ECommons.LanguageHelpers;
 using ECommons.Logging;
 using Lumina.Excel.Sheets;
 using WrathCombo.Combos;
@@ -14,6 +15,7 @@ using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
 using WrathCombo.Extensions;
 using WrathCombo.Services;
+using WrathCombo.Services.IPC;
 using WrathCombo.Window;
 using WrathCombo.Window.Tabs;
 using WrathCombo.AutoRotation;
@@ -33,11 +35,13 @@ public partial class WrathCombo
     /// </summary>
     private void RegisterCommands()
     {
+        // 說明文字用上游英文原文當 key，譯文放在 LanguageChineseTraditional.ini（不直接寫死中文：那會繞過 ini，英文使用者看不到原文）；
+        // 指令名用 ?? 佔位符帶入，Command/OldCommand 之後改名也不會讓 key 對不上。
         EzCmd.Add(Command, OnCommand,
-            "打开自定义连击设置窗口。\n" +
-            $"{Command} auto → 切换自动循环开/关。\n" +
-            $"{Command} debug → 将调试日志导出到桌面，供开发者使用。\n" +
-            $"{OldCommand} → 来自 XIVSlothCombo 的旧别名，仍然有效！");
+            ("Open a window to edit custom combo settings.\n" +
+             "?? auto → Toggle Auto-rotation on/off.\n" +
+             "?? debug → Dumps a debug log onto your desktop for developers.\n" +
+             "?? → Old alias from XIVSlothCombo, still works!").Loc(Command, Command, OldCommand));
         EzCmd.Add(OldCommand, OnCommand);
     }
 
@@ -79,6 +83,13 @@ public partial class WrathCombo
             case "auto":
                 HandleAutoCommands(argumentParts); break;
 
+            case "stop":
+                RequestEmergencyStop("/wrath stop"); break;
+
+            // 暫態、不存檔：不走下面的 Save。刻意不叫 burst（上游 /wrath burst 是寫進設定的持久開關）。
+            case "burstmode":
+                HandleBurstModeCommand(argumentParts); return;
+
             case "ignore":
                 HandleIgnoreCommand(); break;
 
@@ -111,6 +122,42 @@ public partial class WrathCombo
         }
 
         Service.Configuration.Save();
+    }
+
+    /// <summary> <c>/wrath burstmode hold|go|auto [秒]</c>；回應用繁中印到聊天欄。 </summary>
+    private static void HandleBurstModeCommand(string[] argument)
+    {
+        if (argument.Length < 2 || argument[1].Length == 0)
+        {
+            DuoLog.Information(BurstControl.Status());
+            return;
+        }
+
+        BurstMode? mode = argument[1] switch
+        {
+            "hold" => BurstMode.Hold,
+            "go" => BurstMode.Burst,
+            "auto" => BurstMode.Auto,
+            _ => null,
+        };
+        int? seconds = null;
+        if (argument.Length >= 3 && argument[2].Length > 0)
+        {
+            if (!int.TryParse(argument[2], out var s) || s <= 0)
+            {
+                DuoLog.Error($"秒數要是正整數：{argument[2]}");
+                return;
+            }
+            seconds = s;
+        }
+
+        if (mode is null)
+        {
+            DuoLog.Error($"不認得「{argument[1]}」。{BurstControl.Status()}");
+            return;
+        }
+
+        DuoLog.Information(BurstControl.Command(mode.Value, seconds));
     }
 
     /// <summary>
@@ -197,7 +244,7 @@ public partial class WrathCombo
             {
                 preset = presetCanNumber
                     ? (CustomComboPreset)targetNumber
-                    : Enum.Parse<CustomComboPreset>(target, true);
+                    : PresetNames.ParseByNameOrId(target);
             }
             catch
             {
@@ -219,7 +266,7 @@ public partial class WrathCombo
         // Execute the method
         if (target == all)
         {
-            Service.Configuration.EnabledActions.Clear();
+            Service.Configuration.ClearEnabledActions();
             DuoLog.Information("All unset");
         }
         else
@@ -230,7 +277,7 @@ public partial class WrathCombo
             if (action == toggle)
                 action =
                     Service.Configuration.EnabledActions
-                        .TryGetValue(usablePreset, out _)
+                        .Contains(usablePreset)
                         ? set
                         : unset;
 
@@ -475,6 +522,46 @@ public partial class WrathCombo
     /// <param name="value">
     ///     Whether to enable or disable auto-rotation.
     /// </param>
+    /// <summary>
+    ///     急停（<c>/wrath stop</c> 與 IPC <c>WrathCombo.StopAll</c> 共用）：不在框架執行緒時排到下一幀做。
+    /// </summary>
+    internal static void RequestEmergencyStop(string source)
+    {
+        if (Svc.Framework.IsInFrameworkUpdateThread)
+            EmergencyStop(source);
+        else
+            _ = Svc.Framework.Run(() => EmergencyStop(source));
+    }
+
+    /// <summary>
+    ///     收回所有插件的租約（承租者收到「使用者撤銷」，暫時不能重新承租），再關掉自動循環。
+    /// </summary>
+    /// <remarks>
+    ///     關的是與 <c>/wrath auto off</c> 同一個使用者設定值，<c>/wrath auto on</c> 就開得回來；
+    ///     刻意不另設「急停中」旗標：那種旗標沒清乾淨＝使用者再也開不回來。
+    /// </remarks>
+    private static void EmergencyStop(string source)
+    {
+        if (P is null)
+            return;
+
+        try
+        {
+            var leases = P.IPC?.Leasing.RegistrationCount ?? 0;
+            P.IPC?.Leasing.SuspendLeases(CancellationReason.WrathUserManuallyCancelled);
+
+            Service.Configuration.RotationConfig.Enabled = false;
+            Service.Configuration.Save();
+
+            DuoLog.Information($"急停（{source}）：自動循環已關閉" +
+                               (leases > 0 ? $"，已收回 {leases} 筆其他插件的控制權。" : "。"));
+        }
+        catch (Exception ex)
+        {
+            PluginLog.Error($"急停（{source}）失敗：{ex}");
+        }
+    }
+
     private static void ToggleAutoRotation(bool value)
     {
         Service.Configuration.RotationConfig.Enabled = value;
@@ -515,19 +602,19 @@ public partial class WrathCombo
             return;
         }
 
-        if (Service.Configuration.IgnoredNPCs.Any(x => x.Key == target.DataId))
+        if (Service.Configuration.IgnoredNPCs.Any(x => x.Key == target.BaseId))
         {
             DuoLog.Error(
-                $"{target.Name} (ID: {target.DataId}) is already on the ignored list");
+                $"{target.Name} (ID: {target.BaseId}) is already on the ignored list");
             return;
         }
 
-        if (Service.Configuration.IgnoredNPCs.All(x => x.Key != target.DataId))
+        if (Service.Configuration.IgnoredNPCs.All(x => x.Key != target.BaseId))
         {
-            Service.Configuration.IgnoredNPCs.Add(target.DataId, target.GetNameId());
+            Service.Configuration.IgnoredNPCs.Add(target.BaseId, target.GetNameId());
 
             DuoLog.Information(
-                $"Successfully added {target.Name} (ID: {target.DataId}) to ignored list");
+                $"Successfully added {target.Name} (ID: {target.BaseId}) to ignored list");
         }
     }
 
@@ -610,7 +697,7 @@ public partial class WrathCombo
                 }
 
                 if (job.Value.RowId !=
-                    Svc.ClientState.LocalPlayer.ClassJob.Value.RowId)
+                    Svc.Objects.LocalPlayer.ClassJob.Value.RowId)
                     DuoLog.Warning($"You are not on {job.Value.Name}");
             }
 

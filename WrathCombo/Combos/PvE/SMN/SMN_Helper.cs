@@ -9,6 +9,7 @@ using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 using Dalamud.Game.ClientState.Objects.Types;
 using WrathCombo.Data;
 using System.Diagnostics.Metrics;
+using WrathCombo.Core;
 
 namespace WrathCombo.Combos.PvE;
 
@@ -124,6 +125,9 @@ internal partial class SMN
         // Revive
         Resurrection = 173,
 
+        // Heal
+        Physick = 190,
+
         // Buff 
         RadiantAegis = 25799,
         Aethercharge = 25800,
@@ -140,7 +144,8 @@ internal partial class SMN
             SearingLight = 2703,
             RubysGlimmer = 3873,
             RefulgentLux = 3874,
-            CrimsonStrike = 4403;
+            CrimsonStrike = 4403,
+            RadiantAegis = 2702;
     }
 
     public static class Traits
@@ -176,7 +181,66 @@ internal partial class SMN
     internal static bool SearingBurstDriftCheck => SearingCD >=3 && SearingCD <=8;
     internal static bool SummonerWeave => CanWeave();
     internal static float SearingCD => GetCooldownRemainingTime(SearingLight);
-   
+
+    /// <summary> 見 <see cref="SmnPolicy.SearingPlanned" />；職業用 ClassJob 判，不用上游的 ActionLearned（對秘術師的回傳沒驗過）。 </summary>
+    internal static bool SearingPlanned(bool optionOn) =>
+        SmnPolicy.SearingPlanned(optionOn, LevelChecked(SearingLight), LocalPlayer?.ClassJob.RowId == JobID);
+
+    /// <summary> 見 <see cref="SmnPolicy.HoldSwiftcastForRaise" />；復活集合要整串走一遍，前兩個條件成立才查。 </summary>
+    internal static bool HoldSwiftcastForRaise(int swiftcastPhase, bool optionOn) =>
+        SmnPolicy.HoldSwiftcastForRaise(swiftcastPhase, optionOn, true) && SimpleTarget.Stack.AllyToRaise is not null;
+
+    #endregion
+
+    #region 爆發控制
+
+    private static IBurstJob? _burstJob;
+    private static bool[]? _simpleHold;
+
+    /// <summary> 召喚接爆發控制的轉接物件（秘術師也登記到這一份）。 </summary>
+    internal static IBurstJob BurstJob => _burstJob ??= new SmnBurstJob();
+
+    private sealed class SmnBurstJob : IBurstJob
+    {
+        public string JobName => "召喚士";
+
+        public BurstProfile Profile => SmnBurstPolicy.Profile;
+
+        public bool TryGetRowSettings(in BossHpWindowRow row, out int holdFrom, out int burstAt) =>
+            BurstJobRows.RowSettings(Config.SMN_Burst_Participate, row, Config.SMN_Burst_HoldFrom, Config.SMN_Burst_BurstAt,
+                out holdFrom, out burstAt);
+
+        public string DescribeResources() =>
+            $"灼熱之光冷卻 {(LevelChecked(SearingLight) ? $"{SearingCD:F1} 秒" : "未學")}｜乙太超流 {Gauge.AetherflowStacks} 層｜" +
+            $"吸取能量冷卻 {GetCooldownRemainingTime(EnergyDrain):F1} 秒｜亞靈神冷卻 {GetCooldownRemainingTime(OriginalHook(Aethercharge)):F1} 秒｜" +
+            $"亞靈神{(DemiExists ? "在場" : "不在")}";
+    }
+
+    /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
+    internal static BurstContext BurstCtx(IGameObject? target) => BurstControl.Resolve(BurstJob, target ?? CurrentTarget);
+
+    /// <summary> 保留勾選：簡易模式用預設、進階讀 <c>SMN_Burst_Hold</c>。 </summary>
+    internal static bool[] BurstHold(bool simple) =>
+        simple ? _simpleHold ??= BurstJobKit.DefaultMask(SmnBurstPolicy.Profile) : Config.SMN_Burst_Hold;
+
+    internal static bool SearingHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.SearingLight, default);
+
+    internal static bool SearingFlashHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.SearingFlash,
+            HoldFacts.ForStatus(StatusLeft(Buffs.RubysGlimmer)));
+
+    internal static bool FesterHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.Fester,
+            SmnBurstPolicy.FesterFacts(Gauge.AetherflowStacks, GetCooldownRemainingTime(EnergyDrain), GCDTotal));
+
+    internal static bool DemiHeld(in BurstContext ctx, bool[] on) =>
+        ctx.Mode == BurstMode.Hold && BurstJobKit.Held(ctx, on, SmnBurstPolicy.Profile, (int)SmnBurstPolicy.Slot.Demi, default);
+
+    // 不在身上＝0；在身上至少給一點點（剩餘時間讀到 0 的狀態也算在身上）。
+    private static float StatusLeft(ushort id) =>
+        HasStatusEffect(id) ? Math.Max(GetStatusEffectRemainingTime(id), 0.001f) : 0f;
+
     #endregion
 
     #region Carbuncle Summoner
@@ -191,6 +255,76 @@ internal partial class SMN
         }
     }
     public static bool NeedToSummon => DateTime.Now > SummonTime && !HasPetPresent() && ActionReady(SummonCarbuncle);
+
+    // 自動循環移動中一律不送詠唱技（不看移動寬限秒數），這裡跟它用同一把尺。
+    private static bool MovingForCast => IsMoving() || TimeMoving.Ticks > 0;
+
+    /// <summary> <see cref="NeedToSummon" /> 成立時這一回合回什麼；見 <see cref="SmnPolicy.WhenCarbuncleMissing" />。 </summary>
+    /// <param name="aoe"> 範圍連段：改用能量抽取／痛苦火光。 </param>
+    /// <param name="useEnergy"> 吸取能量與潰爛爆發可用（進階＝對應子選項）。 </param>
+    /// <param name="useRuin4"> 超毀滅可用（進階＝對應子選項）。 </param>
+    internal static uint CarbuncleMissingAction(IGameObject? target, bool simple, bool aoe, bool useEnergy, bool useRuin4)
+    {
+        if (!MovingForCast || HasStatusEffect(Role.Buffs.Swiftcast))
+            return SummonCarbuncle;
+
+        uint energy = aoe && LevelChecked(EnergySiphon) ? EnergySiphon : OriginalHook(EnergyDrain);
+        uint fester = aoe && LevelChecked(Painflare) ? OriginalHook(Painflare) : OriginalHook(Fester);
+        bool stacks = Gauge.HasAetherflowStacks;
+
+        var step = SmnPolicy.WhenCarbuncleMissing(
+            moving: true,
+            hasSwiftcast: false,
+            canWeave: CanWeave(),
+            gcdIdle: RemainingGCD <= 0,
+            swiftcastReady: ActionReady(Role.Swiftcast) && SimpleTarget.Stack.AllyToRaise is null,
+            ruin4Ready: useRuin4 && LevelChecked(Ruin4) && HasStatusEffect(Buffs.FurtherRuin) && ActionReady(Ruin4),
+            energyDrainReady: useEnergy && !stacks && ActionReady(EnergyDrain),
+            festerReady: useEnergy && stacks && ActionReady(fester) && !FesterHeld(BurstCtx(target), BurstHold(simple)));
+
+        return step switch
+        {
+            SmnPolicy.CarbuncleStep.Swiftcast => Role.Swiftcast,
+            SmnPolicy.CarbuncleStep.Ruin4 => Ruin4,
+            SmnPolicy.CarbuncleStep.EnergyDrain => energy,
+            SmnPolicy.CarbuncleStep.Fester => fester,
+            _ => SummonCarbuncle,
+        };
+    }
+    #endregion
+
+    #region 低血量自保
+
+    /// <summary> 見 <see cref="SmnPolicy.AegisForLowHp" />；守護之光要寶石獸在場才放得出來。 </summary>
+    internal static bool ShouldAegisForLowHp()
+    {
+        int threshold = Config.SMN_SelfDefense_AegisHp;
+        var hp = PlayerHealthPercentageHp();
+        if (hp >= threshold)
+            return false;
+        return SmnPolicy.AegisForLowHp(Config.SMN_SelfDefense, InCombat(), hp, threshold,
+            HasStatusEffect(Buffs.RadiantAegis), HasPetPresent() && ActionReady(RadiantAegis));
+    }
+
+    /// <summary> 「滿層就放」守護之光：見 <see cref="SmnPolicy.AegisReservedForLowHp" />（1 層時留給低血量）。 </summary>
+    internal static bool AegisOvercapDue =>
+        GetRemainingCharges(RadiantAegis) >= GetMaxCharges(RadiantAegis) && ActionReady(RadiantAegis) &&
+        !SmnPolicy.AegisReservedForLowHp(GetMaxCharges(RadiantAegis), Config.SMN_SelfDefense, Config.SMN_SelfDefense_AegisHp);
+
+    /// <summary> 見 <see cref="SmnPolicy.SelfPhysick" />。 </summary>
+    internal static bool ShouldSelfPhysick()
+    {
+        int threshold = Config.SMN_SelfDefense_PhysickHp;
+        var hp = PlayerHealthPercentageHp();
+        if (hp >= threshold)
+            return false;
+        return SmnPolicy.SelfPhysick(Config.SMN_SelfDefense, InCombat(), hp, threshold, MovingForCast,
+            HasStatusEffect(Role.Buffs.Swiftcast), ActionReady(Physick), static () => SimpleTarget.AnyLivingHealer is null);
+    }
+
+    // 解析時才取自己，不把物件包裝留到按下按鈕那一幀。
+    [ActionRetargeting.TargetResolver]
+    internal static IGameObject? PhysickSelfResolver() => SimpleTarget.Self;
     #endregion
 
     #region Demi Summon Detector

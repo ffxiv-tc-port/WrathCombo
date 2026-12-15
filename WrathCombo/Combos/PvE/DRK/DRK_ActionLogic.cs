@@ -3,6 +3,7 @@
 using System;
 using WrathCombo.Data;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
+using MitPolicy = WrathCombo.Data.RaidwideMitigationPolicy;
 using BossAvoidance = WrathCombo.Combos.PvE.All.Enums.BossAvoidance;
 using PartyRequirement = WrathCombo.Combos.PvE.All.Enums.PartyRequirement;
 using Preset = WrathCombo.Combos.CustomComboPreset;
@@ -113,7 +114,35 @@ internal partial class DRK
     /// </remarks>
     private class Cooldown : IActionProvider
     {
-        public static bool ShouldDeliriumNext;
+        /// <summary> 簡易模式在首領戰以外沿用的目標血量門檻（＝進階的出廠值）。 </summary>
+        private static int SimpleShadowTrashFloor(Combo flags) => flags.HasFlag(Combo.ST) ? 5 : 40;
+        private static int SimpleDeliriumTrashFloor(Combo flags) => flags.HasFlag(Combo.ST) ? 0 : 25;
+
+        /// <summary> 血亂（嗜血）該排進下一個能力技窗；每次重算，消耗暗血的判斷也讀這裡。 </summary>
+        public static bool DeliriumDue(Combo flags)
+        {
+            var contentHPThreshold = flags.HasFlag(Combo.ST)
+                ? Config.DRK_ST_DeliriumThresholdDifficulty
+                : Config.DRK_AoE_DeliriumThresholdDifficulty;
+            var inHPContent =
+                flags.HasFlag(Combo.Adv) && ContentCheck.IsInConfiguredContent(
+                    contentHPThreshold, ContentCheck.ListSet.Halved);
+            var hpThreshold = flags.HasFlag(Combo.ST)
+                ? Config.DRK_ST_DeliriumThreshold
+                : Config.DRK_AoE_DeliriumThreshold;
+            var hpOk = BurstRules.GateOpen(BurstNow, GateKind.TargetHpCutoff, DrkPolicy.BurstTargetHpOk(flags.HasFlag(Combo.Simple),
+                InBossEncounter(), GetTargetHPPercent(Target(flags)), SimpleDeliriumTrashFloor(flags), inHPContent, hpThreshold));
+            // 進階要連同上層「能力技」選項與首領限定一起成立，和能力技區塊實際放得出血亂的條件一致。
+            var stCdsOn = IsEnabled(Preset.DRK_ST_CDs) &&
+                          ((int)Config.DRK_ST_CDsBossRequirement != (int)Config.BossRequirement.On ||
+                           InBossEncounter());
+            var enabled = flags.HasFlag(Combo.Simple) ||
+                          (IsSTEnabled(flags, Preset.DRK_ST_CD_Delirium) && stCdsOn) ||
+                          (IsAoEEnabled(flags, Preset.DRK_AoE_CD_Delirium) && IsEnabled(Preset.DRK_AoE_CDs));
+
+            return DrkPolicy.DeliriumDue(enabled, hpOk, LevelChecked(BloodWeapon),
+                GetCooldownRemainingTime(BloodWeapon), (float)GCD);
+        }
 
         public bool TryGetAction(Combo flags, ref uint action, bool? disesteemOnly)
         {
@@ -134,8 +163,37 @@ internal partial class DRK
 
             #endregion
 
-            if (!CanWeave || Gauge.DarksideTimeRemaining <= 1) return false;
+            if (DrkPolicy.InterruptWindowOpen(CanWeave, CombatEngageDuration().TotalSeconds))
+            {
+                #region Interrupting
+
+                if ((flags.HasFlag(Combo.Simple) ||
+                     IsSTEnabled(flags, Preset.DRK_ST_CD_Interrupt) ||
+                     IsAoEEnabled(flags, Preset.DRK_AoE_Interrupt)) &&
+                    HiddenFeaturesData.NonBlockingIsEnabledWith(
+                        Preset.DRK_Hid_R7SCircleCastOnly,
+                        () => HiddenFeaturesData.Content.InR7S,
+                        () => HiddenFeaturesData.Targeting.R7SCircleCastingAdd) &&
+                    Role.CanInterject())
+                    return (action = Role.Interject) != 0;
+
+                if ((flags.HasFlag(Combo.Simple) ||
+                     IsSTEnabled(flags, Preset.DRK_ST_CD_Stun) ||
+                     IsAoEEnabled(flags, Preset.DRK_AoE_Stun)) &&
+                    !JustUsed(Role.Interject) &&
+                    Role.CanLowBlow() &&
+                    HiddenFeaturesData.NonBlockingIsEnabledWith(
+                        Preset.DRK_Hid_R6SStunJabberOnly,
+                        () => HiddenFeaturesData.Content.InR6S,
+                        () => HiddenFeaturesData.Targeting.R6SJabber) &&
+                    RoleActions.Tank.StunBossGuardPasses())
+                    return (action = Role.LowBlow) != 0;
+
+                #endregion
+            }
+
             if (disesteemOnly == true) return false;
+            if (!DrkPolicy.DarksideWindowOpen(CanWeave, Gauge.DarksideTimeRemaining)) return false;
 
             if (HiddenFeaturesData.IsEnabledWith(
                     Preset.DRK_Hid_R6SHoldSquirrelBurst,
@@ -156,10 +214,9 @@ internal partial class DRK
             var shadowHPThreshold = flags.HasFlag(Combo.ST)
                 ? Config.DRK_ST_LivingShadowThreshold
                 : Config.DRK_AoE_LivingShadowThreshold;
-            var shadowHPMatchesThreshold =
-                flags.HasFlag(Combo.Simple) || !shadowInHPContent ||
-                (shadowInHPContent &&
-                 GetTargetHPPercent(Target(flags)) > shadowHPThreshold);
+            var shadowHPMatchesThreshold = BurstRules.GateOpen(BurstNow, GateKind.TargetHpCutoff, DrkPolicy.BurstTargetHpOk(
+                flags.HasFlag(Combo.Simple), InBossEncounter(), GetTargetHPPercent(Target(flags)),
+                SimpleShadowTrashFloor(flags), shadowInHPContent, shadowHPThreshold));
 
             #endregion
 
@@ -168,74 +225,21 @@ internal partial class DRK
                  IsAoEEnabled(flags, Preset.DRK_AoE_CD_Shadow)) &&
                 IsOffCooldown(LivingShadow) &&
                 LevelChecked(LivingShadow) &&
-                shadowHPMatchesThreshold)
+                shadowHPMatchesThreshold &&
+                !LivingShadowHeld)
                 return (action = LivingShadow) != 0;
 
             #endregion
 
             if (CombatEngageDuration().TotalSeconds <= 5) return false;
 
-            #region Interrupting
-
-            if ((flags.HasFlag(Combo.Simple) ||
-                 IsSTEnabled(flags, Preset.DRK_ST_CD_Interrupt) ||
-                 IsAoEEnabled(flags, Preset.DRK_AoE_Interrupt)) &&
-                HiddenFeaturesData.NonBlockingIsEnabledWith(
-                    Preset.DRK_Hid_R7SCircleCastOnly,
-                    () => HiddenFeaturesData.Content.InR7S,
-                    () => HiddenFeaturesData.Targeting.R7SCircleCastingAdd) &&
-                Role.CanInterject())
-                return (action = Role.Interject) != 0;
-
-            if ((flags.HasFlag(Combo.Simple) ||
-                 IsSTEnabled(flags, Preset.DRK_ST_CD_Stun) ||
-                 IsAoEEnabled(flags, Preset.DRK_AoE_Stun)) &&
-                !TargetIsBoss() &&
-                !JustUsed(Role.Interject) &&
-                Role.CanLowBlow() &&
-                HiddenFeaturesData.NonBlockingIsEnabledWith(
-                    Preset.DRK_Hid_R6SStunJabberOnly,
-                    () => HiddenFeaturesData.Content.InR6S,
-                    () => HiddenFeaturesData.Targeting.R6SJabber) &&
-                !InBossEncounter())
-                return (action = Role.LowBlow) != 0;
-
-            #endregion
-
             #region Delirium (/Blood Weapon)
 
-            #region Variables
-
-            var deliriumContentHPThreshold = flags.HasFlag(Combo.ST)
-                ? Config.DRK_ST_DeliriumThresholdDifficulty
-                : Config.DRK_AoE_DeliriumThresholdDifficulty;
-            var deliriumInHPContent =
-                flags.HasFlag(Combo.Adv) && ContentCheck.IsInConfiguredContent(
-                    deliriumContentHPThreshold, ContentCheck.ListSet.Halved);
-            var deliriumHPThreshold = flags.HasFlag(Combo.ST)
-                ? Config.DRK_ST_DeliriumThreshold
-                : Config.DRK_AoE_DeliriumThreshold;
-            var deliriumHPMatchesThreshold =
-                flags.HasFlag(Combo.Simple) || !deliriumInHPContent ||
-                (deliriumInHPContent &&
-                 GetTargetHPPercent(Target(flags)) > deliriumHPThreshold);
-
-            #endregion
-
-            if ((flags.HasFlag(Combo.Simple) ||
-                 IsSTEnabled(flags, Preset.DRK_ST_CD_Delirium) ||
-                 IsAoEEnabled(flags, Preset.DRK_AoE_CD_Delirium)) &&
-                deliriumHPMatchesThreshold &&
-                LevelChecked(BloodWeapon) &&
-                GetCooldownRemainingTime(BloodWeapon) < GCD * 1.5)
-                ShouldDeliriumNext = true;
-
-            if (ShouldDeliriumNext &&
-                IsOffCooldown(BloodWeapon))
-            {
-                ShouldDeliriumNext = false;
-                return (action = OriginalHook(Delirium)) != 0;
-            }
+            if (DeliriumDue(flags) &&
+                IsOffCooldown(BloodWeapon) &&
+                !DeliriumHeld)
+                return (action = DrkPolicy.DeliriumOrBloodWeapon(LevelChecked(Delirium),
+                    OriginalHook(Delirium), BloodWeapon)) != 0;
 
             #endregion
 
@@ -266,7 +270,8 @@ internal partial class DRK
                 IsOffCooldown(SaltedEarth) &&
                 !HasStatusEffect(Buffs.SaltedEarth) &&
                 saltStill &&
-                GetTargetHPPercent(Target(flags)) >= saltHPThreshold)
+                GetTargetHPPercent(Target(flags)) >= BurstJobKit.HpCutoffOrZero(BurstNow, saltHPThreshold) &&
+                !BurstHeld(DrkBurstPolicy.Slot.SaltedEarth))
                 return (action = SaltedEarth) != 0;
 
             #endregion
@@ -296,6 +301,7 @@ internal partial class DRK
                  IsEnabled(Preset.DRK_ST_CD_BringerBurst) &&
                  GetCooldownRemainingTime(LivingShadow) >= 90 &&
                  !HasStatusEffect(Buffs.Scorn));
+            var bringerHeld = BurstHeld(DrkBurstPolicy.Slot.Shadowbringer);
 
             #endregion
 
@@ -303,20 +309,23 @@ internal partial class DRK
                  IsSTEnabled(flags, Preset.DRK_ST_CD_Bringer) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_CD_Bringer)) &&
                 ActionReady(Shadowbringer) &&
-                bringerInBurst)
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld, bringerHeld, bringerInBurst) &&
+                !bringerHeld)
                 return (action = Shadowbringer) != 0;
 
             #endregion
 
             #region Carve and Spit (ST only)
 
+            var carveHeld = BurstHeld(DrkBurstPolicy.Slot.CarveAndSpit);
             if (flags.HasFlag(Combo.ST) &&
                 (flags.HasFlag(Combo.Simple) ||
                  IsEnabled(Preset.DRK_ST_CD_Spit)) &&
                 ActionReady(CarveAndSpit) &&
                 (int)LocalPlayer.CurrentMp <= 9400 &&
-                (!LevelChecked(LivingShadow) ||
-                 GetCooldownRemainingTime(LivingShadow) > 20))
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld, carveHeld,
+                    !LevelChecked(LivingShadow) || GetCooldownRemainingTime(LivingShadow) > 20) &&
+                !carveHeld)
                 return (action = CarveAndSpit) != 0;
 
             #endregion
@@ -335,7 +344,9 @@ internal partial class DRK
                 (flags.HasFlag(Combo.Simple) ||
                  IsEnabled(Preset.DRK_AoE_CD_Drain)) &&
                 ActionReady(AbyssalDrain) &&
-                PlayerHealthPercentageHp() <= drainHPThreshold)
+                DrkPolicy.AbyssalDrainDue(NumberOfEnemiesInRange(AbyssalDrain, Target(flags)),
+                    PlayerHealthPercentageHp(), drainHPThreshold) &&
+                !DrkBurstPolicy.DrainHeld(carveHeld, PlayerHealthPercentageHp(), drainHPThreshold))
                 return (action = AbyssalDrain) != 0;
 
             #endregion
@@ -400,9 +411,11 @@ internal partial class DRK
 
             #region Variables
 
-            var bossRestrictionLivingDead = flags.HasFlag(Combo.Adv)
-                ? (int)Config.DRK_ST_LivingDeadBossRestriction
-                : (int)BossAvoidance.Off;
+            var bossRestrictionLivingDead = flags.HasFlag(Combo.Adv) ?
+                flags.HasFlag(Combo.ST)
+                    ? (int)Config.DRK_ST_LivingDeadBossRestriction
+                    : (int)Config.DRK_AoE_LivingDeadBossRestriction :
+                (int)BossAvoidance.Off;
             var livingDeadSelfThreshold = flags.HasFlag(Combo.Adv) ?
                 flags.HasFlag(Combo.ST)
                     ? Config.DRK_ST_LivingDeadSelfThreshold
@@ -422,10 +435,9 @@ internal partial class DRK
                 ActionReady(LivingDead) &&
                 PlayerHealthPercentageHp() <= livingDeadSelfThreshold &&
                 GetTargetHPPercent(Target(flags)) >= livingDeadTargetThreshold &&
-                // Checking if the target matches the boss avoidance option
-                ((bossRestrictionLivingDead is (int)BossAvoidance.On &&
-                  InBossEncounter()) ||
-                 bossRestrictionLivingDead is (int)BossAvoidance.Off))
+                // 「避開首領」＝首領戰中不放，與黑盾、親疏自行同一語意
+                (bossRestrictionLivingDead is (int)BossAvoidance.Off ||
+                 !InBossEncounter()))
                 return (action = LivingDead) != 0;
 
             #endregion
@@ -434,6 +446,26 @@ internal partial class DRK
             if (!CanWeave) return false;
             // Bail if we just used mitigation
             if (JustUsedMitigation) return false;
+
+            // BMR 預告死刑打你：先開黑盾，藍不夠或冷卻中改獻奉；子選項與獻奉保留層數照既有設定。
+            if (TankbusterForecast.PreMitigationDue())
+            {
+                if ((flags.HasFlag(Combo.Simple) ||
+                     IsSTEnabled(flags, Preset.DRK_ST_Mit_TBN) ||
+                     IsAoEEnabled(flags, Preset.DRK_AoE_Mit_TBN)) &&
+                    ActionReady(BlackestNight) && LocalPlayer.CurrentMp >= 3000 && !HasOwnTBN &&
+                    CanApplyStatus(LocalPlayer, Buffs.BlackestNightShield))
+                    return (action = TankbusterForecast.Use(BlackestNight)) != 0;
+
+                var keepOblation = !flags.HasFlag(Combo.Adv) ? 0
+                    : flags.HasFlag(Combo.ST) ? (int)Config.DRK_ST_OblationCharges : (int)Config.DRK_AoE_OblationCharges;
+                if ((flags.HasFlag(Combo.Simple) ||
+                     IsSTEnabled(flags, Preset.DRK_ST_Mit_Oblation) ||
+                     IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Oblation)) &&
+                    ActionReady(Oblation) && !HasStatusEffect(Buffs.Oblation, anyOwner: true) &&
+                    PoolAllows(Oblation, keepOblation))
+                    return (action = TankbusterForecast.Use(Oblation)) != 0;
+            }
 
             #region TBN
 
@@ -469,7 +501,7 @@ internal partial class DRK
                  IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Oblation)) &&
                 ActionReady(Oblation) &&
                 !HasStatusEffect(Buffs.Oblation, anyOwner: true) &&
-                GetRemainingCharges(Oblation) > oblationCharges &&
+                PoolAllows(Oblation, oblationCharges) &&
                 PlayerHealthPercentageHp() <= oblationThreshold)
                 return (action = Oblation) != 0;
 
@@ -487,20 +519,19 @@ internal partial class DRK
                 flags.HasFlag(Combo.Adv) && flags.HasFlag(Combo.AoE)
                     ? Config.DRK_AoE_ReprisalEnemyCount
                     : 1;
-            var reprisalUseForRaidwides =
-                flags.HasFlag(Combo.AoE) || RaidWideCasting();
 
             #endregion
 
             if ((flags.HasFlag(Combo.Simple) ||
                  IsSTEnabled(flags, Preset.DRK_ST_Mit_Reprisal) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Reprisal)) &&
-                reprisalUseForRaidwides &&
                 Role.CanReprisal(reprisalThreshold, reprisalTargetCount,
                     !flags.HasFlag(Combo.AoE)) &&
                 HiddenFeaturesData.IsEnabledWith(
                     Preset.DRK_Hid_R6SNoAutoGroupMits,
-                    () => !HiddenFeaturesData.Content.InR6S))
+                    () => !HiddenFeaturesData.Content.InR6S) &&
+                // 範圍連段照舊不看全體傷害；單體只在全體傷害時放（放在最後：跳過會寫 log）。
+                (flags.HasFlag(Combo.AoE) || MitPolicy.Due(Role.Reprisal, 10f)))
                 return (action = Role.Reprisal) != 0;
 
             #endregion
@@ -525,12 +556,12 @@ internal partial class DRK
                 (flags.HasFlag(Combo.Simple) ||
                  IsEnabled(Preset.DRK_ST_Mit_Missionary)) &&
                 ActionReady(DarkMissionary) &&
-                RaidWideCasting() &&
                 missionaryAvoidanceSatisfied &&
                 PlayerHealthPercentageHp() <= missionaryThreshold &&
                 HiddenFeaturesData.IsEnabledWith(
                     Preset.DRK_Hid_R6SNoAutoGroupMits,
-                    () => !HiddenFeaturesData.Content.InR6S))
+                    () => !HiddenFeaturesData.Content.InR6S) &&
+                MitPolicy.Due(DarkMissionary, 15f))
                 return (action = DarkMissionary) != 0;
 
             #endregion
@@ -607,7 +638,7 @@ internal partial class DRK
             if ((flags.HasFlag(Combo.Simple) ||
                  IsSTEnabled(flags, Preset.DRK_ST_Mit_Vigil) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Mit_Vigil)) &&
-                ActionReady(ShadowedVigil) &&
+                ActionReady(OriginalHook(ShadowWall)) &&
                 PlayerHealthPercentageHp() <= vigilHealthThreshold)
                 return (action = OriginalHook(ShadowWall)) != 0;
 
@@ -672,6 +703,8 @@ internal partial class DRK
 
             if (!bloodGCDReady) return false;
 
+            var bloodHeld = BurstHeld(DrkBurstPolicy.Slot.BloodSpender);
+
             #endregion
 
             #region Delirium Chain
@@ -708,7 +741,8 @@ internal partial class DRK
                  IsEnabled(Preset.DRK_ST_CD_Delirium)) &&
                 LevelChecked(Delirium) &&
                 Gauge.Blood >= 70 &&
-                Cooldown.ShouldDeliriumNext)
+                Cooldown.DeliriumDue(flags) &&
+                !bloodHeld)
                 return (action = Bloodspiller) != 0;
 
             #endregion
@@ -721,7 +755,9 @@ internal partial class DRK
                  IsSTEnabled(flags, Preset.DRK_ST_Sp_Bloodspiller) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Sp_Quietus)) &&
                 Gauge.Blood >= 50 &&
-                (GetCooldownRemainingTime(Delirium) > 37 || IsBursting))
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, DeliriumHeld, bloodHeld,
+                    GetCooldownRemainingTime(Delirium) > 37 || IsBursting) &&
+                !bloodHeld)
                 if (flags.HasFlag(Combo.ST))
                     return (action = Bloodspiller) != 0;
                 else if (flags.HasFlag(Combo.AoE) && LevelChecked(Quietus))
@@ -792,6 +828,8 @@ internal partial class DRK
                   (int)Config.SimpleMitigation.On)))
                 manaPool = 3000;
 
+            manaPool = DrkPolicy.ManaPool(LevelChecked(BlackestNight), manaPool);
+
             var hasEnoughMana = mana >= (manaPool + 3000) || Gauge.HasDarkArts;
             var secondsBeforeBurst =
                 flags.HasFlag(Combo.Adv) && flags.HasFlag(Combo.ST)
@@ -804,6 +842,8 @@ internal partial class DRK
 
             // Bail if we don't have enough mana
             if (!hasEnoughMana) return false;
+
+            var manaHeld = BurstHeld(DrkBurstPolicy.Slot.ManaSpender);
 
             #endregion
 
@@ -820,11 +860,11 @@ internal partial class DRK
 
             #endregion
 
-            // Bail if it is right before burst
-            if (GetCooldownRemainingTime(LivingShadow) <
-                Math.Min(6, secondsBeforeBurst) &&
-                LevelChecked(LivingShadow) &&
-                CombatEngageDuration().TotalSeconds > 20)
+            // Bail if it is right before burst（掠影示現被扣住時不等它，MP 溢出照常處理）
+            if (!DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld, false,
+                    !(GetCooldownRemainingTime(LivingShadow) < Math.Min(6, secondsBeforeBurst) &&
+                      LevelChecked(LivingShadow) &&
+                      CombatEngageDuration().TotalSeconds > 20), openInBurst: false))
                 return false;
 
             #region Mana Overcap
@@ -848,7 +888,8 @@ internal partial class DRK
             if ((flags.HasFlag(Combo.Simple) ||
                  IsSTEnabled(flags, Preset.DRK_ST_Sp_Edge) ||
                  IsAoEEnabled(flags, Preset.DRK_AoE_Sp_Flood)) &&
-                IsBursting)
+                DrkBurstPolicy.AnchorWaitOpen(BurstNow, LivingShadowHeld || DeliriumHeld, manaHeld, IsBursting) &&
+                !manaHeld)
                 if (flags.HasFlag(Combo.ST) && LevelChecked(EdgeOfDarkness))
                     return (action = OriginalHook(EdgeOfDarkness)) != 0;
                 else
@@ -903,10 +944,12 @@ internal partial class DRK
         {
             var comboRunning = ComboTimer > 0;
             var lastComboAction = ComboAction;
+            var aoeFallback = flags.HasFlag(Combo.AoE) &&
+                              DrkPolicy.AoEFallsBackToSingle(LevelChecked(Unleash));
 
             #region Single-Target 1-2-3 Combo
 
-            if (flags.HasFlag(Combo.ST))
+            if (flags.HasFlag(Combo.ST) || aoeFallback)
                 if (!comboRunning)
                     return (action = HardSlash) != 0;
                 else if (lastComboAction == HardSlash &&
@@ -915,6 +958,8 @@ internal partial class DRK
                 else if (lastComboAction == SyphonStrike &&
                          LevelChecked(Souleater))
                     return (action = Souleater) != 0;
+                else if (aoeFallback)
+                    return (action = HardSlash) != 0;
 
             #endregion
 
@@ -949,7 +994,7 @@ internal partial class DRK
         JustUsed(DarkMissionary, (InSavagePlus ? 0f : 5f)) ||
         JustUsed(Role.Rampart, 6f) ||
         JustUsed(Role.ArmsLength, (InSavagePlus ? 0f : 4f)) ||
-        JustUsed(ShadowedVigil, (InSavagePlus ? 11f : 6f)) ||
+        JustUsed(OriginalHook(ShadowWall), (InSavagePlus ? 11f : 6f)) ||
         JustUsed(LivingDead, (InSavagePlus ? 13f : 7f));
 
     #endregion
@@ -1069,11 +1114,11 @@ internal partial class DRK
     ///     The order of the list needs to match the order in
     ///     <see cref="Preset" />.
     /// </summary>
-    /// <value>
+    /// <returns>
     ///     <c>Action</c> is the action to use.<br />
     ///     <c>Preset</c> is the preset to check if the action is enabled.<br />
     ///     <c>Logic</c> is the logic for whether to use the action.
-    /// </value>
+    /// </returns>
     /// <remarks>
     ///     Each logic check is already combined with checking if the preset
     ///     <see cref="IsEnabled">is enabled</see>
@@ -1081,32 +1126,34 @@ internal partial class DRK
     ///     <see cref="LevelChecked(uint)">level-checked</see>.<br />
     ///     Do not add any of these checks to <c>Logic</c>.
     /// </remarks>
-    private static (uint Action, Preset Preset, System.Func<bool> Logic)[]
-        PrioritizedMitigation =>
-    [
-        (BlackestNight, Preset.DRK_Mit_TheBlackestNight,
+    private static (uint Action, Preset Preset, System.Func<bool> Logic)
+        PrioritizedMitigation(int index) => index switch
+    {
+        // 只建被要求的那一格（快捷列 hook 路徑每次都呼叫）；OriginalHook 的格要在呼叫當下求值，不可改成靜態快取。
+        0 => (BlackestNight, Preset.DRK_Mit_TheBlackestNight,
             () => !HasAnyTBN && LocalPlayer.CurrentMp > 3000 &&
                   PlayerHealthPercentageHp() <= Config.DRK_Mit_TBN_Health),
-        (Oblation, Preset.DRK_Mit_Oblation,
+        1 => (Oblation, Preset.DRK_Mit_Oblation,
             () => !((TargetIsFriendly() &&
                      HasStatusEffect(Buffs.Oblation, CurrentTarget, true)) ||
                     (!TargetIsFriendly() &&
                      HasStatusEffect(Buffs.Oblation, anyOwner: true))) &&
-                  GetRemainingCharges(Oblation) > Config.DRK_Mit_Oblation_Charges),
-        (Role.Reprisal, Preset.DRK_Mit_Reprisal,
+                  PoolAllows(Oblation, Config.DRK_Mit_Oblation_Charges)),
+        2 => (Role.Reprisal, Preset.DRK_Mit_Reprisal,
             () => Role.CanReprisal(checkTargetForDebuff: false)),
-        (DarkMissionary, Preset.DRK_Mit_DarkMissionary,
+        3 => (DarkMissionary, Preset.DRK_Mit_DarkMissionary,
             () => Config.DRK_Mit_DarkMissionary_PartyRequirement ==
                 (int)PartyRequirement.No || IsInParty()),
-        (Role.Rampart, Preset.DRK_Mit_Rampart,
+        4 => (Role.Rampart, Preset.DRK_Mit_Rampart,
             () => Role.CanRampart(Config.DRK_Mit_Rampart_Health)),
-        (DarkMind, Preset.DRK_Mit_DarkMind, () => true),
-        (Role.ArmsLength, Preset.DRK_Mit_ArmsLength,
+        5 => (DarkMind, Preset.DRK_Mit_DarkMind, () => true),
+        6 => (Role.ArmsLength, Preset.DRK_Mit_ArmsLength,
             () => Role.CanArmsLength(Config.DRK_Mit_ArmsLength_EnemyCount,
                 Config.DRK_Mit_ArmsLength_Boss)),
-        (OriginalHook(ShadowWall), Preset.DRK_Mit_ShadowWall,
+        7 => (OriginalHook(ShadowWall), Preset.DRK_Mit_ShadowWall,
             () => PlayerHealthPercentageHp() <= Config.DRK_Mit_ShadowWall_Health),
-    ];
+        _ => throw new System.IndexOutOfRangeException()
+    };
 
     /// <summary>
     ///     Given the index of a mitigation in <see cref="PrioritizedMitigation" />,
@@ -1127,10 +1174,11 @@ internal partial class DRK
     private static bool CheckMitigationConfigMeetsRequirements
         (int index, out uint action)
     {
-        action = PrioritizedMitigation[index].Action;
+        var entry = PrioritizedMitigation(index);
+        action = entry.Action;
         return ActionReady(action) &&
-               PrioritizedMitigation[index].Logic() &&
-               IsEnabled(PrioritizedMitigation[index].Preset);
+               entry.Logic() &&
+               IsEnabled(entry.Preset);
     }
 
     #endregion
@@ -1156,6 +1204,32 @@ internal partial class DRK
     private interface IActionProvider
     {
         bool TryGetAction(Combo flags, ref uint action, bool? extraParam = null);
+    }
+
+    /// <summary>
+    ///     近戰外的那一招（傷殘，或射程內的掠影的蔑視）。呼叫端排在減傷之後。
+    /// </summary>
+    private static bool TryGetRangedAction(Combo flags, ref uint action)
+    {
+        if (InMeleeRange() || !HasBattleTarget())
+            return false;
+
+        var disesteemReady =
+            (flags.HasFlag(Combo.Simple) || IsSTEnabled(flags, Preset.DRK_ST_CD_Disesteem)) &&
+            TraitLevelChecked(Traits.EnhancedShadowIII) &&
+            HasStatusEffect(Buffs.Scorn) &&
+            ActionReady(Disesteem) &&
+            InActionRange(Disesteem);
+
+        switch (DrkPolicy.OutOfMelee(false, true, ActionReady(Unmend), disesteemReady))
+        {
+            case DrkPolicy.RangedChoice.Disesteem:
+                return (action = OriginalHook(Disesteem)) != 0;
+            case DrkPolicy.RangedChoice.Unmend:
+                return (action = Unmend) != 0;
+            default:
+                return false;
+        }
     }
 
     /// <summary>

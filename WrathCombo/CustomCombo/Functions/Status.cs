@@ -142,9 +142,7 @@ namespace WrathCombo.CustomComboNS.Functions
             if (target is not IBattleChara tar)
                 return false;
 
-            // Turn Target's status to uint hashset
-            var targetStatuses = tar.StatusList.Select(s => s.StatusId).ToHashSet();
-            uint targetID = tar.DataId;
+            uint targetID = tar.BaseId;
 
             switch (Svc.ClientState.TerritoryType)
             {
@@ -220,26 +218,50 @@ namespace WrathCombo.CustomComboNS.Functions
                     //Savage/Ultimate? Not sure which omega fight uses 3499 and 3500.
                     //Also, SE, why use a new Omega-M status and reuse the old Omega-F? -_-'
                     //Wonder if targetIDs are the same......
-                    if ((tar.StatusList.Any(x => x.StatusId == 3454) && HasStatusEffect(3499)) ||
-                        (tar.StatusList.Any(x => x.StatusId == 1675) && HasStatusEffect(3500)))
+                    if ((StatusCache.HasStatusId(tar, 3454) && HasStatusEffect(3499)) ||
+                        (StatusCache.HasStatusId(tar, 1675) && HasStatusEffect(3500)))
                         return true;
 
                     //Check for any ol invincibility
-                    if (StatusCache.CompareLists(StatusCache.InvincibleStatuses, targetStatuses)) return true;
+                    if (StatusCache.HasStatusInCacheList(StatusCache.InvincibleStatuses, tar)) return true;
 
                     return false;
                 case 952:  //ToZ final boss (technically not invincible)
-                    if (targetID is (13298 or 13299) && Svc.Objects.Any(y => y.DataId is 13297 && !y.IsDead))
+                    if (targetID is (13298 or 13299) && Svc.Objects.Any(y => y.BaseId is 13297 && !y.IsDead))
                         return true;
 
                     return false;
+                case 1292:  // 永久幽界中央終端「某位處刑人的記憶」
+                    if (targetID is 18576 or 18577 or 18578 or 18579 or 18642)
+                    {
+                        bool burning = HasStatusEffect(3065, anyOwner: true);
+                        float distance = burning && targetID == 18642 ? GetTargetDistance(tar) : 0f;
+                        if (MesoTerminalLocked(targetID, burning, distance, burning ? 0u : MesoTerminalCaptor()))
+                            return true;
+                    }
+                    // 沒被鎖時照舊做通用無敵檢查（不像其他副本特例直接回 false）。
+                    break;
             }
 
             // General invincibility check
-            // Due to large size of InvincibleStatuses, best to check process this way
-            if (StatusCache.CompareLists(StatusCache.InvincibleStatuses, targetStatuses)) return true;
+            if (StatusCache.HasStatusInCacheList(StatusCache.InvincibleStatuses, tar)) return true;
             return false;
         }
+
+        /// <summary>
+        /// 永久幽界中央終端：處刑人 BNpcBase 18576～18579（α～δ）、焦熱刑具 18642。
+        /// 身上有火傷（3065）＝只打 20 米內的焦熱刑具；被「罪犯被捕」α～δ（4542～4545）抓住＝只打對應那隻處刑人，
+        /// 焦熱刑具也不打（照上游）。<paramref name="captor"/>＝對應處刑人的 BNpcBase，0＝沒被抓。
+        /// </summary>
+        internal static bool MesoTerminalLocked(uint targetId, bool burning, float distance, uint captor) =>
+            burning ? targetId != 18642 || distance > 20f
+                    : captor != 0 && targetId != captor;
+
+        private static uint MesoTerminalCaptor() =>
+            HasStatusEffect(4542, anyOwner: true) ? 18576u :
+            HasStatusEffect(4543, anyOwner: true) ? 18577u :
+            HasStatusEffect(4544, anyOwner: true) ? 18578u :
+            HasStatusEffect(4545, anyOwner: true) ? 18579u : 0u;
 
         /// <summary>
         /// Checks if a target has the max number of entries in their status list.
@@ -251,7 +273,7 @@ namespace WrathCombo.CustomComboNS.Functions
         {
             target ??= LocalPlayer;
             if (target is IBattleChara bc)
-                return bc.StatusList.Count(x => x.StatusId != 0) == bc.Struct()->StatusManager.NumValidStatuses;
+                return StatusCache.CountStatuses(bc) == bc.Struct()->StatusManager.NumValidStatuses;
 
             return false;
         }
