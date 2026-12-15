@@ -1,0 +1,93 @@
+namespace WrathCombo.Data;
+
+// 本檔假設與契約：
+// - 純判斷，不碰遊戲、IPC、log；離線探針直接編譯本檔。
+// - 「詠唱上限」＝BossMod(Reborn) 的 AIHints.MaxCastTime：還能站著唸多久才必須動身（秒）；float.MaxValue＝不限制。
+
+internal enum CastWindowPinEvent : byte
+{
+    None = 0,
+    Pinned,
+    Recovered,
+}
+
+/// <summary>
+///     判斷 BossMod(Reborn) 的詠唱上限是不是被釘在 0（例如 AI 預設的施放策略「只放瞬發」每幀歸 0）：
+///     連續 <see cref="PinMs" /> 毫秒都 &lt; <see cref="PinFloor" /> 秒、而且沒有危險區＝不可信，
+///     之後一律當不限制，直到讀到 ≥ <see cref="PinFloor" /> 的值才恢復採信。
+/// </summary>
+/// <remarks>
+///     兩次讀值間隔超過 <see cref="GapMs" />＝連續計時重來（沒在讀的期間不算釘住）。
+///     危險區數讀不到（-1）視同沒有：寧可退回不限制，也不要讓所有詠唱職業停擺。
+/// </remarks>
+internal sealed class CastWindowPinTracker
+{
+    internal const float PinFloor = 0.1f;
+    internal const long PinMs = 5_000;
+    internal const long GapMs = 1_000;
+
+    private bool _candidate;
+    private long _candidateSince;
+    private long _lastAt;
+    private bool _primed;
+
+    internal bool Pinned { get; private set; }
+
+    /// <summary> 釘住那一段從開始算起多久（只在 <see cref="CastWindowPinEvent.Pinned" /> 或之後有意義）。 </summary>
+    internal long PinnedSince { get; private set; }
+
+    /// <returns> true＝這次的讀值可以採信。 </returns>
+    internal bool Update(long now, float seconds, int forbiddenZones, out CastWindowPinEvent ev)
+    {
+        ev = CastWindowPinEvent.None;
+        var gap = !_primed || now - _lastAt > GapMs;
+        _primed = true;
+        _lastAt = now;
+
+        if (!(seconds < PinFloor))
+        {
+            _candidate = false;
+            if (Pinned)
+            {
+                Pinned = false;
+                ev = CastWindowPinEvent.Recovered;
+            }
+            return true;
+        }
+
+        if (Pinned)
+            return false;
+
+        if (forbiddenZones > 0)
+        {
+            _candidate = false;
+            return true;
+        }
+
+        if (!_candidate || gap)
+        {
+            _candidate = true;
+            _candidateSince = now;
+        }
+
+        if (now - _candidateSince < PinMs)
+            return true;
+
+        Pinned = true;
+        PinnedSince = _candidateSince;
+        _candidate = false;
+        ev = CastWindowPinEvent.Pinned;
+        return false;
+    }
+}
+
+internal static class CastWindowPolicy
+{
+    /// <summary> BMR 的原始讀值轉成上限：非有限值或 <see cref="float.MaxValue" />＝不限制（<see langword="null" />），負值夾 0。 </summary>
+    internal static float? Normalize(float raw) =>
+        float.IsFinite(raw) && raw < float.MaxValue ? (raw < 0f ? 0f : raw) : null;
+
+    /// <summary> 這個詠唱（毫秒，0＝瞬發）唸不唸得完；比較方式同 BMR 自己的佇列（詠唱秒數 &gt; 上限就不放）。 </summary>
+    internal static bool Blocks(float? maxCastSeconds, int castMs) =>
+        castMs > 0 && maxCastSeconds is { } m && castMs / 1000f > m;
+}

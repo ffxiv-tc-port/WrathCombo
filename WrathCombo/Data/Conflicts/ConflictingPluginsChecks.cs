@@ -180,6 +180,15 @@ public static class ConflictingPluginsChecks
         /// <inheritdoc cref="BossModIPC.SpecialModeIn" />
         internal Func<float> SpecialModeInQuery => IPC.SpecialModeIn;
 
+        /// <inheritdoc cref="BossModIPC.MaxCastTime" />
+        internal Func<float> MaxCastTimeQuery => IPC.MaxCastTime;
+
+        /// <inheritdoc cref="BossModIPC.ForbiddenZonesCount" />
+        internal Func<int> ForbiddenZonesCountQuery => IPC.ForbiddenZonesCount;
+
+        /// <inheritdoc cref="BossModIPC.AiIsNavigating" />
+        internal Func<bool> AiIsNavigatingQuery => IPC.AiIsNavigating;
+
         /// <inheritdoc cref="BossModIPC.NextRaidwideDamageIn" />
         public float? NextRaidwideDamageIn() => IPC.NextRaidwideDamageIn();
 

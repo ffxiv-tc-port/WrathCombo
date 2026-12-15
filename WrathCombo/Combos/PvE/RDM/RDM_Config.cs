@@ -37,7 +37,8 @@ internal partial class RDM
         public static UserBool
             RDM_ST_EngageCorpsacorps = new("RDM_ST_EngageCorpsacorps", true),
             RDM_AoE_EngageCorpsacorps = new("RDM_AoE_EngageCorpsacorps", true),
-            RDM_MagickBarrier_UnknownKind = new("RDM_MagickBarrier_UnknownKind", false);
+            RDM_MagickBarrier_UnknownKind = new("RDM_MagickBarrier_UnknownKind", false),
+            RDM_MeleeStart_CastWindow = new("RDM_MeleeStart_CastWindow", true);
 
         // 爆發控制（新鍵）。UserBoolArray 不可往後加槽（舊使用者的陣列讀不到新槽＝不扣）：要加槽就開新鍵名。
         public static UserBool
@@ -91,6 +92,11 @@ internal partial class RDM
                         ImGui.TextColored(ImGuiColors.DalamudRed, "自動循環將不會自動啟動近戰連擊");
                         ImGui.Unindent();
                     }
+                    DrawMeleeStartCastWindow();
+                    break;
+
+                case CustomComboPreset.RDM_AoE_MeleeCombo:
+                    DrawMeleeStartCastWindow();
                     break;
                 
                 case CustomComboPreset.RDM_ST_Corpsacorps:
@@ -198,6 +204,13 @@ internal partial class RDM
             DrawSliderInt(0, 100, hardcast,
                 "Hardcast only while standing still, at or under this HP% (0 disables)".Loc(), 200);
         }
+
+        private static void DrawMeleeStartCastWindow() =>
+            DrawAdditionalBoolChoice(RDM_MeleeStart_CastWindow,
+                "快要移動閃避時不開近戰連段",
+                "BossMod(Reborn) 回報剩下能站的時間不夠打完整段近戰（單體約 5.7 秒、魔劃圓斬約 5 秒）時，先不放魔回刺／魔劃圓斬起手、繼續遠程；\n" +
+                "魔法劍術（魔元化給的三段）照放，已經開始的連段照常接完。\n" +
+                "需要自動循環設定裡的「BossMod(Reborn) 回報唸不完時不起詠唱」開著；BossMod(Reborn) 沒載入時照常開連段。\n\n預設：開啟");
 
         private static void DrawEngageOptions(UserBool engage)
         {

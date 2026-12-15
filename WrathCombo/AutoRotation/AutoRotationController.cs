@@ -278,6 +278,24 @@ namespace WrathCombo.AutoRotation
         private static CustomComboPreset _diagMovingPreset;
         private static NoActReason _diagLastRaw;
         private static long _diagLastRawAt;
+        private static uint _diagCastWindowAct;
+        private static CustomComboPreset _diagCastWindowPreset;
+        private static uint _diagRangeAct;
+        private static ulong _diagRangeTargetId;
+        private static long _diagRangeSince;
+        private static long _diagRangeLastSeen;
+        private static long _diagRangeLastSpanMs;
+        private static NoActReason _diagLastEmitted;
+
+        /// <summary> 自動循環最近一次呼叫 UseAction 的預設與時刻（起手診斷用來指認「誰出的招」）。 </summary>
+        internal static CustomComboPreset LastUsePreset { get; private set; }
+        internal static long LastUseAt { get; private set; }
+
+        private static void NoteUsePreset(CustomComboPreset preset)
+        {
+            LastUsePreset = preset;
+            LastUseAt = Environment.TickCount64;
+        }
 
         private static void DiagBeginTick()
         {
@@ -330,6 +348,28 @@ namespace WrathCombo.AutoRotation
             return DiagSt(record, NoActStOutcome.MovingCaster);
         }
 
+        private static bool DiagCastWindow(bool record, uint outAct, CustomComboPreset preset)
+        {
+            if (record && NoActStOutcome.CastWindow > _diagStOutcome)
+            {
+                _diagCastWindowAct = outAct;
+                _diagCastWindowPreset = preset;
+            }
+            return DiagSt(record, NoActStOutcome.CastWindow);
+        }
+
+        // 射程與視線分開記；目標只存 id，寫 log 時（同一幀）才重查距離。
+        private static bool DiagOutOfRange(bool record, uint outAct, IGameObject? target, bool lineOfSight)
+        {
+            var outcome = lineOfSight ? NoActStOutcome.OutOfRange : NoActStOutcome.NoLineOfSight;
+            if (record && outcome > _diagStOutcome)
+            {
+                _diagRangeAct = outAct;
+                _diagRangeTargetId = target?.GameObjectId ?? 0;
+            }
+            return DiagSt(record, outcome);
+        }
+
         // 對敵人出招的閘門擋下時用：拿掉「目標是 FATE 怪」條件就會放行的，才算目標不是 FATE 怪。
         private static bool DiagCombatGate(bool record, IGameObject? target)
         {
@@ -367,6 +407,23 @@ namespace WrathCombo.AutoRotation
         {
             _diagLastRaw = raw;
             _diagLastRawAt = now;
+            // 射程／視線問題的持續時間：中間夾不到 1 秒的其他狀態（GCD 轉動等）不算中斷。
+            if (raw is NoActReason.OutOfRange or NoActReason.NoLineOfSight)
+            {
+                if (_diagRangeSince != 0 && now - _diagRangeLastSeen > 1000)
+                {
+                    _diagRangeLastSpanMs = _diagRangeLastSeen - _diagRangeSince;
+                    _diagRangeSince = 0;
+                }
+                if (_diagRangeSince == 0)
+                    _diagRangeSince = now;
+                _diagRangeLastSeen = now;
+            }
+            else if (_diagRangeSince != 0 && now - _diagRangeLastSeen > 1000)
+            {
+                _diagRangeLastSpanMs = _diagRangeLastSeen - _diagRangeSince;
+                _diagRangeSince = 0;
+            }
             var reason = raw;
             if (NoActDiagnostics.IsComplaint(raw))
             {
@@ -387,8 +444,15 @@ namespace WrathCombo.AutoRotation
             var detail = DiagDetail(emitted);
             if (detail.Length > 0)
                 text += "：" + detail;
+            // 射程／視線問題結束（恢復出招、目標死亡、脫戰都算）時補上它持續了多久：「原地發呆到打完」要看得出來。
+            if (_diagLastEmitted is NoActReason.OutOfRange or NoActReason.NoLineOfSight &&
+                emitted is not (NoActReason.OutOfRange or NoActReason.NoLineOfSight))
+                text += _diagRangeSince != 0
+                    ? $"（前一段射程／視線問題已持續 {(now - _diagRangeSince) / 1000f:f1} 秒）"
+                    : _diagRangeLastSpanMs > 0 ? $"（前一段射程／視線問題持續 {_diagRangeLastSpanMs / 1000f:f1} 秒）" : "";
             if (skipped > 0)
                 text += $"（上一行之後另有 {skipped} 種狀態因頻率上限未記錄）";
+            _diagLastEmitted = emitted;
             PluginLog.Information($"[AutoRotation][不出招] {text}");
         }
 
@@ -405,12 +469,73 @@ namespace WrathCombo.AutoRotation
                     NoActReason.MovingCaster => _diagMovingAct == 0
                         ? ""
                         : $"{_diagMovingAct.ActionName()}（{_diagMovingAct}，{_diagMovingPreset}）",
+                    NoActReason.CastWindow => _diagCastWindowAct == 0
+                        ? ""
+                        : $"{_diagCastWindowAct.ActionName()}（{_diagCastWindowAct}，{_diagCastWindowPreset}），" +
+                          $"詠唱 {ActionManager.GetAdjustedCastTime(ActionType.Action, _diagCastWindowAct) / 1000f:f2} 秒，" +
+                          $"BMR 上限 {(CastWindow.Seconds() is { } w ? $"{w:f2} 秒" : "無")}",
+                    NoActReason.OutOfRange or NoActReason.NoLineOfSight => DiagRangeDetail(),
                     _ => "",
                 };
             }
             catch (Exception ex)
             {
                 return $"細節取得失敗（{ex.GetType().Name}）";
+            }
+        }
+
+        // 與記下 ID 的那一輪同一幀呼叫，用 ID 重查物件；BMR 導航狀態只在寫 log 時問一次。
+        private static string DiagRangeDetail()
+        {
+            var sb = new StringBuilder();
+            if (_diagRangeAct != 0)
+                sb.Append(_diagRangeAct.ActionName()).Append('（').Append(_diagRangeAct).Append("），");
+            if (_diagRangeTargetId != 0 && Svc.Objects.SearchById(_diagRangeTargetId) is { } t)
+                sb.Append("目標「").Append(t.Name.TextValue).Append("」距離 ").Append(GetTargetDistance(t).ToString("f1"))
+                    .Append(" 米（射程 ").Append(_diagRangeAct != 0 && ActionWatching.ActionSheet.TryGetValue(_diagRangeAct, out var row) ? row.Range : -1)
+                    .Append("），");
+            if (_diagRangeSince != 0)
+                sb.Append("已持續 ").Append(((Environment.TickCount64 - _diagRangeSince) / 1000f).ToString("f1")).Append(" 秒，");
+            sb.Append("移動中＝").Append(TimeMoving.TotalMilliseconds > 0 ? "是" : "否");
+            sb.Append("，BMR 導航中＝").Append(BmrNavigatingText());
+            if (Player.JobId == RDM.JobID)
+                sb.Append("，").Append(RDM.Corpsacorps.ActionName()).Append(" 剩 ").Append(GetRemainingCharges(RDM.Corpsacorps))
+                    .Append(" 次（下一次 ").Append(GetCooldownChargeRemainingTime(RDM.Corpsacorps).ToString("f1")).Append(" 秒）");
+            sb.Append("，").Append(DiagContentText());
+            return sb.ToString();
+        }
+
+        // 區域與內容類型、隊伍組成：分得出個人副本／親信（NPC）四人本與一般副本。
+        private static string DiagContentText()
+        {
+            var territory = Svc.ClientState.TerritoryType;
+            var sb = new StringBuilder();
+            sb.Append("區域 ").Append(territory);
+            if (Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(territory, out var row))
+            {
+                sb.Append("（用途 ").Append(row.TerritoryIntendedUse.RowId);
+                if (row.ContentFinderCondition.RowId != 0 && row.ContentFinderCondition.ValueNullable is { } cfc)
+                    sb.Append("、內容類型 ").Append(cfc.ContentType.RowId).Append("「").Append(cfc.Name.ExtractText()).Append("」");
+                sb.Append('）');
+            }
+            var members = GetPartyMembers();
+            var npcs = members.Count(x => x.BattleChara is not null and not IPlayerCharacter);
+            sb.Append("，隊伍 ").Append(members.Count).Append(" 人（NPC ").Append(npcs).Append('）');
+            return sb.ToString();
+        }
+
+        private static string BmrNavigatingText()
+        {
+            var source = ConflictingPluginsChecks.PreferredBossMod;
+            if (source is null)
+                return "沒載入";
+            try
+            {
+                return source.AiIsNavigatingQuery() ? "是" : "否";
+            }
+            catch (Exception e)
+            {
+                return $"讀不到（{e.GetType().Name}）";
             }
         }
 
@@ -1512,7 +1637,10 @@ namespace WrathCombo.AutoRotation
                         bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                         if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
                             return false;
+                        if (CastWindow.Blocks(castTime))
+                            return false;
 
+                        NoteUsePreset(preset);
                         var ret = ActionManager.Instance()->UseAction(ActionType.Action, Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct);
                         var accepted = ActionAccepted(ret);
 
@@ -1520,6 +1648,7 @@ namespace WrathCombo.AutoRotation
                         {
                             LastHealAt = Environment.TickCount64 + castTime;
                             DiagNoteFired();
+                            CastWindow.NoteCastSent(castTime);
                         }
 
                         return accepted;
@@ -1598,6 +1727,14 @@ namespace WrathCombo.AutoRotation
                         return DiagMovingCaster(true, outAct, preset);
                     }
 
+                    // 唸不完同移動中：鎖要放掉，單體裡的瞬發才接得上。
+                    if (CastWindow.Blocks(castTime))
+                    {
+                        if (AoeLockPolicy.ReleaseForMovingCast(true, NinjaMudraHeldByAoE))
+                            LockedAoE = false;
+                        return DiagCastWindow(true, outAct, preset);
+                    }
+
                     // 深層迷宮會開打不安全的敵人 ⇒ 這一招不放、解除 AoE 鎖，讓單體預設（會改挑已在戰鬥中的目標）接手。
                     if (!DeepDungeonPullSafety.AllowsAction(outAct, actTarget, mustTarget))
                     {
@@ -1632,6 +1769,7 @@ namespace WrathCombo.AutoRotation
                         Svc.GameConfig.Set(Dalamud.Game.Config.UiControlOption.AutoFaceTargetOnAction, original);
                     }
 
+                    NoteUsePreset(preset);
                     //Chance target of target.GameObjectID can be null
                     var ret = ActionManager.Instance()->UseAction(
                         ActionType.Action,
@@ -1643,6 +1781,7 @@ namespace WrathCombo.AutoRotation
                     if (ActionAccepted(ret))
                     {
                         DiagNoteFired();
+                        CastWindow.NoteCastSent(castTime);
                         if (switched)
                             DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
                         if (redirectedFrom is not null)
@@ -1710,9 +1849,10 @@ namespace WrathCombo.AutoRotation
                 var areaTargeted = ActionSheet[outAct].TargetArea;
                 var canUseTarget = actTarget is not null && ActionManager.CanUseActionOnTarget(outAct, actTarget.Struct());
 
+                var lineOfSight = actTarget is null || IsInLineOfSight(actTarget);
                 var inRange = actTarget is null
                     ? canUseSelf
-                    : IsInLineOfSight(actTarget) && (NIN.MudraSigns.Contains(outAct)
+                    : lineOfSight && (NIN.MudraSigns.Contains(outAct)
                         ? GetTargetDistance(actTarget) <= 20f
                         : InActionRange(outAct, actTarget));
 
@@ -1741,9 +1881,12 @@ namespace WrathCombo.AutoRotation
                 bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                 if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
                     return DiagMovingCaster(diag, outAct, preset);
+                if (canUse && (inRange || areaTargeted) && CastWindow.Blocks(castTime))
+                    return DiagCastWindow(diag, outAct, preset);
 
                 if (canUse && (inRange || areaTargeted))
                 {
+                    NoteUsePreset(preset);
                     var ret = ActionManager.Instance()->UseAction(ActionType.Action, Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct, canUseTarget || areaTargeted ? actTarget.GameObjectId : Player.Object.GameObjectId);
                     var accepted = ActionAccepted(ret);
                     if (mode is DPSRotationMode)
@@ -1754,6 +1897,7 @@ namespace WrathCombo.AutoRotation
                     if (accepted)
                     {
                         DiagNoteFired();
+                        CastWindow.NoteCastSent(castTime);
                         if (switched)
                             DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
                         if (redirectedFrom is not null)
@@ -1766,7 +1910,7 @@ namespace WrathCombo.AutoRotation
                 }
 
                 if (canUse)
-                    return DiagSt(diag, NoActStOutcome.OutOfRange);
+                    return DiagOutOfRange(diag, outAct, actTarget, lineOfSight);
 
                 return DiagSt(diag, canUseSelf || canUseTarget || areaTargeted
                     ? NoActStOutcome.Transient

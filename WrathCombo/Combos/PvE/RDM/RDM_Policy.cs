@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace WrathCombo.Combos.PvE;
 
 /// <summary>
@@ -45,4 +47,69 @@ internal static class RdmPolicy
         bool gapCloseExpected, bool repriseReady) =>
         black >= RepriseOvercapMana && white >= RepriseOvercapMana && !inMelee && !comboLive && !instantPending &&
         !gapCloseExpected && repriseReady;
+
+    /// <summary> 詠唱 5 秒的招：赤雷電、赤勁風、赤大雷電、赤大勁風、散碎、衝擊（台服 EXD <c>Cast100ms</c>＝50）。 </summary>
+    internal static bool IsLongCast(uint actionId) => actionId is 7505 or 7507 or 25855 or 25856 or 7509 or 16526;
+
+    /// <summary> 起手 5 秒招那一步沒看到瞬發時，等狀態送到本機的寬限（從上一招結束算）。 </summary>
+    internal const double OpenerInstantGraceSeconds = 1.0;
+
+    internal enum OpenerStepVerdict : byte
+    {
+        Go = 0,
+        Hold,
+        Abort,
+    }
+
+    /// <summary>
+    ///     起手這一步能不能照排：不是 5 秒招、身上有連續魔法／促進／即刻詠唱、或正在詠唱（排進遊戲佇列，唸完才放）＝照排；
+    ///     否則寬限內先不出招（<see cref="OpenerStepVerdict.Hold" />），過了寬限仍沒有＝起手失敗、回一般循環先打 2 秒招。
+    /// </summary>
+    internal static OpenerStepVerdict OpenerLongCastVerdict(bool longCastStep, bool canInstant, bool casting,
+        double secondsSinceLastAction, double graceSeconds) =>
+        !longCastStep || canInstant || casting ? OpenerStepVerdict.Go :
+        secondsSinceLastAction < graceSeconds ? OpenerStepVerdict.Hold :
+        OpenerStepVerdict.Abort;
+
+    /// <summary> 起手第 2 步起送出的招算不算「別的預設出的 GCD」：GCD、而且不是起手排定的招，也不是起手期間刻意插入的招。 </summary>
+    internal static bool IsForeignOpenerGcd(uint actionId, bool isGcd, IReadOnlySet<uint> openerActions) =>
+        isGcd && !openerActions.Contains(actionId);
+
+    /// <summary> 近戰連段（魔回刺 1.5＋魔交擊斬 1.5＋魔連攻 2.2）加寬限要站在近戰內的秒數。 </summary>
+    internal const float StMeleeComboSeconds = 5.7f;
+
+    /// <summary> 魔劃圓斬三段（各 1.5）加寬限。 </summary>
+    internal const float AoeMeleeComboSeconds = 5.0f;
+
+    /// <summary>
+    ///     BossMod(Reborn) 回報的「還能站多久」夠不夠打完整段近戰：不知道（<see langword="null" />）＝照開；
+    ///     魔法劍術（魔元化給的免費三段）由呼叫端另外放行。
+    /// </summary>
+    internal static bool MeleeStartAllowed(float? standSeconds, float comboSeconds) =>
+        standSeconds is not { } s || s >= comboSeconds;
+
+    internal enum TightWindowPick : byte
+    {
+        None = 0,
+        GrandImpact,
+        Instant,
+        Acceleration,
+        Swiftcast,
+    }
+
+    /// <summary>
+    ///     唸不完詠唱時挑瞬發的順序：顯貴衝擊 → 已有的瞬發（連續魔法下的詠唱招本來就瞬發）→ 促進 → 即刻詠唱；都沒有＝不挑，
+    ///     交給自動循環擋下詠唱。即刻詠唱是否可用由呼叫端決定（有隊友倒地時留給復活）。
+    /// </summary>
+    internal static TightWindowPick PickForTightWindow(bool grandImpact, bool hasInstant, bool accelerationReady,
+        bool swiftcastReady) =>
+        grandImpact ? TightWindowPick.GrandImpact :
+        hasInstant ? TightWindowPick.Instant :
+        accelerationReady ? TightWindowPick.Acceleration :
+        swiftcastReady ? TightWindowPick.Swiftcast :
+        TightWindowPick.None;
+
+    /// <summary> 唸得完嗎：不知道上限（<see langword="null" />）＝唸得完。 </summary>
+    internal static bool CastFits(float? maxCastSeconds, float castSeconds) =>
+        maxCastSeconds is not { } m || castSeconds <= m;
 }

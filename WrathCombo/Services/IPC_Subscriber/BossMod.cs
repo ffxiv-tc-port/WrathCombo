@@ -261,6 +261,16 @@ internal sealed class BossModIPC(
     /// <remarks> 同 <see cref="SpecialModeType" />。 </remarks>
     internal Func<float> SpecialModeIn => _specialModeIn;
 
+    /// <summary> <c>BossMod.Hints.MaxCastTime</c>：還能站著唸多久才必須動身（秒；<see cref="float.MaxValue" />＝不限制）。原始委派，不吞例外。 </summary>
+    /// <remarks> 呼叫端 <c>CastWindow</c> 攔所有例外並退避，失敗一律當不限制。 </remarks>
+    internal Func<float> MaxCastTime => _maxCastTime;
+
+    /// <summary> <c>BossMod.Hints.ForbiddenZonesCount</c>：這一幀的危險區數。原始委派，不吞例外。 </summary>
+    internal Func<int> ForbiddenZonesCount => _forbiddenZonesCount;
+
+    /// <summary> <c>BossMod.AI.IsNavigating</c>：BMR 的 AI 這一刻有沒有在帶路。原始委派，不吞例外；只給診斷行用。 </summary>
+    internal Func<bool> AiIsNavigating => _aiIsNavigating;
+
     private long _raidwideFailureLoggedAt;
 
     /// <summary>
@@ -457,5 +467,15 @@ internal sealed class BossModIPC(
 
     [EzIPC("BossMod.Hints.SpecialModeIn", false, wrapper: SafeWrapper.None)]
     private readonly Func<float> _specialModeIn = null!;
+
+    // 明寫 None：端點不存在（舊版 BMR）要擲 IpcNotReadyError，呼叫端 CastWindow 才分得出來並退避。型別照提供端 Register。
+    [EzIPC("BossMod.Hints.MaxCastTime", false, wrapper: SafeWrapper.None)]
+    private readonly Func<float> _maxCastTime = null!;
+
+    [EzIPC("BossMod.Hints.ForbiddenZonesCount", false, wrapper: SafeWrapper.None)]
+    private readonly Func<int> _forbiddenZonesCount = null!;
+
+    [EzIPC("BossMod.AI.IsNavigating", false, wrapper: SafeWrapper.None)]
+    private readonly Func<bool> _aiIsNavigating = null!;
 #pragma warning restore CS8618, CS0649
 }

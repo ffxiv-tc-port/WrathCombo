@@ -134,6 +134,8 @@ public class AutoRotationConfigIPCWrapper(AutoRotationConfig? config)
 
     public bool BossModHoldPause => config.BossModHoldPause;
 
+    public bool BossModCastWindow => config.BossModCastWindow;
+
     public bool BypassDailyDutyHunt => config.BypassDailyDutyHunt;
 
     #endregion

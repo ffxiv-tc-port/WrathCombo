@@ -47,6 +47,59 @@ namespace WrathCombo.CustomComboNS
                 PreviousOpenerAction = CurrentOpenerAction;
                 CurrentOpenerAction = OpenerActions[OpenerStep - 1];
             }
+            else if (CurrentState == OpenerState.OpenerReady && ActionWatching.LastActionType == 1)
+                NoteUnmatchedAction(actionId);
+        }
+
+        /// <summary> 第 2 步起第一個被 <see cref="CountsAsForeignGcd" /> 認定的招；0＝沒有。起手重置時清掉。 </summary>
+        protected uint ForeignGcd { get; private set; }
+
+        /// <summary> 起手進行中送出、卻不是這一步的招，算不算「別的預設出的 GCD」（記進 <see cref="ForeignGcd" />）。預設不算。 </summary>
+        protected virtual bool CountsAsForeignGcd(uint actionId) => false;
+
+        /// <summary> 這一步這一幀先不出招（回傳的招換成佔位、不推進步驟）。在每一步排好招之後問，第 1 步不問。 </summary>
+        protected virtual bool HoldStep(uint actionId) => false;
+
+        private const long UnmatchedLogIntervalMs = 5_000;
+        private int _unmatchedLogStep;
+        private long _unmatchedLogNextAt;
+        private long _stepEnteredAt;
+
+        private double SecondsOnStep => _stepEnteredAt == 0 ? 0 : (Environment.TickCount64 - _stepEnteredAt) / 1000.0;
+
+        // 送出的招沒讓起手前進：記下送了什麼、停在哪一步多久、這一步替換條件當下的值、最近是哪個自動循環預設送招。同一步 5 秒一行。
+        private void NoteUnmatchedAction(uint actionId)
+        {
+            if (OpenerStep >= 2 && ForeignGcd == 0 && CountsAsForeignGcd(actionId))
+                ForeignGcd = actionId;
+
+            var isGcd = ActionWatching.ActionSheet.TryGetValue(actionId, out var row) && row.ActionCategory.RowId is 2 or 3;
+            if (!isGcd && !OpenerActions.Contains(actionId))
+                return;
+            var now = Environment.TickCount64;
+            if (OpenerStep == _unmatchedLogStep && now < _unmatchedLogNextAt)
+                return;
+            _unmatchedLogStep = OpenerStep;
+            _unmatchedLogNextAt = now + UnmatchedLogIntervalMs;
+            try
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.Append($"[Opener] 送出 {actionId.ActionName()}（{actionId}），起手停在第 {OpenerStep} 步（排定 {CurrentOpenerAction.ActionName()}／{CurrentOpenerAction}）已 {SecondsOnStep:0.0} 秒，沒有前進");
+                foreach (var (steps, newAction, condition) in SubstitutionSteps)
+                    if (steps.Contains(OpenerStep))
+                        sb.Append($"；替換成 {newAction.ActionName()} 的條件＝{(condition() ? "成立" : "不成立")}");
+                var ago = now - AutoRotation.AutoRotationController.LastUseAt;
+                sb.Append(AutoRotation.AutoRotationController.LastUseAt == 0
+                    ? "；自動循環還沒送過招"
+                    : $"；自動循環最近一次送招的預設＝{AutoRotation.AutoRotationController.LastUsePreset}（{ago} 毫秒前）");
+                if (ForeignGcd != 0)
+                    sb.Append($"；起手期間已有別的預設出 GCD：{ForeignGcd.ActionName()}");
+                Svc.Log.Information(sb.ToString());
+            }
+            catch (Exception ex)
+            {
+                Svc.Log.Information($"[Opener] 未前進診斷寫不出來：{ex.GetType().Name}");
+            }
         }
 
         public virtual OpenerState CurrentState
@@ -74,7 +127,7 @@ namespace WrathCombo.CustomComboNS
                         if (Service.Configuration.OutputOpenerLogs)
                             DuoLog.Error($"Opener Failed at step {OpenerStep}, {CurrentOpenerAction.ActionName()}");
                         else
-                            Svc.Log.Information($"Opener Failed at step {OpenerStep}, {CurrentOpenerAction.ActionName()}");
+                            Svc.Log.Information($"Opener Failed at step {OpenerStep}, {CurrentOpenerAction.ActionName()}（停在這一步 {SecondsOnStep:0.0} 秒）");
 
                         if (AllowReopener || !InCombat())
                             ResetOpener();
@@ -103,6 +156,7 @@ namespace WrathCombo.CustomComboNS
                 {
                     Svc.Log.Debug($"Opener Step {value}");
                     openerStep = value;
+                    _stepEnteredAt = Environment.TickCount64;
                 }
             }
         }
@@ -307,6 +361,9 @@ namespace WrathCombo.CustomComboNS
                         CurrentOpenerAction = OpenerActions[OpenerStep - 1];
                     }
 
+                    if (OpenerStep > 1 && HoldStep(actionID))
+                        actionID = All.SavageBlade;
+
 
                     return true;
                 }
@@ -322,6 +379,7 @@ namespace WrathCombo.CustomComboNS
             DelayedStep = 0;
             SkippingStep = 0;
             StopSkippingAt = null;
+            ForeignGcd = 0;
             OpenerStep = 0;
             CurrentOpenerAction = 0;
             CurrentState = OpenerState.OpenerNotReady;

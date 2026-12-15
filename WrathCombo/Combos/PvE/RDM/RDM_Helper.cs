@@ -210,6 +210,67 @@ internal partial class RDM
     // 魔劃圓斬會清掉連續魔法、即刻詠唱撐不過整段近戰＋終結技 ⇒ 戰鬥中先把瞬發用在衝擊上再起手。
     // 鼓勵或魔法劍術中照常起手：延後一個 GCD 會把終結技擠出爆發窗口。脫戰不限。
     internal static bool HoldMoulinetForInstant => InCombat() && CanInstantCast && !HasEmbolden && !CanMagickedSwordplay;
+
+    #region BossMod(Reborn) 詠唱上限：唸不完先挑瞬發、快要動身不開近戰（跟自動循環的「唸不完不起詠唱」同一個開關）
+
+    private static long _tightLogNextAt, _meleeHoldLogNextAt;
+
+    /// <summary>
+    ///     BMR 回報的詠唱上限連 2 秒招（單體激盪／範圍赤中雷電）都唸不完時，先用促進或即刻詠唱換瞬發；
+    ///     顯貴衝擊與已有的瞬發由呼叫端原本的分支處理（回 0）。都沒有＝回 0，交給自動循環擋下詠唱。
+    /// </summary>
+    internal static unsafe uint TightWindowInstantSetup(bool aoe)
+    {
+        if (CastWindow.Seconds() is not { } window)
+            return 0;
+        var shortCast = aoe && LevelChecked(Verthunder2) ? Verthunder2 : OriginalHook(Jolt);
+        var castSeconds = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetAdjustedCastTime(
+            FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, shortCast) / 1000f;
+        if (RdmPolicy.CastFits(window, castSeconds))
+            return 0;
+
+        var accel = IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Acceleration : CustomComboPreset.RDM_ST_Acceleration) &&
+                    LevelChecked(Acceleration) && HasCharges(Acceleration) && CanInstantCD;
+        // 有隊友倒地時即刻詠唱留給復活。
+        var swift = IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Swiftcast : CustomComboPreset.RDM_ST_Swiftcast) &&
+                    Role.CanSwiftcast() && CanInstantCD && SimpleTarget.AnyDeadPartyMember is null;
+        var pick = RdmPolicy.PickForTightWindow(CanGrandImpact, CanInstantCast, accel, swift);
+        uint result = pick switch
+        {
+            RdmPolicy.TightWindowPick.Acceleration => Acceleration,
+            RdmPolicy.TightWindowPick.Swiftcast => Role.Swiftcast,
+            _ => 0,
+        };
+        var now = Environment.TickCount64;
+        if (pick != RdmPolicy.TightWindowPick.GrandImpact && pick != RdmPolicy.TightWindowPick.Instant && now >= _tightLogNextAt)
+        {
+            _tightLogNextAt = now + 10_000;
+            PluginLog.Information(
+                $"[WrathCombo][赤魔節奏] BossMod(Reborn) 回報只能再唸 {window:f2} 秒（{shortCast.ActionName()} 要 {castSeconds:f2} 秒）：" +
+                (result != 0 ? $"先放 {result.ActionName()} 換瞬發" : "沒有可換瞬發的技能，詠唱交給自動循環擋下"));
+        }
+        return result;
+    }
+
+    /// <summary> 剩下能站的時間夠不夠打完整段近戰；設定關閉或不知道＝照開。擋下時記一行（10 秒節流）。 </summary>
+    internal static bool MeleeStartOk(float comboSeconds)
+    {
+        if (!Config.RDM_MeleeStart_CastWindow)
+            return true;
+        var window = CastWindow.Seconds();
+        if (RdmPolicy.MeleeStartAllowed(window, comboSeconds))
+            return true;
+        var now = Environment.TickCount64;
+        if (now >= _meleeHoldLogNextAt)
+        {
+            _meleeHoldLogNextAt = now + 10_000;
+            PluginLog.Information(
+                $"[WrathCombo][赤魔節奏] BossMod(Reborn) 回報只能再站 {window:f2} 秒（整段近戰約 {comboSeconds:f1} 秒），先不開近戰連段、繼續遠程");
+        }
+        return false;
+    }
+
+    #endregion
     // 與 RDM_EmboldenProtection 換成佔位技的條件相同：隊上別的赤魔已開鼓勵時按鼓勵放不出去。
     internal static bool EmboldenBlockedByProtection => IsEnabled(CustomComboPreset.RDM_EmboldenProtection) &&
         ActionReady(Embolden) && HasStatusEffect(Buffs.EmboldenOthers, anyOwner: true);
@@ -486,7 +547,49 @@ internal partial class RDM
         
         return  (Opener1.LevelChecked) ? Opener1 : WrathOpener.Dummy;
     }
-    internal class Standard : WrathOpener
+
+    /// <summary>
+    ///     兩個赤魔起手共用的失敗判斷：起手只在 5 秒詠唱那一步假設前一步剛給了瞬發，沒有瞬發就不硬唱、起手判失敗回一般循環；
+    ///     起手期間別的預設（範圍循環、手按）出過 GCD＝排定的瞬發可能已被吃掉，也判失敗。
+    /// </summary>
+    internal abstract class RdmOpener : WrathOpener
+    {
+        private HashSet<uint>? _ownActions;
+
+        // 起手排定的招＋第 1 步的替換招；赤療傷是單體循環刻意在起手中插入的（插完從同一步接著走）。
+        private HashSet<uint> OwnActions => _ownActions ??= [.. OpenerActions, Jolt3, Vercure];
+
+        protected override bool CountsAsForeignGcd(uint actionId) =>
+            RdmPolicy.IsForeignOpenerGcd(actionId,
+                ActionWatching.ActionSheet.TryGetValue(actionId, out var row) && row.ActionCategory.RowId is 2 or 3,
+                OwnActions);
+
+        // 先判招式：每次連段求值（含快捷列圖示）都會問，不是 5 秒招就不查狀態。
+        private static RdmPolicy.OpenerStepVerdict LongCastVerdict(uint actionId) =>
+            !RdmPolicy.IsLongCast(actionId)
+                ? RdmPolicy.OpenerStepVerdict.Go
+                : RdmPolicy.OpenerLongCastVerdict(true, CanInstantCast,
+                    Player.Object?.IsCasting == true, ActionWatching.TimeSinceLastAction.TotalSeconds,
+                    RdmPolicy.OpenerInstantGraceSeconds);
+
+        protected override bool HoldStep(uint actionId) => LongCastVerdict(actionId) != RdmPolicy.OpenerStepVerdict.Go;
+
+        protected sealed override string? AbortReason()
+        {
+            if (ForeignGcd != 0)
+                return $"起手期間別的預設出了 GCD（{ForeignGcd.ActionName()}），排定的瞬發可能已被用掉";
+            if (OpenerStep >= 2 && OpenerStep <= OpenerActions.Count &&
+                OpenerActions[OpenerStep - 1] is var step && LongCastVerdict(step) == RdmPolicy.OpenerStepVerdict.Abort)
+                return $"輪到 5 秒詠唱的{step.ActionName()}，身上卻沒有連續魔法／促進／即刻詠唱" +
+                       $"（上一招結束後 {ActionWatching.TimeSinceLastAction.TotalSeconds:0.0} 秒），不硬唱、改回一般循環";
+            return StepAbortReason();
+        }
+
+        /// <summary> 各起手自己的失敗原因；共用判斷都沒成立時才問。 </summary>
+        protected virtual string? StepAbortReason() => null;
+    }
+
+    internal class Standard : RdmOpener
     {
         public override List<uint> OpenerActions { get; set; } =
         [
@@ -554,7 +657,7 @@ internal partial class RDM
             return true;
         }
     }
-    internal class GapClosing : WrathOpener
+    internal class GapClosing : RdmOpener
     {
         public override List<uint> OpenerActions { get; set; } =
         [
@@ -615,7 +718,7 @@ internal partial class RDM
         private static readonly HashSet<uint> MeleeSteps = [EnchantedRiposte, EnchantedZwerchhau, EnchantedRedoublement, Engagement];
 
         // 短兵相接被跳過（落點危險）或沒有次數時，人在近戰外的近戰步驟只能空等到逾時。
-        protected override string? AbortReason()
+        protected override string? StepAbortReason()
         {
             if (OpenerStep < 1 || OpenerStep > OpenerActions.Count || !MeleeSteps.Contains(OpenerActions[OpenerStep - 1]) ||
                 !HasBattleTarget() || InMeleeRange())

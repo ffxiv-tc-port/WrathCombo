@@ -29,6 +29,8 @@ namespace WrathCombo.AutoRotation
         public bool BossModAoeAvoid = true;
         // BossMod(Reborn) 回報熱病類機制時整輪不出招；見 Data/BossModHold.cs。
         public bool BossModHoldPause = true;
+        // BossMod(Reborn) 回報唸不完（快要閃避）時先不送詠唱技；見 Data/CastWindow.cs。
+        public bool BossModCastWindow = true;
         // DailyDuty 通緝令自動開打要求的那一隻可在戰鬥外出手；見 Services/IPC_Subscriber/DailyDuty.cs。
         public bool BypassDailyDutyHunt = true;
     }

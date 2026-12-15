@@ -29,7 +29,9 @@ internal enum NoActStOutcome : byte
     None = 0,
     Transient,
     MovingCaster,
+    CastWindow,
     OutOfRange,
+    NoLineOfSight,
     TargetNotAttackable,
     NoTarget,
     StGate,
@@ -57,6 +59,8 @@ internal enum NoActReason : byte
     MovingCaster,
     NotFateTarget,
     HealNotSent,
+    NoLineOfSight,
+    CastWindow,
 }
 
 /// <summary> 「僅於戰鬥中」閘門是因為什麼而放行。 </summary>
@@ -110,7 +114,9 @@ internal static class NoActDiagnostics
             NoActStOutcome.NoTarget => NoActReason.NoTarget,
             NoActStOutcome.TargetNotAttackable => NoActReason.TargetNotAttackable,
             NoActStOutcome.OutOfRange => NoActReason.OutOfRange,
+            NoActStOutcome.NoLineOfSight => NoActReason.NoLineOfSight,
             NoActStOutcome.MovingCaster => NoActReason.MovingCaster,
+            NoActStOutcome.CastWindow => NoActReason.CastWindow,
             _ => NoActReason.Acting,
         };
     }
@@ -192,7 +198,9 @@ internal static class NoActDiagnostics
         NoActReason.StGate => "單體技能的戰鬥判定未放行",
         NoActReason.NoTarget => "沒有目標",
         NoActReason.TargetNotAttackable => "目標無法攻擊",
-        NoActReason.OutOfRange => "目標超出射程或不在視線內",
+        NoActReason.OutOfRange => "目標超出射程",
+        NoActReason.NoLineOfSight => "目標不在視線內",
+        NoActReason.CastWindow => "BossMod(Reborn) 回報快要移動閃避，詠唱唸不完",
         NoActReason.MovingCaster => "移動中，詠唱技能無法施放",
         NoActReason.NotFateTarget => "目標不是 FATE 魔物（FATE 目標繞過只對 FATE 魔物開打）",
         NoActReason.HealNotSent => "判定需要治療，但治療連擊沒有送出任何技能（這段期間也不打輸出）",

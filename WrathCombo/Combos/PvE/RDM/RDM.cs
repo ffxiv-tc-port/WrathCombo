@@ -339,7 +339,8 @@ internal partial class RDM : Caster
                 
                 if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_IncludeRiposte) && ActionReady(EnchantedRiposte) && 
                     InMeleeRange() && !HasDualcast && !HasAccelerate && !HasSwiftcast &&
-                    (HasEnoughManaToStartAt(manaLevel) || CanMagickedSwordplay)) 
+                    (HasEnoughManaToStartAt(manaLevel) || CanMagickedSwordplay) &&
+                    (CanMagickedSwordplay || MeleeStartOk(RdmPolicy.StMeleeComboSeconds))) 
                     return EnchantedRiposte;
             }
             #endregion
@@ -350,6 +351,9 @@ internal partial class RDM : Caster
             
             if (CanGrandImpact) 
                 return GrandImpact;
+
+            if (TightWindowInstantSetup(false) is var stSetup and not 0)
+                return stSetup;
 
             // 近戰外魔元快滿：在硬詠唱前用魔續斬，接下來的詠唱就不會溢出。
             if (IsEnabled(CustomComboPreset.RDM_ST_Reprise_Overcap) && ShouldRepriseForOvercap(manaLevel))
@@ -468,7 +472,8 @@ internal partial class RDM : Caster
             {
                 if (ActionReady(Moulinet) && 
                     (IsNotEnabled(CustomComboPreset.RDM_AoE_MeleeCombo_Target) && !HasBattleTarget() || HasBattleTarget() && GetTargetDistance() < 8) &&
-                    ((CanMagickedSwordplay || HasEnoughManaToStartAt(manaLevel)) && !HoldMoulinetForInstant ||
+                    ((CanMagickedSwordplay || HasEnoughManaToStartAt(manaLevel)) && !HoldMoulinetForInstant &&
+                     (CanMagickedSwordplay || MeleeStartOk(RdmPolicy.AoeMeleeComboSeconds)) ||
                      ComboAction is EnchantedMoulinet or Moulinet or EnchantedMoulinetDeux && HasEnoughManaForCombo))
                     return OriginalHook(Moulinet);
                 
@@ -478,7 +483,8 @@ internal partial class RDM : Caster
                         return EnchantedRedoublement;
                     if (ComboAction is Riposte or EnchantedRiposte && LevelChecked(Zwerchhau))
                         return EnchantedZwerchhau;
-                    if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStartAt(manaLevel)) 
+                    if (ActionReady(EnchantedRiposte) && !HasDualcast && !HasAccelerate && !HasSwiftcast && HasEnoughManaToStartAt(manaLevel) &&
+                        MeleeStartOk(RdmPolicy.StMeleeComboSeconds)) 
                         return EnchantedRiposte; 
                 }
             }
@@ -487,8 +493,12 @@ internal partial class RDM : Caster
             #region GCD Casts
             if (CanGrandImpact) 
                 return GrandImpact;
+
+            if (TightWindowInstantSetup(true) is var aoeSetup and not 0)
+                return aoeSetup;
             
-            if (IsEnabled(CustomComboPreset.RDM_AoE_ThunderAero) && !CanInstantCast)
+            // 沒有瞬發時一律退回 2 秒招，不管「赤中雷電／勁風」選項：回散碎／衝擊原 ID＝硬唱 5 秒。
+            if (!CanInstantCast)
                 return UseThunderAeroAoE(actionID);
 
             return !LevelChecked(Scatter) ? UseInstantCastST(OriginalHook(Jolt)) : actionID;
