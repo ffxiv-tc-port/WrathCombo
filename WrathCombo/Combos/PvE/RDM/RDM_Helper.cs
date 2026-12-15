@@ -177,11 +177,12 @@ internal partial class RDM
     internal static bool PoolEngagement => !LevelChecked(Embolden) || HasEmbolden || GetRemainingCharges(Engagement) >= 1 && GetCooldownChargeRemainingTime(Engagement) < 3;
     internal static bool CanCorps => LevelChecked(Corpsacorps) && GetRemainingCharges(Corpsacorps) >= 1 && GetCooldownChargeRemainingTime(Corpsacorps) < 1;
     // 連擊中途被擠出近戰時衝回去接下一段。只認 BossMod 明確回「安全」：DashAllowed 在端點不在或不知道時放行。
-    internal static bool ShouldGapCloseMidCombo() =>
+    // target＝這一輪出招的對象（自動循環傳 OptionalTarget；null＝目前選中的目標）。
+    internal static bool ShouldGapCloseMidCombo(IGameObject? target) =>
         (ComboAction is Riposte or EnchantedRiposte && LevelChecked(Zwerchhau) ||
          ComboAction is Zwerchhau or EnchantedZwerchhau && LevelChecked(Redoublement)) &&
-        HasBattleTarget() && !InMeleeRange() && (HasEnoughManaForCombo || CanMagickedSwordplay) &&
-        ActionReady(Corpsacorps) && InActionRange(Corpsacorps) && DashSafety.ConfirmedSafe(Corpsacorps);
+        (target ?? CurrentTarget) is { } t && t.IsHostile() && !InMeleeRange(t) && (HasEnoughManaForCombo || CanMagickedSwordplay) &&
+        ActionReady(Corpsacorps) && InActionRange(Corpsacorps, t) && DashSafety.ConfirmedSafe(Corpsacorps);
     // 這個 GCD 之後的能力技空檔會不會用短兵相接衝進近戰：條件同單體能力技區的兩個短兵相接分支（不看能不能插入）。
     internal static bool StGapCloseExpected(int manaLevel) =>
         !InMeleeRange() && ActionReady(Corpsacorps) && InActionRange(Corpsacorps) &&
@@ -285,7 +286,7 @@ internal partial class RDM
         var target = optionalTarget ?? CurrentTarget;
         if (!RdmPolicy.MidComboApproach(true, next, next != 0 && LevelChecked(next),
                 HasEnoughManaForCombo || CanMagickedSwordplay, target is IBattleChara && target.IsHostile(),
-                InMeleeRange(target), midComboDash && ShouldGapCloseMidCombo()))
+                InMeleeRange(target), midComboDash && ShouldGapCloseMidCombo(target)))
             return;
         BossModApproach.NoteMeleeComboOutOfReach(target!, next == Zwerchhau ? EnchantedZwerchhau : EnchantedRedoublement);
     }

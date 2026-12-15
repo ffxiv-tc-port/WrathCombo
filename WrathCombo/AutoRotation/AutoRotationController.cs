@@ -1641,14 +1641,14 @@ namespace WrathCombo.AutoRotation
                         bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;
                         if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
                             return false;
-                        var healStep = CastWindowPolicy.Step(CastWindow.Blocks(castTime), CastWindow.InstantRetryActive);
+                        var healStep = CastStep(castTime, outAct);
                         if (healStep == CastWindowStep.RetryInstant)
                             return RetryForInstant(true, mode, preset, attributes, entryAct, outAct, castTime);
                         if (healStep == CastWindowStep.Block)
                             return false;
 
                         NoteUsePreset(preset);
-                        var ret = ActionManager.Instance()->UseAction(ActionType.Action, Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct);
+                        var ret = ActionManager.Instance()->UseAction(ActionType.Action, SendId(gameAct, outAct));
                         var accepted = ActionAccepted(ret);
 
                         if (accepted)
@@ -1737,14 +1737,15 @@ namespace WrathCombo.AutoRotation
                     }
 
                     // 唸不完：先重問一次挑瞬發；仍唸不完同移動中，鎖要放掉，單體裡的瞬發才接得上。
-                    var aoeStep = CastWindowPolicy.Step(CastWindow.Blocks(castTime), CastWindow.InstantRetryActive);
+                    var aoeStep = CastStep(castTime, outAct);
                     if (aoeStep == CastWindowStep.RetryInstant && RetryForInstant(true, mode, preset, attributes, entryAct, outAct, castTime))
                         return true;
                     if (aoeStep != CastWindowStep.Send)
                     {
                         if (AoeLockPolicy.ReleaseForMovingCast(true, NinjaMudraHeldByAoE))
                             LockedAoE = false;
-                        return DiagCastWindow(true, outAct, preset);
+                        // 重問過的不再記：診斷留重問那一輪的結果。
+                        return aoeStep == CastWindowStep.Block && DiagCastWindow(true, outAct, preset);
                     }
 
                     // 深層迷宮會開打不安全的敵人 ⇒ 這一招不放、解除 AoE 鎖，讓單體預設（會改挑已在戰鬥中的目標）接手。
@@ -1785,7 +1786,7 @@ namespace WrathCombo.AutoRotation
                     //Chance target of target.GameObjectID can be null
                     var ret = ActionManager.Instance()->UseAction(
                         ActionType.Action,
-                        Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct,
+                        SendId(gameAct, outAct),
                         (mustTarget && actTarget != null) || switched ? actTarget.GameObjectId : Player.Object.GameObjectId);
 
                     SetNinjaMudraOwner(AoeLockPolicy.OwnerAfterSend(true, NIN.MudraSigns.Contains(outAct), ActionAccepted(ret)));
@@ -1894,7 +1895,9 @@ namespace WrathCombo.AutoRotation
 
                 // 放在「移動中不起詠唱」之前：被 BMR 帶著走時詠唱技會先被那裡擋下，要求仍要續約。
                 // 走過去之後才會送出的這一招，先過與射程內相同的拉怪／不可波及檢查，不通過就不請 BMR 帶過去。
+                // 重問挑到射程外的瞬發不請 BMR 帶過去：被擋下的原招本來就在射程內，只是唸不完。
                 if (mode is DPSRotationMode && canUse && canUseTarget && !inRange && !areaTargeted && BossModApproach.Enabled &&
+                    !CastWindow.InstantRetryActive &&
                     DeepDungeonPullSafety.AllowsAction(outAct, actTarget, true) &&
                     BossModAoeAvoid.AllowsAction(outAct, actTarget, true, exemptTarget: true))
                     BossModApproach.NoteOutOfReach(actTarget!, outAct, lineOfSight);
@@ -1904,17 +1907,18 @@ namespace WrathCombo.AutoRotation
                 if (TimeMoving.TotalMilliseconds > 0 && castTime > 0 && !orbwalking)
                     return DiagMovingCaster(diag, outAct, preset);
                 var stStep = canUse && (inRange || areaTargeted)
-                    ? CastWindowPolicy.Step(CastWindow.Blocks(castTime), CastWindow.InstantRetryActive)
+                    ? CastStep(castTime, outAct)
                     : CastWindowStep.Send;
-                if (stStep == CastWindowStep.RetryInstant && RetryForInstant(false, mode, preset, attributes, entryAct, outAct, castTime))
-                    return true;
-                if (stStep != CastWindowStep.Send)
+                // 重問的結果與診斷都以重問那一輪為準。
+                if (stStep == CastWindowStep.RetryInstant)
+                    return RetryForInstant(false, mode, preset, attributes, entryAct, outAct, castTime);
+                if (stStep == CastWindowStep.Block)
                     return DiagCastWindow(diag, outAct, preset);
 
                 if (canUse && (inRange || areaTargeted))
                 {
                     NoteUsePreset(preset);
-                    var ret = ActionManager.Instance()->UseAction(ActionType.Action, Service.ActionReplacer.getActionHook?.IsEnabled == true ? gameAct : outAct, canUseTarget || areaTargeted ? actTarget.GameObjectId : Player.Object.GameObjectId);
+                    var ret = ActionManager.Instance()->UseAction(ActionType.Action, SendId(gameAct, outAct), canUseTarget || areaTargeted ? actTarget.GameObjectId : Player.Object.GameObjectId);
                     var accepted = ActionAccepted(ret);
                     if (mode is DPSRotationMode)
                         SetNinjaMudraOwner(AoeLockPolicy.OwnerAfterSend(false, NIN.MudraSigns.Contains(outAct), accepted));
@@ -1964,6 +1968,37 @@ namespace WrathCombo.AutoRotation
                 {
                     CastWindow.EndInstantRetry();
                 }
+            }
+
+            private static CastWindowStep CastStep(int castMs, uint outAct)
+            {
+                var blocked = CastWindow.Blocks(castMs);
+                var retrying = CastWindow.InstantRetryActive;
+                return CastWindowPolicy.Step(blocked, retrying, retrying && !blocked && RetryPickRebinds(outAct));
+            }
+
+            private static uint SendId(uint gameAct, uint outAct) =>
+                CastWindowPolicy.SendId(gameAct, outAct, Service.ActionReplacer.getActionHook?.IsEnabled == true, CastWindow.InstantRetryActive);
+
+            // 連段按鈕只看 ReplaceSkill 宣告；Invoke 自己認、沒宣告的按鈕靠快捷列替換的上次結果補（按鈕在快捷列上才有）。
+            private static bool RetryPickRebinds(uint picked)
+            {
+                var replacer = Service.ActionReplacer;
+                uint? last = replacer.LastActionInvokeFor.TryGetValue(picked, out var l) ? l : null;
+                var comboButton = false;
+                foreach (var combo in replacer.CustomCombos)
+                {
+                    if (combo.Preset.Attributes() is { ReplaceSkill: { } rs } && rs.ActionIDs.Contains(picked) &&
+                        IsEnabled(combo.Preset) && global::WrathCombo.Core.ActionReplacer.IsForCurrentJob(combo))
+                    {
+                        comboButton = true;
+                        break;
+                    }
+                }
+                if (!CastWindowPolicy.PickRebinds(picked, OriginalHook(picked), last, comboButton))
+                    return false;
+                CastWindow.NoteRebound(picked);
+                return true;
             }
 
             /// <summary> 深層迷宮裡 BMR 擋下選到的目標時的替代：可選目標裡已在戰鬥中、最近的一隻。 </summary>

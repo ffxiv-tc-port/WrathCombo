@@ -186,8 +186,9 @@ internal static class CastWindow
     private const long SwapLogIntervalMs = 10_000;
     private static uint _retryBlockedAct;
     private static int _retryBlockedMs;
-    private static long _swapLogNextAt;
-    private static int _swaps;
+    private static readonly InstantSwapWatch SwapWatch = new();
+    private static long _swapLogNextAt, _reboundLogNextAt, _mismatchLogNextAt, _lastReboundAt;
+    private static int _swaps, _rebounds, _swapMismatches;
 
     /// <summary>
     ///     自動循環因唸不完擋下詠唱、正在重問同一個連段時為 true；這段期間 <c>IsMoving()</c> 回 true，各職業的「移動中」分支改挑瞬發。
@@ -204,17 +205,56 @@ internal static class CastWindow
 
     internal static void EndInstantRetry() => InstantRetryActive = false;
 
-    /// <summary> 重問出來的招被遊戲收下（呼叫端只在 <see cref="InstantRetryActive" /> 時呼叫）。 </summary>
+    /// <summary> 重問出來的招被遊戲收下（呼叫端只在 <see cref="InstantRetryActive" /> 時呼叫）；之後送出的同群組技能由 <see cref="NoteActionSent" /> 比對。 </summary>
     internal static void NoteInstantSwap(uint picked)
     {
         _swaps++;
         var now = Environment.TickCount64;
+        SwapWatch.Arm(now, picked, ActionWatching.ActionSheet.TryGetValue(picked, out var row) ? row.CooldownGroup : 0);
         if (now >= _swapLogNextAt)
         {
             _swapLogNextAt = now + SwapLogIntervalMs;
             PluginLog.Information(
                 $"[AutoRotation][詠唱上限] 唸不完 {_retryBlockedAct.ActionName()}（{_retryBlockedMs / 1000f:f2} 秒 > 上限 {(_cached is { } w ? $"{w:f2}" : "?")} 秒），" +
                 $"改放移動中會用的 {picked.ActionName()}（{picked}）；{SwapLogIntervalMs / 1000} 秒內不再記，次數見摘要行。");
+        }
+        MaybeSummarize(now);
+    }
+
+    /// <summary> 重問挑出的招放出時會被換成別招（<see cref="CastWindowPolicy.PickRebinds" />），這次不放。 </summary>
+    internal static void NoteRebound(uint picked)
+    {
+        var now = Environment.TickCount64;
+        // 擋下期間每幀都會問到：連續的算一段。
+        if (now - _lastReboundAt > BlockEpisodeGapMs)
+            _rebounds++;
+        _lastReboundAt = now;
+        if (now >= _reboundLogNextAt)
+        {
+            _reboundLogNextAt = now + SwapLogIntervalMs;
+            PluginLog.Information(
+                $"[AutoRotation][詠唱上限] 唸不完 {_retryBlockedAct.ActionName()}，移動中會用的 {picked.ActionName()}（{picked}）是連段按鈕或會被遊戲換掉、" +
+                $"放出時可能又換回詠唱 ⇒ 這次不放；{SwapLogIntervalMs / 1000} 秒內不再記。");
+        }
+        MaybeSummarize(now);
+    }
+
+    /// <summary> 遊戲送出技能（SendAction，框架執行緒）時呼叫：改放的招實際被別的同群組技能取代就記一行（10 秒節流）。 </summary>
+    internal static void NoteActionSent(byte actionType, uint actionId)
+    {
+        if (actionType != 1 || SwapWatch.Picked == 0 || !Svc.Framework.IsInFrameworkUpdateThread)
+            return;
+        var picked = SwapWatch.Picked;
+        var now = Environment.TickCount64;
+        var hasRow = ActionWatching.ActionSheet.TryGetValue(actionId, out var row);
+        if (SwapWatch.OnSent(now, actionId, hasRow ? row.CooldownGroup : -1, hasRow ? row.AdditionalCooldownGroup : -1) != SwapCheck.Mismatch)
+            return;
+        _swapMismatches++;
+        if (now >= _mismatchLogNextAt)
+        {
+            _mismatchLogNextAt = now + SwapLogIntervalMs;
+            PluginLog.Information(
+                $"[AutoRotation][詠唱上限] 改放的 {picked.ActionName()}（{picked}）實際放出的是 {actionId.ActionName()}（{actionId}）；{SwapLogIntervalMs / 1000} 秒內不再記，次數見摘要行。");
         }
         MaybeSummarize(now);
     }
@@ -311,8 +351,9 @@ internal static class CastWindow
             (_sentWithLimit > 0
                 ? $"，最小 {_minLimitAtSend:f2} 秒；唸完後到必須動身還有 平均 {_spareSum / _sentWithLimit:f2}／最短 {_minSpare:f2} 秒可移動"
                 : "") +
-            $"）；因唸不完擋下 {_blockEpisodes} 段（最長連續 {_longestBlockMs / 1000f:f1} 秒）；擋下後改放瞬發 {_swaps} 次");
-        _sent = _sentWithLimit = _blockEpisodes = _swaps = 0;
+            $"）；因唸不完擋下 {_blockEpisodes} 段（最長連續 {_longestBlockMs / 1000f:f1} 秒）；擋下後改放瞬發 {_swaps} 次" +
+            $"（其中實際放出別招 {_swapMismatches} 次；挑到會被換掉的按鈕而不放 {_rebounds} 段）");
+        _sent = _sentWithLimit = _blockEpisodes = _swaps = _swapMismatches = _rebounds = 0;
         _minLimitAtSend = float.MaxValue;
         _spareSum = 0;
         _minSpare = float.MaxValue;

@@ -262,6 +262,7 @@ public static class ActionWatching
                 if (BmrManualPushGuard.HasPending && ActionSheet.TryGetValue(actionId, out var sentRow))
                     BmrManualPushGuard.NoteSent(sentRow.CooldownGroup);
             }
+            CastWindow.NoteActionSent(actionType, actionId);
 
             // Update Trackers
             LastAction = actionId;

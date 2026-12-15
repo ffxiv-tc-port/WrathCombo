@@ -333,7 +333,7 @@ internal partial class RDM : Caster
 
             if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo) )
             {
-                if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_MidComboGapCloser) && ShouldGapCloseMidCombo())
+                if (IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_MidComboGapCloser) && ShouldGapCloseMidCombo(OptionalTarget))
                     return Corpsacorps;
 
                 if ((InMeleeRange() || IsEnabled(CustomComboPreset.RDM_ST_MeleeCombo_MeleeCheck)) && (HasEnoughManaForCombo || CanMagickedSwordplay))

@@ -212,7 +212,7 @@ internal sealed class ActionReplacer : IDisposable
 
     /// <summary> 這個連段屬於目前的職業（或職能）與目前的 PvP 狀態。 </summary>
     /// <remarks> 每次呼叫都讀當下的職業與 PvP 狀態：進出 PvP 區不會重建 <see cref="FilteredCombos" />，結果不可快取。 </remarks>
-    private static bool IsForCurrentJob(CustomCombo x) =>
+    internal static bool IsForCurrentJob(CustomCombo x) =>
         x.Preset.Attributes() is not null && x.Preset.Attributes().IsPvP == CustomComboFunctions.InPvP() &&
         ((x.Preset.Attributes().RoleAttribute is not null && x.Preset.Attributes().RoleAttribute.PlayerIsRole()) ||
          x.Preset.Attributes().CustomComboInfo.JobID == Player.JobId ||
