@@ -20,7 +20,7 @@ namespace WrathCombo.Data;
 /// </summary>
 /// <remarks>
 ///     只在框架執行緒問、同一幀只問一次。BMR 在 <c>UiBuilder.Draw</c> 建提示、下一次 Draw 才清，框架更新讀到的是上一個 Draw 的值。
-///     BMR 有 <c>Hints.MaxCastTimeSource</c> 時以它為準（只有預設策略寫入且 AI 沒在帶路＝不限制）；沒有才用釘死偵測。
+///     BMR 有 <c>Hints.MaxCastTimeSource</c> 時以它為準（只有預設策略寫入且 AI 沒在帶路＝不限制）；判不出來才用釘死偵測。
 ///     自動循環沒在跑、設定關閉、BMR 沒載入／沒有端點／型別不合／擲例外、或讀值被判成釘在 0（<see cref="CastWindowPinTracker" />）＝不限制
 ///     （<see langword="null" />），與沒有這個功能時相同；失敗時退避（缺端點 5 秒、其他 60 秒）。
 /// </remarks>

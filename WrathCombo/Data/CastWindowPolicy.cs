@@ -90,8 +90,9 @@ internal static class CastWindowPolicy
 
     /// <summary>
     ///     用 BMR 的 <c>Hints.MaxCastTimeSource</c>（0 沒限制／1 有危險類寫入／2 只有預設策略寫入）決定上限。
-    ///     2 且 AI 沒在帶路＝確定沒有危險在限制 ⇒ 不限制；2 但 AI 正在帶路、或 1＝照讀值限制（唸下去會被走位打斷）；
-    ///     其餘（端點不存在＝<see langword="null" />、0 卻有上限、未知值、2 但不知道有沒有在帶路）＝不能判，交回釘死偵測。
+    ///     2 且 AI 沒在帶路＝確定沒有危險在限制 ⇒ 不限制；1＝照讀值限制。
+    ///     2 但 AI 帶路中或不知道（BMR 快到目的地時原地停住、導航目標不清，站著也可能回帶路中）、端點不存在＝<see langword="null" />、
+    ///     0 卻有上限、未知值 ＝不能判，交回釘死偵測（人真的在走時自動循環本來就不在移動中起詠唱）。
     /// </summary>
     /// <returns> true＝已決定（<paramref name="result" /> 即答案），不必再看釘死偵測。 </returns>
     internal static bool ResolveBySource(float? value, int? source, bool? navigating, out float? result)
@@ -101,8 +102,6 @@ internal static class CastWindowPolicy
             return false;
         switch (source)
         {
-            case 2 when navigating == true:
-                return true;
             case 2 when navigating == false:
                 result = null;
                 return true;
