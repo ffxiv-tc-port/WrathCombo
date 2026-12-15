@@ -30,21 +30,26 @@ internal readonly record struct ApproachCommand(ApproachCommandKind Kind, ulong 
 ///     對那個目標出招成功、連續 <see cref="StaleMs" /> 沒再失敗、或條件不符（<c>allowed</c>＝false）就釋放；換目標＝直接對新目標送。
 /// </summary>
 /// <remarks>
-///     讀條中不續約也不釋放（BMR 讀條中本來就不起步），讀條結束起重新計時，避免長詠唱讓要求在唸完那一刻被當成過期。
+///     任何兩次要求（含換目標、放掉後重送）至少隔 <see cref="RenewMs" />，送出與 log 都不會每幀一次。
+///     讀條中照常續約（BMR 讀條中不起步，但租約不能在長讀條中過期），過期計時從讀條結束起算。
+///     BMR 回報目標不在或已死的那一隻，<see cref="DroppedCooldownMs" /> 內不再送。
 /// </remarks>
 internal sealed class ApproachTracker
 {
     internal const long RenewMs = 500;
     internal const long StaleMs = 1_500;
     internal const float TtlSeconds = 2f;
+    internal const long DroppedCooldownMs = 3_000;
 
     private ulong _wantTarget;
     private float _wantRange;
     private long _wantSeenAt;
     private long _lastCastingAt;
     private ulong _sentTarget;
-    private long _sentAt;
+    private long _sentAt = long.MinValue / 2;
     private ApproachReleaseReason _pendingReason;
+    private ulong _droppedTarget;
+    private long _droppedUntil;
 
     internal ulong SentTarget => _sentTarget;
     internal bool HasWork => _wantTarget != 0 || _sentTarget != 0;
@@ -55,7 +60,7 @@ internal sealed class ApproachTracker
 
     internal void NoteOutOfReach(long now, ulong targetId, float range, uint actionId, bool noLineOfSight)
     {
-        if (targetId == 0 || !(range > 0f) || !float.IsFinite(range))
+        if (targetId == 0 || !(range > 0f) || !float.IsFinite(range) || targetId == _droppedTarget && now < _droppedUntil)
             return;
         _wantTarget = targetId;
         _wantRange = range;
@@ -74,10 +79,12 @@ internal sealed class ApproachTracker
     }
 
     /// <summary> BMR 回報目標不在或已死：放掉，直到又對某個目標失敗。 </summary>
-    internal void DropTarget()
+    internal void DropTarget(long now)
     {
         if (_wantTarget == 0 && _sentTarget == 0)
             return;
+        _droppedTarget = _sentTarget != 0 ? _sentTarget : _wantTarget;
+        _droppedUntil = now + DroppedCooldownMs;
         _wantTarget = 0;
         _pendingReason = ApproachReleaseReason.TargetUnavailable;
     }
@@ -99,10 +106,7 @@ internal sealed class ApproachTracker
         }
 
         if (casting)
-        {
             _lastCastingAt = now;
-            return default;
-        }
 
         if (_wantTarget != 0 && now - Math.Max(_wantSeenAt, _lastCastingAt) > StaleMs)
         {
@@ -114,9 +118,9 @@ internal sealed class ApproachTracker
             return ReleaseIfSent(_pendingReason == ApproachReleaseReason.None ? ApproachReleaseReason.Cleared : _pendingReason);
 
         _pendingReason = ApproachReleaseReason.None;
-        var newTarget = _wantTarget != _sentTarget;
-        if (!newTarget && now - _sentAt < RenewMs)
+        if (now - _sentAt < RenewMs)
             return default;
+        var newTarget = _wantTarget != _sentTarget;
         _sentTarget = _wantTarget;
         _sentAt = now;
         return new ApproachCommand(ApproachCommandKind.Request, _wantTarget, _wantRange, newTarget, ApproachReleaseReason.None);

@@ -20,7 +20,7 @@ namespace WrathCombo.Data;
 /// </summary>
 /// <remarks>
 ///     只在框架執行緒問、同一幀只問一次。BMR 在 <c>UiBuilder.Draw</c> 建提示、下一次 Draw 才清，框架更新讀到的是上一個 Draw 的值。
-///     BMR 有 <c>Hints.MaxCastTimeSource</c> 時以它為準（只有預設策略寫入＝不限制）；沒有才用釘死偵測。
+///     BMR 有 <c>Hints.MaxCastTimeSource</c> 時以它為準（只有預設策略寫入且 AI 沒在帶路＝不限制）；沒有才用釘死偵測。
 ///     自動循環沒在跑、設定關閉、BMR 沒載入／沒有端點／型別不合／擲例外、或讀值被判成釘在 0（<see cref="CastWindowPinTracker" />）＝不限制
 ///     （<see langword="null" />），與沒有這個功能時相同；失敗時退避（缺端點 5 秒、其他 60 秒）。
 /// </remarks>
@@ -49,6 +49,8 @@ internal static class CastWindow
     private static long _sourceFailedLogNextAt;
     private static long _strategyLogNextAt;
     private static bool _strategyOnly;
+    private static long _navBlockedUntil;
+    private static long _navLogNextAt;
 
     /// <summary> 這一幀的詠唱上限（秒）；<see langword="null" />＝不限制或不知道。 </summary>
     internal static float? Seconds()
@@ -97,7 +99,9 @@ internal static class CastWindow
         }
 
         var value = CastWindowPolicy.Normalize(raw);
-        if (CastWindowPolicy.ResolveBySource(value, value is null ? null : Source(source, now), out var bySource))
+        var limitSource = value is null ? null : Source(source, now);
+        var navigating = limitSource == 2 ? Navigating(source, now) : null;
+        if (CastWindowPolicy.ResolveBySource(value, limitSource, navigating, out var bySource))
         {
             NoteSource(bySource is null, now);
             _cached = bySource;
@@ -139,6 +143,27 @@ internal static class CastWindow
                 _sourceFailedLogNextAt = now + FailedLogIntervalMs;
                 PluginLog.Information(
                     $"[AutoRotation][詠唱上限] 呼叫 BossMod.Hints.MaxCastTimeSource 失敗，{FailedBackoffMs / 1000} 秒內改用釘死偵測：{e.ToStringFull()}");
+            }
+            return null;
+        }
+    }
+
+    // 只在來源＝2 時問；端點不存在或失敗＝null（不知道），交回釘死偵測。
+    private static bool? Navigating(ConflictingPluginsChecks.BossModCheck source, long now)
+    {
+        if (now < _navBlockedUntil)
+            return null;
+        try
+        {
+            return source.AiIsNavigatingQuery();
+        }
+        catch (Exception e)
+        {
+            _navBlockedUntil = now + (e is IpcNotReadyError ? MissingBackoffMs : FailedBackoffMs);
+            if (now >= _navLogNextAt)
+            {
+                _navLogNextAt = now + MissingLogIntervalMs;
+                PluginLog.Information($"[AutoRotation][詠唱上限] 問不到 BossMod.AI.IsNavigating（{e.GetType().Name}），預設策略的上限改用釘死偵測判斷。");
             }
             return null;
         }

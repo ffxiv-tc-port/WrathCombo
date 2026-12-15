@@ -1881,8 +1881,11 @@ namespace WrathCombo.AutoRotation
                 }
 
                 // 放在「移動中不起詠唱」之前：被 BMR 帶著走時詠唱技會先被那裡擋下，要求仍要續約。
-                if (mode is DPSRotationMode approachMode && canUse && canUseTarget && !inRange && !areaTargeted)
-                    BossModApproach.NoteOutOfReach(approachMode, actTarget!, outAct, lineOfSight);
+                // 走過去之後才會送出的這一招，先過與射程內相同的拉怪／不可波及檢查，不通過就不請 BMR 帶過去。
+                if (mode is DPSRotationMode && canUse && canUseTarget && !inRange && !areaTargeted && BossModApproach.Enabled &&
+                    DeepDungeonPullSafety.AllowsAction(outAct, actTarget, true) &&
+                    BossModAoeAvoid.AllowsAction(outAct, actTarget, true, exemptTarget: true))
+                    BossModApproach.NoteOutOfReach(actTarget!, outAct, lineOfSight);
 
                 var castTime = ActionManager.GetAdjustedCastTime(ActionType.Action, outAct);
                 bool orbwalking = cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk;

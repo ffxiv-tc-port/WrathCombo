@@ -21,7 +21,7 @@ namespace WrathCombo.Data;
 ///     （<c>BossMod.AI.RequestApproach</c>；只是請它走位，不改射程、不穿牆）。
 /// </summary>
 /// <remarks>
-///     只在框架執行緒呼叫；目標只存 GameObjectId。只對自動循環自己選的目標（手動目標選擇模式不送）、戰鬥中、非 PvP。
+///     只在框架執行緒呼叫；目標只存 GameObjectId。自動循環執行中（任何目標選擇模式，含手動）、玩家與目標都在戰鬥中、非 PvP 才送。
 ///     BMR 沒載入／沒有端點／型別不合／擲例外／拒收 ⇒ 不送並退避（缺端點與拒收 5 秒、其他 60 秒），與沒有這個功能時相同；
 ///     BMR 端的租約不續約最多 <see cref="ApproachTracker.TtlSeconds" /> 秒自己失效，所以退避與卸載時不必補送釋放。
 /// </remarks>
@@ -44,15 +44,17 @@ internal static class BossModApproach
 
     private static string Owner => Svc.PluginInterface.InternalName;
 
-    private static bool Eligible(DPSRotationMode mode) =>
-        mode is not (DPSRotationMode.Manual or DPSRotationMode.ManualNonPlayer);
+    internal static bool Enabled => AutoRotationController.cfg is { BossModApproach: true };
 
-    /// <summary> 自動循環（DPS 模式）這一招因射程或視線放不出去。 </summary>
-    internal static void NoteOutOfReach(DPSRotationMode mode, IGameObject target, uint actionId, bool lineOfSight)
+    /// <summary> 自動循環（DPS 模式）這一招因射程或視線放不出去；呼叫端已確認送出去不會多拉怪、不會波及不可波及的敵人。 </summary>
+    /// <remarks> 還沒開打的目標不送（自動選到下一群時不把它拉進來）。射程算法同 <c>InActionRange</c>。 </remarks>
+    internal static void NoteOutOfReach(IGameObject target, uint actionId, bool lineOfSight)
     {
-        if (AutoRotationController.cfg is not { BossModApproach: true } || !Eligible(mode) || target is not IBattleNpc)
+        if (!Enabled || target is not IBattleNpc || !DeepDungeonPullSafety.IsEngaged(target))
             return;
-        var range = ActionWatching.ActionSheet.TryGetValue(actionId, out var row) ? row.Range : 0;
+        var range = GetActionRange(actionId);
+        if (!(range > 0f))
+            range = GetActionEffectRange(actionId);
         Tracker.NoteOutOfReach(Environment.TickCount64, target.GameObjectId, range, actionId, !lineOfSight);
     }
 
@@ -76,7 +78,7 @@ internal static class BossModApproach
         }
 
         var cfg = AutoRotationController.cfg;
-        var allowed = cfg is { Enabled: true, BossModApproach: true } && Eligible(cfg.DPSRotationMode) &&
+        var allowed = cfg is { Enabled: true, BossModApproach: true } &&
                       Player.Available && !Player.Object.IsDead && !Player.Mounted && !GenericHelpers.IsOccupied() &&
                       InCombat() && !InPvP();
         var casting = allowed && Player.Object.IsCasting;
@@ -163,7 +165,7 @@ internal static class BossModApproach
         }
 
         if (state == 3)
-            Tracker.DropTarget();
+            Tracker.DropTarget(now);
         // 讀條中（6）每個詠唱都會出現一次，不記。
         if (state == _lastState || state is 0 or 6)
             return;
