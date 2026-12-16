@@ -246,8 +246,13 @@ internal partial class SMN : Caster
                         SmnPolicy.EnergyDrainAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight))))
                     return OriginalHook(EnergyDrain);
 
+                bool festerNow = ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) && !FesterHeld(burst, hold) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.FesterAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true)));
+
                 // Demi Nuke
-                if (DemiExists && BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) && (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(Fester)))
+                if (DemiExists && BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
+                    !SmnPolicy.DemiAttackYieldsToFester(GetCooldown(EnergyDrain).CooldownRemaining, festerNow))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
                         return OriginalHook(EnkindleBahamut);
@@ -257,9 +262,7 @@ internal partial class SMN : Caster
                 }
 
                 // Fester Logic
-                if (ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) && !FesterHeld(burst, hold) &&
-                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
-                        SmnPolicy.FesterAllowed(searingPlanned, true, HasStatusEffect(Buffs.SearingLight, anyOwner: true))))
+                if (festerNow)
                     return OriginalHook(Fester);
 
                 // Searing Flash
@@ -429,10 +432,14 @@ internal partial class SMN : Caster
                         return LevelChecked(EnergySiphon) ? EnergySiphon : EnergyDrain; ;
                 }
 
+                // searingPlanned 成立＝66 級以上，痛苦火光必已學會，兩個分支回的是同一招。
+                bool festerNow = ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor) && !FesterHeld(burst, hold) &&
+                    (!searingPlanned || burst.Mode == BurstMode.Burst || HasStatusEffect(Buffs.SearingLight, anyOwner: true));
+
                 // Demi Nuke
                 if (DemiExists &&
                     BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
-                    (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(OriginalHook(Painflare))))
+                    !SmnPolicy.DemiAttackYieldsToFester(GetCooldown(EnergyDrain).CooldownRemaining, festerNow))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
                         return OriginalHook(EnkindleBahamut);
@@ -442,16 +449,8 @@ internal partial class SMN : Caster
                 }
 
                 // Fester Logic
-                if (ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor) && !FesterHeld(burst, hold))
-                {
-                    if (searingPlanned && burst.Mode != BurstMode.Burst)
-                    {
-                        if (HasStatusEffect(Buffs.SearingLight, anyOwner: true))
-                            return OriginalHook(Painflare);
-                    }
-                    else
-                        return LevelChecked(Painflare) ? OriginalHook(Painflare) : OriginalHook(Fester);
-                }
+                if (festerNow)
+                    return LevelChecked(Painflare) ? OriginalHook(Painflare) : OriginalHook(Fester);
 
                 // Searing Flash
                 if (HasStatusEffect(Buffs.RubysGlimmer) && !SearingFlashHeld(burst, hold))
@@ -631,10 +630,16 @@ internal partial class SMN : Caster
                             HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight))))
                     return OriginalHook(EnergyDrain);
 
+                bool festerNow = IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_EDFester) && ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) &&
+                    !FesterHeld(burst, hold) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_oGCDPooling),
+                            HasStatusEffect(Buffs.SearingLight, anyOwner: true)));
+
                 // Demi Nuke
                 if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_DemiSummons_Attacks) && DemiExists &&
                     BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
-                    (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(Fester)))
+                    !SmnPolicy.DemiAttackYieldsToFester(GetCooldown(EnergyDrain).CooldownRemaining, festerNow))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
                         return OriginalHook(EnkindleBahamut);
@@ -658,11 +663,7 @@ internal partial class SMN : Caster
                 }
 
                 // Fester Logic
-                if (IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_EDFester) && ActionReady(Fester) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    !FesterHeld(burst, hold) &&
-                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
-                        SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_ST_Advanced_Combo_oGCDPooling),
-                            HasStatusEffect(Buffs.SearingLight, anyOwner: true))))
+                if (festerNow)
                     return OriginalHook(Fester);
 
                 // Searing Flash
@@ -859,10 +860,16 @@ internal partial class SMN : Caster
                             HasStatusEffect(Buffs.SearingLight, anyOwner: true), SearingCD, ActionReady(SearingLight))))
                     return LevelChecked(EnergySiphon) ? EnergySiphon : EnergyDrain;
 
+                bool festerNow = IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_ESPainflare) && ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor) &&
+                    !FesterHeld(burst, hold) &&
+                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
+                        SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_oGCDPooling),
+                            HasStatusEffect(Buffs.SearingLight, anyOwner: true)));
+
                 // Demi Nuke
                 if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_DemiSummons_Attacks) && DemiExists &&
                     BurstRules.GateOpen(burst, GateKind.AlignmentWait, SmnPolicy.DemiAttackAllowed(searingPlanned, HasStatusEffect(Buffs.SearingLight, anyOwner: true), dontWaitForSearing)) &&
-                    (GetCooldown(EnergyDrain).CooldownRemaining >= 3 || !ActionReady(OriginalHook(Painflare))))
+                    !SmnPolicy.DemiAttackYieldsToFester(GetCooldown(EnergyDrain).CooldownRemaining, festerNow))
                 {
                     if (ActionReady(OriginalHook(EnkindleBahamut)))
                         return OriginalHook(EnkindleBahamut);
@@ -886,11 +893,7 @@ internal partial class SMN : Caster
                 }
 
                 // Fester Logic
-                if (IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_ESPainflare) && ActionReady(OriginalHook(Fester)) && !HasStatusEffect(Buffs.TitansFavor) &&
-                    !FesterHeld(burst, hold) &&
-                    BurstRules.GateOpen(burst, GateKind.AlignmentWait,
-                        SmnPolicy.FesterAllowed(searingPlanned, IsEnabled(CustomComboPreset.SMN_AoE_Advanced_Combo_oGCDPooling),
-                            HasStatusEffect(Buffs.SearingLight, anyOwner: true))))
+                if (festerNow)
                     return LevelChecked(Painflare) ? OriginalHook(Painflare) : OriginalHook(Fester);
 
 

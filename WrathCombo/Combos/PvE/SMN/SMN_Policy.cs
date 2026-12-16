@@ -33,6 +33,14 @@ internal static class SmnPolicy
     internal static bool FesterAllowed(bool searingPlanned, bool pooling, bool hasSearing) =>
         !searingPlanned || !pooling || hasSearing;
 
+    /// <summary>
+    ///     吸取能量 3 秒內轉好、而這一窗潰爛爆發真的會放時，亞靈神能力技讓一窗，先清層數免得吸取能量被層數卡住。
+    ///     <paramref name="festerFiresNow" /> 要用潰爛爆發分支本身的整串條件（保留、爆發保留、泰坦之心）：只看「有層數」時，
+    ///     層數被保留就會把亞靈神能力技卡到最後 2.5 秒的緊急傾瀉，亞靈神提早結束就整發沒放。
+    /// </summary>
+    internal static bool DemiAttackYieldsToFester(float drainCooldown, bool festerFiresNow) =>
+        festerFiresNow && drainCooldown < 3f;
+
     #endregion
 
     #region Swiftcast
