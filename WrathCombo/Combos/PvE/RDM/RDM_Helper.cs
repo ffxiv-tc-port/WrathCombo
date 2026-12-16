@@ -589,6 +589,12 @@ internal partial class RDM
     {
         private HashSet<uint>? _ownActions;
 
+        // 兩個起手的第 8 步都是鼓勵：被防覆蓋換掉時跳過，否則起手停在這一步直到逾時失敗。
+        public override List<(int[] Steps, Func<bool> Condition)> SkipSteps { get; set; } =
+        [
+            ([8], () => EmboldenBlockedByProtection)
+        ];
+
         // 起手排定的招＋第 1 步的替換招；赤療傷是單體循環刻意在起手中插入的（插完從同一步接著走）。
         private HashSet<uint> OwnActions => _ownActions ??= [.. OpenerActions, Jolt3, Vercure];
 
@@ -671,12 +677,6 @@ internal partial class RDM
             ([1], Jolt3, () => PartyInCombat() && !Player.Object.IsCasting)
         ];
 
-        // 第 8 步鼓勵被防覆蓋換掉時跳過，否則起手停在這一步直到逾時失敗。
-        public override List<(int[] Steps, Func<bool> Condition)> SkipSteps { get; set; } =
-        [
-            ([8], () => EmboldenBlockedByProtection)
-        ];
-
         internal override UserData? ContentCheckConfig => Config.RDM_BalanceOpener_Content;
 
             public override bool HasCooldowns()
@@ -737,12 +737,6 @@ internal partial class RDM
         public override List<(int[] Steps, uint NewAction, Func<bool> Condition)> SubstitutionSteps { get; set; } =
         [
             ([1], Jolt3, () => PartyInCombat() && !Player.Object.IsCasting)
-        ];
-
-        // 第 8 步鼓勵被防覆蓋換掉時跳過，否則起手停在這一步直到逾時失敗。
-        public override List<(int[] Steps, Func<bool> Condition)> SkipSteps { get; set; } =
-        [
-            ([8], () => EmboldenBlockedByProtection)
         ];
 
         internal override UserData? ContentCheckConfig => Config.RDM_BalanceOpener_Content;
