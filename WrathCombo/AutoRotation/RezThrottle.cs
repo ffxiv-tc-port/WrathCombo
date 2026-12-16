@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.Logging;
 using WrathCombo.Combos.PvE;
 using WrathCombo.Combos.PvE.Content;
+using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
 using WrathCombo.Extensions;
@@ -97,10 +98,7 @@ internal static class RezThrottle
     {
         lock (LogGate)
         {
-            if (map.TryGetValue(targetId, out var next) && now < next)
-                return false;
-            map[targetId] = now + LogIntervalMs;
-            return true;
+            return LogThrottle.Due(map, targetId, now, LogIntervalMs, 0);
         }
     }
 }

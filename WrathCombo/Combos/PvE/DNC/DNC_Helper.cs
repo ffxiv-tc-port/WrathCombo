@@ -206,9 +206,8 @@ internal partial class DNC
     {
         var slot = (dance == TechnicalStep ? 4 : 0) + (int)gate;
         var now = Environment.TickCount64;
-        if (now < DanceHeldLogNextAt[slot])
+        if (!LogThrottle.Due(ref DanceHeldLogNextAt[slot], now, DanceHeldLogIntervalMs))
             return;
-        DanceHeldLogNextAt[slot] = now + DanceHeldLogIntervalMs;
         var (tag, why) = gate switch
         {
             DncPolicy.DanceGate.PullSafety => ("深宮", "BossMod 判開打會一次拉太多隻"),

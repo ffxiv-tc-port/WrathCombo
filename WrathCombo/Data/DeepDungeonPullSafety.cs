@@ -194,13 +194,6 @@ internal static class DeepDungeonPullSafety
         return safe;
     }
 
-    internal static bool ShouldLogBlocked(ulong targetId, long now)
-    {
-        if (BlockedLogNextAt.TryGetValue(targetId, out var next) && now < next)
-            return false;
-        if (BlockedLogNextAt.Count >= 256)
-            BlockedLogNextAt.Clear();
-        BlockedLogNextAt[targetId] = now + BlockedLogIntervalMs;
-        return true;
-    }
+    internal static bool ShouldLogBlocked(ulong targetId, long now) =>
+        LogThrottle.Due(BlockedLogNextAt, targetId, now, BlockedLogIntervalMs, 256);
 }

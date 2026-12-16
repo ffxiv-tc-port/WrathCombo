@@ -341,14 +341,6 @@ internal static class DeepDungeonInterruptFilter
                 $"玩家選中的目標不變。同一目標 {PerTargetLogIntervalMs / 1000} 秒內不再記。");
     }
 
-    private static bool ShouldLog(Dictionary<ulong, long> nextAt, ulong targetId)
-    {
-        var now = Environment.TickCount64;
-        if (nextAt.TryGetValue(targetId, out var next) && now < next)
-            return false;
-        if (nextAt.Count >= 256)
-            nextAt.Clear();
-        nextAt[targetId] = now + PerTargetLogIntervalMs;
-        return true;
-    }
+    private static bool ShouldLog(Dictionary<ulong, long> nextAt, ulong targetId) =>
+        LogThrottle.Due(nextAt, targetId, Environment.TickCount64, PerTargetLogIntervalMs, 256);
 }

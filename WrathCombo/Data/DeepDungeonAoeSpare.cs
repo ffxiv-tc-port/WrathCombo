@@ -7,6 +7,7 @@ using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
 using ECommons.GameFunctions;
 using WrathCombo.AutoRotation;
+using WrathCombo.Core;
 using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 
@@ -74,11 +75,8 @@ internal static class DeepDungeonAoeSpare
     private static void LogBlocked(uint actionId, IGameObject victim)
     {
         var now = Environment.TickCount64;
-        if (BlockedLogNextAt.TryGetValue(actionId, out var next) && now < next)
+        if (!LogThrottle.Due(BlockedLogNextAt, actionId, now, BlockedLogIntervalMs, 128))
             return;
-        if (BlockedLogNextAt.Count >= 128)
-            BlockedLogNextAt.Clear();
-        BlockedLogNextAt[actionId] = now + BlockedLogIntervalMs;
         Svc.Log.Information(
             $"[AutoRotation][深宮] 範圍技「{actionId.ActionName()}」會打到還沒開打的「{victim.Name.TextValue}」(0x{victim.GameObjectId:X})，" +
             $"改用單體；同一招 {BlockedLogIntervalMs / 1000} 秒內不再記。");

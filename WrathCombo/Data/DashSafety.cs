@@ -9,6 +9,7 @@ using ECommons.Logging;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using WrathCombo.AutoRotation;
 using WrathCombo.Combos;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using WrathCombo.Extensions;
 
@@ -217,10 +218,7 @@ internal static class DashSafety
     {
         lock (LogGate)
         {
-            if (LogNextAt.TryGetValue(key, out var next) && now < next)
-                return false;
-            LogNextAt[key] = now + intervalMs;
-            return true;
+            return LogThrottle.Due(LogNextAt, key, now, intervalMs, 0);
         }
     }
 }

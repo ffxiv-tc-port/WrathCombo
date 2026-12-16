@@ -88,15 +88,10 @@ internal static class BossModAoeAvoid
     private static bool Blocked(uint actionId, IGameObject victim)
     {
         var now = Environment.TickCount64;
-        if (!BlockedLogNextAt.TryGetValue(actionId, out var next) || now >= next)
-        {
-            if (BlockedLogNextAt.Count >= 128)
-                BlockedLogNextAt.Clear();
-            BlockedLogNextAt[actionId] = now + BlockedLogIntervalMs;
+        if (LogThrottle.Due(BlockedLogNextAt, actionId, now, BlockedLogIntervalMs, 128))
             PluginLog.Information(
                 $"[AutoRotation][範圍技避讓] 技能 {actionId} 會波及 BossMod(Reborn) 標成不可波及的敵人 {victim.BaseId}(0x{victim.EntityId:X})，" +
                 $"這一招先不放；同一招 {BlockedLogIntervalMs / 1000} 秒內不再記。");
-        }
 
         return false;
     }
