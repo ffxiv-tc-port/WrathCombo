@@ -36,6 +36,10 @@ internal interface IBurstJob
 /// </summary>
 internal static class BurstControl
 {
+    /// <summary> 各職業 <see cref="IBurstJob.DescribeResources" /> 用：學會了印剩餘冷卻秒數，沒學印「未學」。 </summary>
+    internal static string CdText(uint id) =>
+        CustomComboFunctions.LevelChecked(id) ? $"{CustomComboFunctions.GetCooldownRemainingTime(id):F1} 秒" : "未學";
+
     private static Dictionary<uint, IBurstJob>? _jobs;
 
     /// <summary> 已接爆發控制的職業。延遲建立：各職業的轉接物件不寫進別的 static 初始式。 </summary>

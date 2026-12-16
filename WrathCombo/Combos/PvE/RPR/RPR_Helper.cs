@@ -32,8 +32,8 @@ internal partial class RPR
         public string DescribeResources() =>
             $"靈魂 {Soul}｜魂衣 {Shroud}｜" +
             $"靈魂切片 {(LevelChecked(SoulSlice) ? $"{GetRemainingCharges(SoulSlice)}/{GetMaxCharges(SoulSlice)} 次" : "未學")}｜" +
-            $"暴食冷卻 {(LevelChecked(Gluttony) ? $"{GetCooldownRemainingTime(Gluttony):F1} 秒" : "未學")}｜" +
-            $"神秘環冷卻 {(LevelChecked(ArcaneCircle) ? $"{GetCooldownRemainingTime(ArcaneCircle):F1} 秒" : "未學")}";
+            $"暴食冷卻 {BurstControl.CdText(Gluttony)}｜" +
+            $"神秘環冷卻 {BurstControl.CdText(ArcaneCircle)}";
     }
 
     /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>

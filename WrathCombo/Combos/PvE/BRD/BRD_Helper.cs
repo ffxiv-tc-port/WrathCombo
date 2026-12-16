@@ -299,7 +299,7 @@ internal partial class BRD
             $"{RagingStrikes.ActionName()}冷卻 {RagingCD:F1} 秒｜" +
             $"{BattleVoice.ActionName()}冷卻 {(LevelChecked(BattleVoice) ? $"{BattleVoiceCD:F1} 秒" : "未學")}｜" +
             $"{OriginalHook(Bloodletter).ActionName()} {(LevelChecked(Bloodletter) ? $"{BloodletterCharges} 層" : "未學")}｜" +
-            $"{Sidewinder.ActionName()}冷卻 {(LevelChecked(Sidewinder) ? $"{GetCooldownRemainingTime(Sidewinder):F1} 秒" : "未學")}｜" +
+            $"{Sidewinder.ActionName()}冷卻 {BurstControl.CdText(Sidewinder)}｜" +
             $"靈魂之聲 {(LevelChecked(ApexArrow) ? gauge?.SoulVoice.ToString() ?? "?" : "未學")}";
     }
 

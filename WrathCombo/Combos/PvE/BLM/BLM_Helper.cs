@@ -286,7 +286,7 @@ internal partial class BLM
         public string DescribeResources() =>
             $"MP {CurMp}｜{(FirePhase ? $"星極火 {AstralFireStacks}" : IcePhase ? $"靈極冰 {UmbralIceStacks}" : "無屬性")}｜" +
             $"{LeyLines.ActionName()} {(LevelChecked(LeyLines) ? $"{GetRemainingCharges(LeyLines)}/{GetMaxCharges(LeyLines)} 次" : "未學")}｜" +
-            $"{Manafont.ActionName()}冷卻 {(LevelChecked(Manafont) ? $"{GetCooldownRemainingTime(Manafont):F1} 秒" : "未學")}｜" +
+            $"{Manafont.ActionName()}冷卻 {BurstControl.CdText(Manafont)}｜" +
             $"通曉 {(LevelChecked(Foul) ? $"{PolyglotStacks}/{MaxPolyglot}" : "未學")}";
     }
 

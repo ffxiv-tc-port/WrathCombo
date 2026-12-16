@@ -38,9 +38,7 @@ internal partial class MNK
 
         public string DescribeResources() =>
             $"鬥氣 {Chakra}｜震腳 {(LevelChecked(PerfectBalance) ? $"{GetRemainingCharges(PerfectBalance)}/{GetMaxCharges(PerfectBalance)} 次" : "未學")}｜" +
-            $"義結金蘭冷卻 {CdText(Brotherhood)}｜紅蓮極意冷卻 {CdText(RiddleOfFire)}｜疾風極意冷卻 {CdText(RiddleOfWind)}";
-
-        private static string CdText(uint id) => LevelChecked(id) ? $"{GetCooldownRemainingTime(id):F1} 秒" : "未學";
+            $"義結金蘭冷卻 {BurstControl.CdText(Brotherhood)}｜紅蓮極意冷卻 {BurstControl.CdText(RiddleOfFire)}｜疾風極意冷卻 {BurstControl.CdText(RiddleOfWind)}";
     }
 
     /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>

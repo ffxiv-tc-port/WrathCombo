@@ -1128,8 +1128,8 @@ internal partial class DNC
 
         public string DescribeResources() =>
             $"幻扇 {(LevelChecked(FanDance1) ? $"{Gauge.Feathers} 根" : "未學")}｜伶俐 {(LevelChecked(SaberDance) ? Gauge.Esprit.ToString() : "未學")}｜" +
-            $"{TechnicalStep.ActionName()}冷卻 {(LevelChecked(TechnicalStep) ? $"{GetCooldownRemainingTime(TechnicalStep):F1} 秒" : "未學")}｜" +
-            $"{Devilment.ActionName()}冷卻 {(LevelChecked(Devilment) ? $"{GetCooldownRemainingTime(Devilment):F1} 秒" : "未學")}";
+            $"{TechnicalStep.ActionName()}冷卻 {BurstControl.CdText(TechnicalStep)}｜" +
+            $"{Devilment.ActionName()}冷卻 {BurstControl.CdText(Devilment)}";
     }
 
     /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>

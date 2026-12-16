@@ -194,7 +194,7 @@ internal partial class SAM
             $"劍氣 {Kenki}｜閃 {SenCount}｜" +
             $"明鏡止水 {(LevelChecked(MeikyoShisui) ? $"{GetRemainingCharges(MeikyoShisui)}/{GetMaxCharges(MeikyoShisui)} 次" : "未學")}｜" +
             $"閃影／紅蓮冷卻 {(LevelChecked(Guren) ? $"{GetCooldownRemainingTime(LevelChecked(Senei) ? Senei : Guren):F1} 秒" : "未學")}｜" +
-            $"意氣衝天冷卻 {(LevelChecked(Ikishoten) ? $"{GetCooldownRemainingTime(Ikishoten):F1} 秒" : "未學")}";
+            $"意氣衝天冷卻 {BurstControl.CdText(Ikishoten)}";
     }
 
     /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>

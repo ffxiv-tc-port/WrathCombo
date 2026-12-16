@@ -39,11 +39,9 @@ internal partial class DRG
             BurstJobRows.RowSettings(DRG_Burst_Participate, row, DRG_Burst_HoldFrom, DRG_Burst_BurstAt, out holdFrom, out burstAt);
 
         public string DescribeResources() =>
-            $"猛槍冷卻 {CdText(LanceCharge)}｜戰鬥連禱冷卻 {CdText(BattleLitany)}｜" +
+            $"猛槍冷卻 {BurstControl.CdText(LanceCharge)}｜戰鬥連禱冷卻 {BurstControl.CdText(BattleLitany)}｜" +
             $"龍劍 {(LevelChecked(LifeSurge) ? $"{GetRemainingCharges(LifeSurge)}/{GetMaxCharges(LifeSurge)} 次" : "未學")}｜" +
-            $"武神槍冷卻 {CdText(Geirskogul)}｜龍炎衝冷卻 {CdText(DragonfireDive)}｜紅蓮龍血：{(LoTDActive ? "有" : "無")}";
-
-        private static string CdText(uint id) => LevelChecked(id) ? $"{GetCooldownRemainingTime(id):F1} 秒" : "未學";
+            $"武神槍冷卻 {BurstControl.CdText(Geirskogul)}｜龍炎衝冷卻 {BurstControl.CdText(DragonfireDive)}｜紅蓮龍血：{(LoTDActive ? "有" : "無")}";
     }
 
     /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>

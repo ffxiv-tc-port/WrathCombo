@@ -141,10 +141,8 @@ internal partial class NIN
 
         public string DescribeResources() =>
             $"忍術 {(LevelChecked(Ten) ? $"{GetRemainingCharges(Ten)}/{GetMaxCharges(Ten)} 層" : "未學")}｜" +
-            $"{OriginalHook(TrickAttack).ActionName()}冷卻 {CdText(OriginalHook(TrickAttack))}｜{OriginalHook(Mug).ActionName()}冷卻 {CdText(Mug)}｜" +
-            $"活殺自在冷卻 {CdText(Kassatsu)}｜忍隱 {GetStatusEffectRemainingTime(Buffs.ShadowWalker):F1} 秒｜忍氣 {GetJobGauge<NINGauge>().Ninki}";
-
-        private static string CdText(uint id) => LevelChecked(id) ? $"{GetCooldownRemainingTime(id):F1} 秒" : "未學";
+            $"{OriginalHook(TrickAttack).ActionName()}冷卻 {BurstControl.CdText(OriginalHook(TrickAttack))}｜{OriginalHook(Mug).ActionName()}冷卻 {BurstControl.CdText(Mug)}｜" +
+            $"活殺自在冷卻 {BurstControl.CdText(Kassatsu)}｜忍隱 {GetStatusEffectRemainingTime(Buffs.ShadowWalker):F1} 秒｜忍氣 {GetJobGauge<NINGauge>().Ninki}";
     }
 
     /// <summary> 連段求值目標的爆發控制結論；<paramref name="target" />＝OptionalTarget，null 用目前目標。 </summary>
