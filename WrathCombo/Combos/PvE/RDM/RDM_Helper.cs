@@ -172,7 +172,10 @@ internal partial class RDM
     internal static bool CanAccelerationMovement => LevelChecked(Acceleration) && IsMoving() && HasCharges(Acceleration) && CanInstantCD;
     internal static bool CanSwiftcast => Role.CanSwiftcast() && CanInstantCD && !CanVerFireAndStone;
     internal static bool CanSwiftcastMovement => Role.CanSwiftcast() && CanInstantCD && IsMoving();
-    internal static bool CanInstantCD => !InCombo && !HasSwiftcast && !CanGrandImpact && !HasEmbolden && !HasDualcast && !HasAccelerate && !InCombo;
+    internal static bool CanInstantCD => !InCombo && !HasSwiftcast && !CanGrandImpact && !HasEmbolden && !HasDualcast && !HasAccelerate && !InCombo && !InstantJustSent;
+    // 見 RdmPolicy.InstantSentGraceSeconds：送出時間取自 SendAction（手動、別的插件送的也算）。
+    internal static bool InstantJustSent => JustUsed(Acceleration, RdmPolicy.InstantSentGraceSeconds) ||
+                                            JustUsed(Role.Swiftcast, RdmPolicy.InstantSentGraceSeconds);
     internal static bool CanEngagement => InMeleeRange() && HasCharges(Engagement) && LevelChecked(Engagement);
     internal static bool PoolEngagement => !LevelChecked(Embolden) || HasEmbolden || GetRemainingCharges(Engagement) >= 1 && GetCooldownChargeRemainingTime(Engagement) < 3;
     internal static bool CanCorps => LevelChecked(Corpsacorps) && GetRemainingCharges(Corpsacorps) >= 1 && GetCooldownChargeRemainingTime(Corpsacorps) < 1;
@@ -218,7 +221,7 @@ internal partial class RDM
     private static long _tightLogNextAt, _meleeHoldLogNextAt, _movingLogNextAt;
 
     // 同 CanInstantCD 但不看鼓勵：鼓勵中站著不放是刻意的，移動空轉不是同一件事。
-    private static bool CanInstantWhileMoving => !InCombo && !HasSwiftcast && !CanGrandImpact && !HasDualcast && !HasAccelerate;
+    private static bool CanInstantWhileMoving => !InCombo && !HasSwiftcast && !CanGrandImpact && !HasDualcast && !HasAccelerate && !InstantJustSent;
 
     /// <summary>
     ///     BMR 回報的詠唱上限連 2 秒招（單體激盪／範圍赤中雷電）都唸不完，或單純移動中 GCD 已轉好（見 <see cref="RdmPolicy.MovingInstantWanted" />）時，
@@ -232,15 +235,17 @@ internal partial class RDM
         float castSeconds = 0;
         var tight = false;
         var window = CastWindow.Seconds();
+        var inCombat = InCombat();
+        var hostile = (target ?? CurrentTarget) is { } t && t.IsHostile();
         if (window is { } w)
         {
             shortCast = aoe && LevelChecked(Verthunder2) ? Verthunder2 : OriginalHook(Jolt);
             castSeconds = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetAdjustedCastTime(
                 FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, shortCast) / 1000f;
-            tight = !RdmPolicy.CastFits(w, castSeconds);
+            tight = RdmPolicy.TightWindowWanted(w, castSeconds, inCombat, hostile);
         }
         var moving = allowMoving && RdmPolicy.MovingInstantWanted(IsMoving(), TimeMoving.TotalMilliseconds, RemainingGCD,
-            InCombat(), (target ?? CurrentTarget) is { } t && t.IsHostile());
+            inCombat, hostile);
         if (!tight && !moving)
             return 0;
 
@@ -249,8 +254,9 @@ internal partial class RDM
         var accel = IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Acceleration : CustomComboPreset.RDM_ST_Acceleration) &&
                     LevelChecked(Acceleration) && HasCharges(Acceleration) && (tight && CanInstantCD || accelMoving);
         var swift = IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Swiftcast : CustomComboPreset.RDM_ST_Swiftcast) &&
-                    Role.CanSwiftcast() && (tight && CanInstantCD || moving && CanInstantWhileMoving);
-        var pick = RdmPolicy.PickForTightWindow(CanGrandImpact, CanInstantCast, accel, swift,
+                    Role.CanSwiftcast(false) && (tight && CanInstantCD || moving && CanInstantWhileMoving);
+        // 剛送出的促進／即刻當成已有瞬發：回 0 由後面的分支照常處理，也不記「沒有可換瞬發」。
+        var pick = RdmPolicy.PickForTightWindow(CanGrandImpact, CanInstantCast || InstantJustSent, accel, swift,
             swift && SimpleTarget.AnyDeadPartyMember is not null);
         uint result = pick switch
         {

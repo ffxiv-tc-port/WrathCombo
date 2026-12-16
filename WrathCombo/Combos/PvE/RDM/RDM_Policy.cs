@@ -131,4 +131,14 @@ internal static class RdmPolicy
     /// <summary> 唸得完嗎：不知道上限（<see langword="null" />）＝唸得完。 </summary>
     internal static bool CastFits(float? maxCastSeconds, float castSeconds) =>
         maxCastSeconds is not { } m || castSeconds <= m;
+
+    /// <summary> BMR 回報唸不完時先換瞬發；同 <see cref="MovingInstantWanted" /> 只在戰鬥中且有敵對目標（戰鬥外 BMR 照樣回報上限）。 </summary>
+    internal static bool TightWindowWanted(float? maxCastSeconds, float castSeconds, bool inCombat, bool hostileTarget) =>
+        inCombat && hostileTarget && !CastFits(maxCastSeconds, castSeconds);
+
+    /// <summary>
+    ///     促進／即刻詠唱送出後這段時間內視為瞬發已在路上：狀態要等伺服器回應才上身，這段空窗裡再挑一次會被遊戲排進佇列、
+    ///     動畫鎖解除時照送＝疊放。要涵蓋送出到狀態上身（錄影最慢約 0.27 秒），也不可長到擋下用掉之後的下一次。
+    /// </summary>
+    internal const float InstantSentGraceSeconds = 1f;
 }
