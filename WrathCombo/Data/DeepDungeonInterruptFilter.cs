@@ -166,12 +166,9 @@ internal static class DeepDungeonInterruptFilter
         LogActive(activeOutcome, activeError);
         if (outcome == Missing)
             LogMissing(now);
-        else if (outcome == Failed && now >= _failedLogNextAt)
-        {
-            _failedLogNextAt = now + FailedLogIntervalMs;
+        else if (outcome == Failed && LogThrottle.Due(ref _failedLogNextAt, now, FailedLogIntervalMs))
             PluginLog.Information(
                 $"[深宮打斷] 呼叫 BossMod.Hints.ShouldInterruptTargets 失敗，{FailedBackoffMs / 1000} 秒內照舊全打：{error?.ToStringFull()}");
-        }
         return flagged;
     }
 
@@ -312,9 +309,8 @@ internal static class DeepDungeonInterruptFilter
 
     private static void LogMissing(long now)
     {
-        if (now < _missingLogNextAt)
+        if (!LogThrottle.Due(ref _missingLogNextAt, now, MissingLogIntervalMs))
             return;
-        _missingLogNextAt = now + MissingLogIntervalMs;
         PluginLog.Information("[深宮打斷] 沒有可用的 BossMod(Reborn) 打斷標記（沒載入或尚未就緒），打斷技照舊全打。");
     }
 

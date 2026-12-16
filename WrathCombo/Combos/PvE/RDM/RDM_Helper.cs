@@ -259,19 +259,13 @@ internal partial class RDM
             _ => 0,
         };
         var now = Environment.TickCount64;
-        if (tight && pick != RdmPolicy.TightWindowPick.GrandImpact && pick != RdmPolicy.TightWindowPick.Instant && now >= _tightLogNextAt)
-        {
-            _tightLogNextAt = now + 10_000;
+        if (tight && pick != RdmPolicy.TightWindowPick.GrandImpact && pick != RdmPolicy.TightWindowPick.Instant && LogThrottle.Due(ref _tightLogNextAt, now, 10_000))
             PluginLog.Information(
                 $"[WrathCombo][赤魔節奏] BossMod(Reborn) 回報只能再唸 {window:f2} 秒（{shortCast.ActionName()} 要 {castSeconds:f2} 秒）：" +
                 (result != 0 ? $"先放 {result.ActionName()} 換瞬發" : "沒有可換瞬發的技能，詠唱交給自動循環擋下"));
-        }
-        else if (!tight && result != 0 && now >= _movingLogNextAt)
-        {
-            _movingLogNextAt = now + 10_000;
+        else if (!tight && result != 0 && LogThrottle.Due(ref _movingLogNextAt, now, 10_000))
             PluginLog.Information(
                 $"[WrathCombo][赤魔節奏] 移動中 GCD 已轉好（已移動 {TimeMoving.TotalSeconds:f1} 秒），這個 GCD 只剩詠唱招：先放 {result.ActionName()} 換瞬發");
-        }
         return result;
     }
 
@@ -284,12 +278,9 @@ internal partial class RDM
         if (RdmPolicy.MeleeStartAllowed(window, comboSeconds))
             return true;
         var now = Environment.TickCount64;
-        if (now >= _meleeHoldLogNextAt)
-        {
-            _meleeHoldLogNextAt = now + 10_000;
+        if (LogThrottle.Due(ref _meleeHoldLogNextAt, now, 10_000))
             PluginLog.Information(
                 $"[WrathCombo][赤魔節奏] BossMod(Reborn) 回報只能再站 {window:f2} 秒（整段近戰約 {comboSeconds:f1} 秒），先不開近戰連段、繼續遠程");
-        }
         return false;
     }
 

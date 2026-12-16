@@ -80,22 +80,16 @@ internal static class CastWindow
         catch (IpcNotReadyError)
         {
             _queryBlockedUntil = now + MissingBackoffMs;
-            if (now >= _missingLogNextAt)
-            {
-                _missingLogNextAt = now + MissingLogIntervalMs;
+            if (LogThrottle.Due(ref _missingLogNextAt, now, MissingLogIntervalMs))
                 PluginLog.Information("[AutoRotation][詠唱上限] BossMod(Reborn) 沒有 BossMod.Hints.MaxCastTime（版本較舊或尚未就緒），詠唱照舊送出。");
-            }
             return null;
         }
         catch (Exception e)
         {
             _queryBlockedUntil = now + FailedBackoffMs;
-            if (now >= _failedLogNextAt)
-            {
-                _failedLogNextAt = now + FailedLogIntervalMs;
+            if (LogThrottle.Due(ref _failedLogNextAt, now, FailedLogIntervalMs))
                 PluginLog.Information(
                     $"[AutoRotation][詠唱上限] 呼叫 BossMod.Hints.MaxCastTime 失敗，{FailedBackoffMs / 1000} 秒內詠唱照舊送出：{e.ToStringFull()}");
-            }
             return null;
         }
 
@@ -129,22 +123,16 @@ internal static class CastWindow
         catch (IpcNotReadyError)
         {
             _sourceBlockedUntil = now + MissingBackoffMs;
-            if (now >= _sourceMissingLogNextAt)
-            {
-                _sourceMissingLogNextAt = now + MissingLogIntervalMs;
+            if (LogThrottle.Due(ref _sourceMissingLogNextAt, now, MissingLogIntervalMs))
                 PluginLog.Information("[AutoRotation][詠唱上限] BossMod(Reborn) 沒有 BossMod.Hints.MaxCastTimeSource（版本較舊），改用「站著不動卻一直是 0」的偵測判斷上限可不可信。");
-            }
             return null;
         }
         catch (Exception e)
         {
             _sourceBlockedUntil = now + FailedBackoffMs;
-            if (now >= _sourceFailedLogNextAt)
-            {
-                _sourceFailedLogNextAt = now + FailedLogIntervalMs;
+            if (LogThrottle.Due(ref _sourceFailedLogNextAt, now, FailedLogIntervalMs))
                 PluginLog.Information(
                     $"[AutoRotation][詠唱上限] 呼叫 BossMod.Hints.MaxCastTimeSource 失敗，{FailedBackoffMs / 1000} 秒內改用釘死偵測：{e.ToStringFull()}");
-            }
             return null;
         }
     }
@@ -161,11 +149,8 @@ internal static class CastWindow
         catch (Exception e)
         {
             _navBlockedUntil = now + (e is IpcNotReadyError ? MissingBackoffMs : FailedBackoffMs);
-            if (now >= _navLogNextAt)
-            {
-                _navLogNextAt = now + MissingLogIntervalMs;
+            if (LogThrottle.Due(ref _navLogNextAt, now, MissingLogIntervalMs))
                 PluginLog.Information($"[AutoRotation][詠唱上限] 問不到 BossMod.AI.IsNavigating（{e.GetType().Name}），預設策略的上限改用釘死偵測判斷。");
-            }
             return null;
         }
     }
@@ -173,11 +158,8 @@ internal static class CastWindow
     // 「只有預設策略在限制」一段開始時記一行（每分鐘至多一行）；危險類限制不記（摘要行已涵蓋）。
     private static void NoteSource(bool strategyOnly, long now)
     {
-        if (strategyOnly && !_strategyOnly && now >= _strategyLogNextAt)
-        {
-            _strategyLogNextAt = now + PinLogIntervalMs;
+        if (strategyOnly && !_strategyOnly && LogThrottle.Due(ref _strategyLogNextAt, now, PinLogIntervalMs))
             PluginLog.Information("[AutoRotation][詠唱上限] BossMod(Reborn) 回報目前的上限只來自 AI 預設策略（例如只放瞬發）、沒有危險在限制 ⇒ 不限制，詠唱照舊送出。");
-        }
         _strategyOnly = strategyOnly;
     }
 
@@ -211,13 +193,10 @@ internal static class CastWindow
         _swaps++;
         var now = Environment.TickCount64;
         SwapWatch.Arm(now, picked, ActionWatching.ActionSheet.TryGetValue(picked, out var row) ? row.CooldownGroup : 0);
-        if (now >= _swapLogNextAt)
-        {
-            _swapLogNextAt = now + SwapLogIntervalMs;
+        if (LogThrottle.Due(ref _swapLogNextAt, now, SwapLogIntervalMs))
             PluginLog.Information(
                 $"[AutoRotation][詠唱上限] 唸不完 {_retryBlockedAct.ActionName()}（{_retryBlockedMs / 1000f:f2} 秒 > 上限 {(_cached is { } w ? $"{w:f2}" : "?")} 秒），" +
                 $"改放移動中會用的 {picked.ActionName()}（{picked}）；{SwapLogIntervalMs / 1000} 秒內不再記，次數見摘要行。");
-        }
         MaybeSummarize(now);
     }
 
@@ -229,13 +208,10 @@ internal static class CastWindow
         if (now - _lastReboundAt > BlockEpisodeGapMs)
             _rebounds++;
         _lastReboundAt = now;
-        if (now >= _reboundLogNextAt)
-        {
-            _reboundLogNextAt = now + SwapLogIntervalMs;
+        if (LogThrottle.Due(ref _reboundLogNextAt, now, SwapLogIntervalMs))
             PluginLog.Information(
                 $"[AutoRotation][詠唱上限] 唸不完 {_retryBlockedAct.ActionName()}，移動中會用的 {picked.ActionName()}（{picked}）是連段按鈕或會被遊戲換掉、" +
                 $"放出時可能又換回詠唱 ⇒ 這次不放；{SwapLogIntervalMs / 1000} 秒內不再記。");
-        }
         MaybeSummarize(now);
     }
 
@@ -250,12 +226,9 @@ internal static class CastWindow
         if (SwapWatch.OnSent(now, actionId, hasRow ? row.CooldownGroup : -1, hasRow ? row.AdditionalCooldownGroup : -1) != SwapCheck.Mismatch)
             return;
         _swapMismatches++;
-        if (now >= _mismatchLogNextAt)
-        {
-            _mismatchLogNextAt = now + SwapLogIntervalMs;
+        if (LogThrottle.Due(ref _mismatchLogNextAt, now, SwapLogIntervalMs))
             PluginLog.Information(
                 $"[AutoRotation][詠唱上限] 改放的 {picked.ActionName()}（{picked}）實際放出的是 {actionId.ActionName()}（{actionId}）；{SwapLogIntervalMs / 1000} 秒內不再記，次數見摘要行。");
-        }
         MaybeSummarize(now);
     }
 
@@ -284,20 +257,16 @@ internal static class CastWindow
             return;
         }
 
-        if (now >= _pinLogNextAt)
+        if (LogThrottle.Due(ref _pinLogNextAt, now, PinLogIntervalMs))
         {
-            _pinLogNextAt = now + PinLogIntervalMs;
             _pinLogged = true;
             PluginLog.Information(
                 $"[AutoRotation][詠唱上限] 人站著不動，BossMod(Reborn) 的詠唱上限卻連續 {CastWindowPinTracker.PinMs / 1000} 秒低於 {CastWindowPinTracker.PinFloor} 秒，" +
                 "視為被釘住（例如 AI 預設的施放策略設成只放瞬發）⇒ 改成不限制，詠唱照舊送出，直到它恢復正常。");
         }
 
-        if (now >= _pinChatNextAt)
-        {
-            _pinChatNextAt = now + PinChatIntervalMs;
+        if (LogThrottle.Due(ref _pinChatNextAt, now, PinChatIntervalMs))
             Svc.Chat.Print("[WC] 人站著不動，BossMod(Reborn) 的「還能唸多久」卻一直是 0（多半是 AI 預設只放瞬發），判定不可信：自動循環改回不看它、詠唱照常施放（可在自動循環設定關閉這項功能）。");
-        }
     }
 
     #region 摘要診斷（每分鐘至多一行，只在有詠唱送出或被擋下時寫）
@@ -343,9 +312,8 @@ internal static class CastWindow
     {
         if (_summaryNextAt == 0)
             _summaryNextAt = now + SummaryIntervalMs;
-        if (now < _summaryNextAt)
+        if (!LogThrottle.Due(ref _summaryNextAt, now, SummaryIntervalMs))
             return;
-        _summaryNextAt = now + SummaryIntervalMs;
         PluginLog.Information(
             $"[AutoRotation][詠唱上限] 摘要：送出詠唱 {_sent} 次（送出當下讀到 BMR 有上限的 {_sentWithLimit} 次" +
             (_sentWithLimit > 0

@@ -121,22 +121,16 @@ internal static class BossModAoeAvoid
         catch (IpcNotReadyError)
         {
             _queryBlockedUntil = now + MissingBackoffMs;
-            if (now >= _missingLogNextAt)
-            {
-                _missingLogNextAt = now + MissingLogIntervalMs;
+            if (LogThrottle.Due(ref _missingLogNextAt, now, MissingLogIntervalMs))
                 PluginLog.Information("[AutoRotation][範圍技避讓] BossMod(Reborn) 沒有 BossMod.Hints.AoeAvoidTargets（版本較舊），範圍技照舊施放。");
-            }
         }
         catch (Exception e)
         {
             // IpcTypeMismatchError、對方擲出的例外都走這裡；ECommons 的 TryInvoke 攔不到它們。
             _queryBlockedUntil = now + FailedBackoffMs;
-            if (now >= _failedLogNextAt)
-            {
-                _failedLogNextAt = now + FailedLogIntervalMs;
+            if (LogThrottle.Due(ref _failedLogNextAt, now, FailedLogIntervalMs))
                 PluginLog.Information(
                     $"[AutoRotation][範圍技避讓] 呼叫 BossMod.Hints.AoeAvoidTargets 失敗，{FailedBackoffMs / 1000} 秒內範圍技照舊施放：{e.ToStringFull()}");
-            }
         }
 
         return _flagged;

@@ -18,6 +18,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using WrathCombo.Combos;
 using WrathCombo.Combos.PvE;
+using WrathCombo.Core;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
 using WrathCombo.Data.Conflicts;
@@ -2083,9 +2084,8 @@ namespace WrathCombo.AutoRotation
             private static void DiagDrucholeSwitch(uint outAct, IGameObject? sentTo, IGameObject? selected)
             {
                 var now = Environment.TickCount64;
-                if (now < _drucholeLogNextAt)
+                if (!LogThrottle.Due(ref _drucholeLogNextAt, now, 30_000))
                     return;
-                _drucholeLogNextAt = now + 30_000;
                 var after = Svc.Targets.Target?.GameObjectId ?? 0;
                 var before = selected?.GameObjectId ?? 0;
                 PluginLog.Information($"[AutoRotation][賢者] {outAct.ActionName()} 改給隊友 0x{sentTo?.GameObjectId ?? 0:X}；" +

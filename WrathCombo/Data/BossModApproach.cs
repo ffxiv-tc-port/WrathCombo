@@ -8,6 +8,7 @@ using ECommons.DalamudServices;
 using ECommons.GameHelpers;
 using ECommons.Logging;
 using WrathCombo.AutoRotation;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using WrathCombo.Extensions;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
@@ -124,11 +125,8 @@ internal static class BossModApproach
         {
             Tracker.Reset();
             _blockedUntil = now + RejectedBackoffMs;
-            if (now >= _rejectedLogNextAt)
-            {
-                _rejectedLogNextAt = now + FailedLogIntervalMs;
+            if (LogThrottle.Due(ref _rejectedLogNextAt, now, FailedLogIntervalMs))
                 PluginLog.Information($"[AutoRotation][接近目標] BossMod(Reborn) 拒收接近要求（目標 0x{cmd.TargetId:X}、{cmd.Range} 米），{RejectedBackoffMs / 1000} 秒內不再送。");
-            }
             return;
         }
 
@@ -210,19 +208,13 @@ internal static class BossModApproach
         if (e is IpcNotReadyError)
         {
             _blockedUntil = now + MissingBackoffMs;
-            if (now >= _missingLogNextAt)
-            {
-                _missingLogNextAt = now + MissingLogIntervalMs;
+            if (LogThrottle.Due(ref _missingLogNextAt, now, MissingLogIntervalMs))
                 PluginLog.Information($"[AutoRotation][接近目標] BossMod(Reborn) 沒有 BossMod.AI.{endpoint}（版本較舊或尚未就緒），不送接近要求。");
-            }
             return;
         }
 
         _blockedUntil = now + FailedBackoffMs;
-        if (now >= _failedLogNextAt)
-        {
-            _failedLogNextAt = now + FailedLogIntervalMs;
+        if (LogThrottle.Due(ref _failedLogNextAt, now, FailedLogIntervalMs))
             PluginLog.Information($"[AutoRotation][接近目標] 呼叫 BossMod.AI.{endpoint} 失敗，{FailedBackoffMs / 1000} 秒內不送接近要求：{e.ToStringFull()}");
-        }
     }
 }

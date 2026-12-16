@@ -10,6 +10,7 @@ using ECommons.DalamudServices;
 using ECommons.GameFunctions;
 using ECommons.Logging;
 using WrathCombo.AutoRotation;
+using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
 using static WrathCombo.CustomComboNS.Functions.CustomComboFunctions;
 
@@ -120,11 +121,8 @@ internal static class DeepDungeonPullSafety
         var query = ConflictingPluginsChecks.PreferredBossMod?.PullSafeQuery;
         if (query is null)
         {
-            if (now >= _missingLogNextAt)
-            {
-                _missingLogNextAt = now + MissingLogIntervalMs;
+            if (LogThrottle.Due(ref _missingLogNextAt, now, MissingLogIntervalMs))
                 PluginLog.Information("[AutoRotation][深宮] 沒有可用的 BossMod(Reborn)，開打前無法詢問安全與否，自動循環照舊開打。");
-            }
             return true;
         }
 
@@ -138,17 +136,11 @@ internal static class DeepDungeonPullSafety
             return false;
         }
 
-        if (outcome == Missing && now >= _missingLogNextAt)
-        {
-            _missingLogNextAt = now + MissingLogIntervalMs;
+        if (outcome == Missing && LogThrottle.Due(ref _missingLogNextAt, now, MissingLogIntervalMs))
             PluginLog.Information("[AutoRotation][深宮] BossMod(Reborn) 沒有 BossMod.DeepDungeon.IsPullSafe（沒載入或版本較舊），自動循環照舊開打。");
-        }
-        else if (outcome == Failed && now >= _failedLogNextAt)
-        {
-            _failedLogNextAt = now + FailedLogIntervalMs;
+        else if (outcome == Failed && LogThrottle.Due(ref _failedLogNextAt, now, FailedLogIntervalMs))
             PluginLog.Information(
                 $"[AutoRotation][深宮] 呼叫 BossMod.DeepDungeon.IsPullSafe 失敗，{FailedBackoffMs / 1000} 秒內照舊開打：{error?.ToStringFull()}");
-        }
 
         return true;
     }

@@ -58,21 +58,15 @@ internal static class DailyDutyIPC
         catch (IpcNotReadyError)
         {
             _blockedUntil = now + MissingBackoffMs;
-            if (now >= _missingLogNextAt)
-            {
-                _missingLogNextAt = now + 600_000;
+            if (LogThrottle.Due(ref _missingLogNextAt, now, 600_000))
                 PluginLog.Information($"[AutoRotation][通緝目標] DailyDuty 沒有 {EngageTargetIdTag} 端點（版本太舊或尚未就緒），DailyDuty 通緝目標繞過暫時不會作用。");
-            }
         }
         catch (Exception e)
         {
             // IpcTypeMismatchError 與對方擲出的例外都走這裡。
             _blockedUntil = now + FailedBackoffMs;
-            if (now >= _failedLogNextAt)
-            {
-                _failedLogNextAt = now + FailedBackoffMs;
+            if (LogThrottle.Due(ref _failedLogNextAt, now, FailedBackoffMs))
                 PluginLog.Information($"[AutoRotation][通緝目標] 呼叫 DailyDuty 的 {EngageTargetIdTag} 失敗，{FailedBackoffMs / 1000} 秒內視同沒有要求：" + e.ToStringFull());
-            }
         }
 
         return 0;

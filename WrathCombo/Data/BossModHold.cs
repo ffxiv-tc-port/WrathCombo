@@ -156,11 +156,8 @@ internal static class BossModHold
             mode = ModeNormal;
             why = _blockedWhy = "BossMod(Reborn) 沒有 Hints.SpecialModeType／SpecialModeIn 端點（版本太舊或尚未就緒）";
             _queryBlockedUntil = now + MissingBackoffMs;
-            if (now >= _missingLogNextAt)
-            {
-                _missingLogNextAt = now + 600_000;
+            if (LogThrottle.Due(ref _missingLogNextAt, now, 600_000))
                 PluginLog.Information($"[AutoRotation][BMR 停手] {why}，遇到停手機制（熱病、加速度炸彈等）時自動循環不會自己暫停。");
-            }
         }
         catch (Exception e)
         {
@@ -168,12 +165,9 @@ internal static class BossModHold
             mode = ModeNormal;
             why = _blockedWhy = "呼叫 BossMod(Reborn) 的停手提示失敗";
             _queryBlockedUntil = now + FailedBackoffMs;
-            if (now >= _failedLogNextAt)
-            {
-                _failedLogNextAt = now + FailedBackoffMs;
+            if (LogThrottle.Due(ref _failedLogNextAt, now, FailedBackoffMs))
                 PluginLog.Information(
                     $"[AutoRotation][BMR 停手] {why}，{FailedBackoffMs / 1000} 秒內視同沒有要求、照常出招：" + e.ToStringFull());
-            }
         }
     }
 }

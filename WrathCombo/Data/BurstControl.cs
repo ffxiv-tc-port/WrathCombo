@@ -107,9 +107,8 @@ internal static class BurstControl
         catch (Exception e)
         {
             var now = Environment.TickCount64;
-            if (now < _tickErrorLogNextAt)
+            if (!LogThrottle.Due(ref _tickErrorLogNextAt, now, 60_000))
                 return;
-            _tickErrorLogNextAt = now + 60_000;
             PluginLog.Error($"[爆發控制] 每幀快照失敗，這一幀照現行循環（60 秒內不再記）：{e}");
         }
     }
