@@ -1654,10 +1654,7 @@ namespace WrathCombo.AutoRotation
                         if (accepted)
                         {
                             LastHealAt = Environment.TickCount64 + castTime;
-                            DiagNoteFired();
-                            CastWindow.NoteCastSent(castTime);
-                            if (CastWindow.InstantRetryActive)
-                                CastWindow.NoteInstantSwap(outAct);
+                            NoteAccepted(castTime, outAct);
                         }
 
                         return accepted;
@@ -1793,10 +1790,7 @@ namespace WrathCombo.AutoRotation
 
                     if (ActionAccepted(ret))
                     {
-                        DiagNoteFired();
-                        CastWindow.NoteCastSent(castTime);
-                        if (CastWindow.InstantRetryActive)
-                            CastWindow.NoteInstantSwap(outAct);
+                        NoteAccepted(castTime, outAct);
                         if (switched)
                             DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
                         if (redirectedFrom is not null)
@@ -1937,10 +1931,7 @@ namespace WrathCombo.AutoRotation
 
                     if (accepted)
                     {
-                        DiagNoteFired();
-                        CastWindow.NoteCastSent(castTime);
-                        if (CastWindow.InstantRetryActive)
-                            CastWindow.NoteInstantSwap(outAct);
+                        NoteAccepted(castTime, outAct);
                         if (canUseTarget)
                             BossModApproach.NoteHit(actTarget!.GameObjectId);
                         if (switched)
@@ -1987,6 +1978,15 @@ namespace WrathCombo.AutoRotation
                 var blocked = CastWindow.Blocks(castMs);
                 var retrying = CastWindow.InstantRetryActive;
                 return CastWindowPolicy.Step(blocked, retrying, retrying && !blocked && RetryPickRebinds(outAct));
+            }
+
+            // 遊戲收下送出的招之後三條送招路徑共同的記錄，順序固定：不出招診斷→詠唱上限摘要→改放瞬發。
+            private static void NoteAccepted(int castMs, uint outAct)
+            {
+                DiagNoteFired();
+                CastWindow.NoteCastSent(castMs);
+                if (CastWindow.InstantRetryActive)
+                    CastWindow.NoteInstantSwap(outAct);
             }
 
             private static uint SendId(uint gameAct, uint outAct) =>
