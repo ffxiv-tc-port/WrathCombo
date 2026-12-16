@@ -20,7 +20,7 @@ namespace WrathCombo.Data;
 /// <remarks>
 ///     契約：開關關閉、不在框架執行緒、BMR 沒有危險度端點（不在／舊版／呼叫失敗）或沒有全體傷害預告＝完全照舊（呼叫端的舊判斷，預設 <c>RaidWideCasting()</c>）。
 ///     BMR 有 <c>NextMitigableRaidwide*</c> 時看「下一筆值得減傷的」那筆（低危散開不擋後面），沒有就看第一筆。
-///     有預告時只看預告：命中前 [0.8 秒＋讀條, min(持續−1, 提前量)＋讀條] 內才考慮；高全放、低不放、中與未知只放冷卻 ≤60 秒的 oGCD，
+///     有預告時只看預告：命中前 [下限, min(持續−1, 提前量)＋讀條] 內才考慮（下限：瞬發 0.8 秒、讀條＝讀條＋0.3 秒）；高全放、低不放、中與未知只放冷卻 ≤60 秒的 oGCD，
 ///     帶傷害屬性偏向的（昏亂）只在來源技能屬性對上時放；進階開關打開時中危也放大招與 GCD 盾。
 ///     只減單一屬性的（抗死，<c>only</c>）不論危險度與有沒有預告，屬性對不上一律不放；判不出屬性時由呼叫端的開關決定。
 ///     保留冷卻（開關，BMR 有 <c>NextHighRaidwideIn</c> 才生效）：非高危的這一發要放時，若下一次高危落在這一發之後、冷卻轉好之前，改成不放。
@@ -46,6 +46,7 @@ internal static class RaidwideMitigationPolicy
     }
 
     internal const float MinLeadSeconds = 0.8f;
+    internal const float CastMinLeadSeconds = 0.3f;
     internal const float CheapCooldownSeconds = 60f;
 
     #region 純函式
@@ -71,7 +72,7 @@ internal static class RaidwideMitigationPolicy
     internal static bool InWindow(float secondsToHit, float durationSeconds, float castSeconds, float leadSeconds)
     {
         var cast = Math.Max(0f, castSeconds);
-        var tmin = MinLeadSeconds + cast;
+        var tmin = cast > 0f ? CastMinLeadSeconds + cast : MinLeadSeconds;
         var tmax = Math.Min(durationSeconds - 1f, leadSeconds) + cast;
         return secondsToHit >= tmin && secondsToHit <= tmax;
     }
