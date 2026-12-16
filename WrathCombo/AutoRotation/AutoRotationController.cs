@@ -1849,8 +1849,10 @@ namespace WrathCombo.AutoRotation
                     actTarget = allysTarget;
                 }
                 // 單體詠唱的目標活不過這一發：只換這一發送出的目標（下面的檢查都對它算），玩家選中的目標照舊是 target。
+                // 移動中（沒有 Orbwalker 接手）詠唱反正會被下面擋下：先判掉，不做候選掃描的視線射線。
                 IGameObject? dyingFrom = null;
                 if (mode is DPSRotationMode && !switched && redirectedFrom is null && ReferenceEquals(actTarget, target) &&
+                    !(TimeMoving.TotalMilliseconds > 0 && !(cfg.OrbwalkerIntegration && OrbwalkerIPC.CanOrbwalk)) &&
                     CastRetarget.ActionTargetOverride(outAct, target) is { } longerLived)
                 {
                     dyingFrom = target;

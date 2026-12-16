@@ -8,6 +8,7 @@ using ECommons.DalamudServices;
 using ECommons.GameFunctions;
 using ECommons.Logging;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Fate;
 using WrathCombo.AutoRotation;
 using WrathCombo.Core;
 using WrathCombo.Data.Conflicts;
@@ -21,7 +22,7 @@ using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 namespace WrathCombo.Data;
 
 /// <summary>
-///     自動循環（單體預設、輸出模式）對活不過這一發的目標起詠唱時，這一發改送給附近已開打、活得比較久、
+///     自動循環（單體預設、輸出模式）對活不過這一發的目標起詠唱時，這一發改送給附近正在打我方、活得比較久、自動循環本來就會選、
 ///     BossMod(Reborn) 沒標「不要打」的敵人；判斷見 <see cref="CastRetargetPolicy" />。
 /// </summary>
 /// <remarks>
@@ -46,6 +47,7 @@ internal static class CastRetarget
     private static long _sentLogNextAt;
     private static float _lastTargetTtk;
     private static float _lastCastSeconds;
+    private static float _lastRadius;
 
     /// <summary> 自動循環送 <paramref name="actionId" /> 給 <paramref name="target" /> 之前問：要改打的敵人；不換＝null。 </summary>
     /// <remarks> 回傳的是共用包裝，只可在同一幀內當場使用。 </remarks>
@@ -63,28 +65,53 @@ internal static class CastRetarget
             Forbidden() is not { } forbidden)
             return null;
 
+        if (Svc.Objects.LocalPlayer is not { } me)
+            return null;
+        Span<ulong> party = stackalloc ulong[8];
+        var partyCount = 0;
+        foreach (var m in GetPartyMembers())
+            if (partyCount < party.Length)
+                party[partyCount++] = m.GameObjectId;
+        var radius = CastRetargetPolicy.RadiusFor(AutoRotationController.cfg.DPSSettings.MaxDistance);
+        var scope = new CastRetargetPolicy.Scope(radius, MyFateId(), me.GameObjectId, party[..partyCount]);
+
+        // 便宜的條件先過，才算視線與射程（每隻一次射線）。
+        bool? anyPriority = null;
         var n = 0;
         foreach (var o in Svc.Objects)
         {
             if (n >= MaxCandidates)
                 break;
-            if (o is not IBattleNpc c || c.EntityId == target.EntityId || c.IsDead || !c.IsTargetable || !c.IsHostile() ||
-                Service.Configuration.IgnoredNPCs.ContainsKey(c.BaseId))
-                continue;
-            var distance = GetTargetDistance(c);
-            if (distance > CastRetargetPolicy.SearchRadius || !InActionRange(actionId, c) || !IsInLineOfSight(c) ||
-                !ActionManager.CanUseActionOnTarget(actionId, (GameObjectStruct*)c.Address))
+            if (o is not IBattleNpc c || c.EntityId == target.EntityId || c.IsDead)
                 continue;
             var known = TimeToKill.TryGetSeconds(c, out var ttk);
-            Candidates[n++] = new(c.EntityId, DeepDungeonPullSafety.IsEngaged(c), known, ttk, distance);
+            var cand = new CastRetargetPolicy.Candidate(c.EntityId, DeepDungeonPullSafety.IsEngaged(c), known, ttk,
+                GetTargetDistance(c), c.Struct()->FateId, c.TargetObjectId, false);
+            if (!CastRetargetPolicy.CandidateOk(cand, castSeconds, forbidden, scope))
+                continue;
+            anyPriority ??= AutoRotationController.DPSTargeting.AnyPriority();
+            if (!AutoRotationController.DPSTargeting.InBaseSelection(c, anyPriority.Value) || !InActionRange(actionId, c) ||
+                !ActionManager.CanUseActionOnTarget(actionId, (GameObjectStruct*)c.Address))
+                continue;
+            Candidates[n++] = cand with { Attackable = true };
         }
 
-        var pick = CastRetargetPolicy.Pick(single, castSeconds, true, targetTtk, forbidden, Candidates.AsSpan(0, n));
+        var pick = CastRetargetPolicy.Pick(single, castSeconds, true, targetTtk, forbidden, Candidates.AsSpan(0, n), scope);
         if (pick == 0)
             return null;
         _lastTargetTtk = targetTtk;
         _lastCastSeconds = castSeconds;
+        _lastRadius = radius;
         return Svc.Objects.SearchByEntityId(pick) as IBattleChara;
+    }
+
+    // 同 InFATE()（等級同步過）才算參加中；讀不到＝0。
+    private static unsafe uint MyFateId()
+    {
+        if (!InFATE())
+            return 0;
+        var fm = FateManager.Instance();
+        return fm == null || fm->CurrentFate == null ? 0u : fm->CurrentFate->FateId;
     }
 
     /// <summary> 換過目標的那一發真的送出後呼叫：記一行 Information（全域 10 秒一行）。 </summary>
@@ -96,7 +123,7 @@ internal static class CastRetarget
         _sentLogNextAt = now + SentLogIntervalMs;
         PluginLog.Information(
             $"[AutoRotation][詠唱換目標] 「{from.Name.TextValue}」(0x{from.EntityId:X}) 估計只剩 {_lastTargetTtk:f1} 秒、" +
-            $"{actionId.ActionName()} 要唸 {_lastCastSeconds:f1} 秒，這一發改打 {CastRetargetPolicy.SearchRadius:f0} 米內已開打、" +
+            $"{actionId.ActionName()} 要唸 {_lastCastSeconds:f1} 秒，這一發改打 {_lastRadius:f0} 米內正在打我方、" +
             $"活得比較久的「{to.Name.TextValue}」(0x{to.EntityId:X})；玩家選中的目標不變。{SentLogIntervalMs / 1000} 秒內不再記。");
     }
 

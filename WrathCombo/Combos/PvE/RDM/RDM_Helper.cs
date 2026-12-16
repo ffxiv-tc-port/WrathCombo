@@ -223,10 +223,10 @@ internal partial class RDM
     /// <summary>
     ///     BMR 回報的詠唱上限連 2 秒招（單體激盪／範圍赤中雷電）都唸不完，或單純移動中 GCD 已轉好（見 <see cref="RdmPolicy.MovingInstantWanted" />）時，
     ///     先用促進或即刻詠唱換瞬發；顯貴衝擊與已有的瞬發由呼叫端原本的分支處理（回 0）。都沒有＝回 0，交給自動循環擋下詠唱。
-    ///     <paramref name="allowMoving" />＝這個 GCD 接下來只剩詠唱招（單體魔續斬要放時傳 false）。
+    ///     <paramref name="allowMoving" />＝這個 GCD 接下來只剩詠唱招（單體魔續斬要放時傳 false）；<paramref name="target" />＝這一輪的目標（自動循環傳入的，沒有就看選中的）。
     ///     移動那條沿用能力技區的移動條件：促進要開「移動中」子選項、即刻詠唱跟著即刻詠唱選項。
     /// </summary>
-    internal static unsafe uint TightWindowInstantSetup(bool aoe, bool allowMoving = true)
+    internal static unsafe uint TightWindowInstantSetup(bool aoe, IGameObject? target, bool allowMoving = true)
     {
         uint shortCast = 0;
         float castSeconds = 0;
@@ -239,7 +239,8 @@ internal partial class RDM
                 FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, shortCast) / 1000f;
             tight = !RdmPolicy.CastFits(w, castSeconds);
         }
-        var moving = allowMoving && RdmPolicy.MovingInstantWanted(IsMoving(), TimeMoving.TotalMilliseconds, RemainingGCD);
+        var moving = allowMoving && RdmPolicy.MovingInstantWanted(IsMoving(), TimeMoving.TotalMilliseconds, RemainingGCD,
+            InCombat(), (target ?? CurrentTarget) is { } t && t.IsHostile());
         if (!tight && !moving)
             return 0;
 

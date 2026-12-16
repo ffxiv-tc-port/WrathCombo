@@ -362,7 +362,7 @@ internal partial class RDM : Caster
             // 近戰外魔元快滿：在硬詠唱前用魔續斬，接下來的詠唱就不會溢出。
             var repriseOvercap = IsEnabled(CustomComboPreset.RDM_ST_Reprise_Overcap) && ShouldRepriseForOvercap(manaLevel);
 
-            if (TightWindowInstantSetup(false, allowMoving: !repriseOvercap) is var stSetup and not 0)
+            if (TightWindowInstantSetup(false, OptionalTarget, allowMoving: !repriseOvercap) is var stSetup and not 0)
                 return stSetup;
 
             if (repriseOvercap)
@@ -503,7 +503,7 @@ internal partial class RDM : Caster
             if (CanGrandImpact) 
                 return GrandImpact;
 
-            if (TightWindowInstantSetup(true) is var aoeSetup and not 0)
+            if (TightWindowInstantSetup(true, OptionalTarget) is var aoeSetup and not 0)
                 return aoeSetup;
             
             // 沒有瞬發時一律退回 2 秒招，不管「赤中雷電／勁風」選項：回散碎／衝擊原 ID＝硬唱 5 秒。

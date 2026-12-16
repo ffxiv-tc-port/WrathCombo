@@ -123,9 +123,10 @@ internal static class RdmPolicy
     /// <summary>
     ///     移動中、GCD 已轉好（能力技區的「移動中促進／即刻」此時進不去）且移動滿 <see cref="MovingInstantMinMs" />：
     ///     這個 GCD 只剩詠唱招時改在 GCD 區挑瞬發，不必等 BMR 回報唸不完。
+    ///     只在戰鬥中而且有敵對目標時：戰鬥外跑步或沒目標時 GCD 恆轉好，不可把促進當成空放。
     /// </summary>
-    internal static bool MovingInstantWanted(bool moving, double movingMs, float remainingGcd) =>
-        moving && movingMs >= MovingInstantMinMs && remainingGcd <= 0;
+    internal static bool MovingInstantWanted(bool moving, double movingMs, float remainingGcd, bool inCombat, bool hostileTarget) =>
+        inCombat && hostileTarget && moving && movingMs >= MovingInstantMinMs && remainingGcd <= 0;
 
     /// <summary> 唸得完嗎：不知道上限（<see langword="null" />）＝唸得完。 </summary>
     internal static bool CastFits(float? maxCastSeconds, float castSeconds) =>
