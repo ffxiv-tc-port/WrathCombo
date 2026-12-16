@@ -245,6 +245,13 @@ internal sealed class BossModIPC(
     /// <remarks> 呼叫端 <c>BossModAoeAvoid</c> 攔所有例外並退避，失敗一律當沒有標記。 </remarks>
     internal Func<ulong[]> AoeAvoidTargets => _aoeAvoidTargets;
 
+    /// <summary>
+    ///     <c>BossMod.Hints.ForbiddenTargets</c>：BMR 不要選來打的敵人 InstanceID（＝EntityId；優先度 ≤ Undesirable，含還沒跟我方開打的）。
+    ///     原始委派，不吞例外。
+    /// </summary>
+    /// <remarks> 呼叫端 <c>CastRetarget</c> 攔所有例外並退避，讀不到一律不換目標。 </remarks>
+    internal Func<ulong[]> ForbiddenTargets => _forbiddenTargets;
+
     /// <summary> <c>BossMod.Hints.ShouldInterruptTargets</c> 的原始委派（不吞例外，失敗與「沒有標記」才分得開）。 </summary>
     /// <remarks> 呼叫端 <c>DeepDungeonInterruptFilter</c> 攔所有例外並退避，失敗一律照舊全打。 </remarks>
     internal Func<ulong[]> ShouldInterruptTargetsQuery => _shouldInterruptTargets;
@@ -440,6 +447,9 @@ internal sealed class BossModIPC(
     // 明寫 None：端點不存在（舊版 BMR）要擲 IpcNotReadyError，呼叫端才分得出來並退避。
     [EzIPC("BossMod.Hints.AoeAvoidTargets", false, wrapper: SafeWrapper.None)]
     private readonly Func<ulong[]> _aoeAvoidTargets = null!;
+
+    [EzIPC("BossMod.Hints.ForbiddenTargets", false, wrapper: SafeWrapper.None)]
+    private readonly Func<ulong[]> _forbiddenTargets = null!;
 
     [EzIPC("BossMod.Hints.NextRaidwideDamageIn", false)]
     private readonly Func<float> _nextRaidwideDamageIn = null!;

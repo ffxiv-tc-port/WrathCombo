@@ -107,15 +107,25 @@ internal static class RdmPolicy
 
     /// <summary>
     ///     唸不完詠唱時挑瞬發的順序：顯貴衝擊 → 已有的瞬發（連續魔法下的詠唱招本來就瞬發）→ 促進 → 即刻詠唱；都沒有＝不挑，
-    ///     交給自動循環擋下詠唱。即刻詠唱是否可用由呼叫端決定（有隊友倒地時留給復活）。
+    ///     交給自動循環擋下詠唱。<paramref name="allyDown" />＝有隊友倒地：即刻詠唱留給復活。
     /// </summary>
     internal static TightWindowPick PickForTightWindow(bool grandImpact, bool hasInstant, bool accelerationReady,
-        bool swiftcastReady) =>
+        bool swiftcastReady, bool allyDown) =>
         grandImpact ? TightWindowPick.GrandImpact :
         hasInstant ? TightWindowPick.Instant :
         accelerationReady ? TightWindowPick.Acceleration :
-        swiftcastReady ? TightWindowPick.Swiftcast :
+        swiftcastReady && !allyDown ? TightWindowPick.Swiftcast :
         TightWindowPick.None;
+
+    /// <summary> 單純移動也要在 GCD 區換瞬發的最短移動時間：碎步不吃掉促進。 </summary>
+    internal const double MovingInstantMinMs = 300;
+
+    /// <summary>
+    ///     移動中、GCD 已轉好（能力技區的「移動中促進／即刻」此時進不去）且移動滿 <see cref="MovingInstantMinMs" />：
+    ///     這個 GCD 只剩詠唱招時改在 GCD 區挑瞬發，不必等 BMR 回報唸不完。
+    /// </summary>
+    internal static bool MovingInstantWanted(bool moving, double movingMs, float remainingGcd) =>
+        moving && movingMs >= MovingInstantMinMs && remainingGcd <= 0;
 
     /// <summary> 唸得完嗎：不知道上限（<see langword="null" />）＝唸得完。 </summary>
     internal static bool CastFits(float? maxCastSeconds, float castSeconds) =>

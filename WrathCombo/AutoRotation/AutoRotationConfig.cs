@@ -33,6 +33,8 @@ namespace WrathCombo.AutoRotation
         public bool BossModCastWindow = true;
         // 射程不足或看不到目標時請 BossMod(Reborn) 的 AI 帶到可施放的位置；見 Data/BossModApproach.cs。
         public bool BossModApproach = true;
+        // 單體詠唱的目標活不過這一發時，這一發改打附近活得比較久的敵人；見 Data/CastRetarget.cs。
+        public bool CastRetargetDying = true;
         // DailyDuty 通緝令自動開打要求的那一隻可在戰鬥外出手；見 Services/IPC_Subscriber/DailyDuty.cs。
         public bool BypassDailyDutyHunt = true;
     }

@@ -359,11 +359,13 @@ internal partial class RDM : Caster
             if (CanGrandImpact) 
                 return GrandImpact;
 
-            if (TightWindowInstantSetup(false) is var stSetup and not 0)
+            // 近戰外魔元快滿：在硬詠唱前用魔續斬，接下來的詠唱就不會溢出。
+            var repriseOvercap = IsEnabled(CustomComboPreset.RDM_ST_Reprise_Overcap) && ShouldRepriseForOvercap(manaLevel);
+
+            if (TightWindowInstantSetup(false, allowMoving: !repriseOvercap) is var stSetup and not 0)
                 return stSetup;
 
-            // 近戰外魔元快滿：在硬詠唱前用魔續斬，接下來的詠唱就不會溢出。
-            if (IsEnabled(CustomComboPreset.RDM_ST_Reprise_Overcap) && ShouldRepriseForOvercap(manaLevel))
+            if (repriseOvercap)
                 return EnchantedReprise;
 
             if (IsEnabled(CustomComboPreset.RDM_ST_FireStone))

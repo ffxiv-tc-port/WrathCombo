@@ -1848,6 +1848,14 @@ namespace WrathCombo.AutoRotation
                     redirectedFrom = target;
                     actTarget = allysTarget;
                 }
+                // 單體詠唱的目標活不過這一發：只換這一發送出的目標（下面的檢查都對它算），玩家選中的目標照舊是 target。
+                IGameObject? dyingFrom = null;
+                if (mode is DPSRotationMode && !switched && redirectedFrom is null && ReferenceEquals(actTarget, target) &&
+                    CastRetarget.ActionTargetOverride(outAct, target) is { } longerLived)
+                {
+                    dyingFrom = target;
+                    actTarget = longerLived;
+                }
 
                 var canUseSelf = NIN.MudraSigns.Contains(outAct)
                     ? target is not null && target.IsHostile()
@@ -1937,6 +1945,8 @@ namespace WrathCombo.AutoRotation
                             DiagDrucholeSwitch(outAct, actTarget, selectedTarget);
                         if (redirectedFrom is not null)
                             DiagAllyRedirect(outAct, redirectedFrom, actTarget);
+                        if (dyingFrom is not null)
+                            CastRetarget.NoteSent(outAct, dyingFrom, actTarget!);
                     }
                     else
                         DiagSt(diag, NoActStOutcome.Transient);

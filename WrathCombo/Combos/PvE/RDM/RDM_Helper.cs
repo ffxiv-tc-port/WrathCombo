@@ -215,28 +215,42 @@ internal partial class RDM
 
     #region BossMod(Reborn) 詠唱上限：唸不完先挑瞬發、快要動身不開近戰（跟自動循環的「唸不完不起詠唱」同一個開關）
 
-    private static long _tightLogNextAt, _meleeHoldLogNextAt;
+    private static long _tightLogNextAt, _meleeHoldLogNextAt, _movingLogNextAt;
+
+    // 同 CanInstantCD 但不看鼓勵：鼓勵中站著不放是刻意的，移動空轉不是同一件事。
+    private static bool CanInstantWhileMoving => !InCombo && !HasSwiftcast && !CanGrandImpact && !HasDualcast && !HasAccelerate;
 
     /// <summary>
-    ///     BMR 回報的詠唱上限連 2 秒招（單體激盪／範圍赤中雷電）都唸不完時，先用促進或即刻詠唱換瞬發；
-    ///     顯貴衝擊與已有的瞬發由呼叫端原本的分支處理（回 0）。都沒有＝回 0，交給自動循環擋下詠唱。
+    ///     BMR 回報的詠唱上限連 2 秒招（單體激盪／範圍赤中雷電）都唸不完，或單純移動中 GCD 已轉好（見 <see cref="RdmPolicy.MovingInstantWanted" />）時，
+    ///     先用促進或即刻詠唱換瞬發；顯貴衝擊與已有的瞬發由呼叫端原本的分支處理（回 0）。都沒有＝回 0，交給自動循環擋下詠唱。
+    ///     <paramref name="allowMoving" />＝這個 GCD 接下來只剩詠唱招（單體魔續斬要放時傳 false）。
+    ///     移動那條沿用能力技區的移動條件：促進要開「移動中」子選項、即刻詠唱跟著即刻詠唱選項。
     /// </summary>
-    internal static unsafe uint TightWindowInstantSetup(bool aoe)
+    internal static unsafe uint TightWindowInstantSetup(bool aoe, bool allowMoving = true)
     {
-        if (CastWindow.Seconds() is not { } window)
-            return 0;
-        var shortCast = aoe && LevelChecked(Verthunder2) ? Verthunder2 : OriginalHook(Jolt);
-        var castSeconds = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetAdjustedCastTime(
-            FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, shortCast) / 1000f;
-        if (RdmPolicy.CastFits(window, castSeconds))
+        uint shortCast = 0;
+        float castSeconds = 0;
+        var tight = false;
+        var window = CastWindow.Seconds();
+        if (window is { } w)
+        {
+            shortCast = aoe && LevelChecked(Verthunder2) ? Verthunder2 : OriginalHook(Jolt);
+            castSeconds = FFXIVClientStructs.FFXIV.Client.Game.ActionManager.GetAdjustedCastTime(
+                FFXIVClientStructs.FFXIV.Client.Game.ActionType.Action, shortCast) / 1000f;
+            tight = !RdmPolicy.CastFits(w, castSeconds);
+        }
+        var moving = allowMoving && RdmPolicy.MovingInstantWanted(IsMoving(), TimeMoving.TotalMilliseconds, RemainingGCD);
+        if (!tight && !moving)
             return 0;
 
+        var accelMoving = moving && CanInstantWhileMoving &&
+                          IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Acceleration_Movement : CustomComboPreset.RDM_ST_Acceleration_Movement);
         var accel = IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Acceleration : CustomComboPreset.RDM_ST_Acceleration) &&
-                    LevelChecked(Acceleration) && HasCharges(Acceleration) && CanInstantCD;
-        // 有隊友倒地時即刻詠唱留給復活。
+                    LevelChecked(Acceleration) && HasCharges(Acceleration) && (tight && CanInstantCD || accelMoving);
         var swift = IsEnabled(aoe ? CustomComboPreset.RDM_AoE_Swiftcast : CustomComboPreset.RDM_ST_Swiftcast) &&
-                    Role.CanSwiftcast() && CanInstantCD && SimpleTarget.AnyDeadPartyMember is null;
-        var pick = RdmPolicy.PickForTightWindow(CanGrandImpact, CanInstantCast, accel, swift);
+                    Role.CanSwiftcast() && (tight && CanInstantCD || moving && CanInstantWhileMoving);
+        var pick = RdmPolicy.PickForTightWindow(CanGrandImpact, CanInstantCast, accel, swift,
+            swift && SimpleTarget.AnyDeadPartyMember is not null);
         uint result = pick switch
         {
             RdmPolicy.TightWindowPick.Acceleration => Acceleration,
@@ -244,12 +258,18 @@ internal partial class RDM
             _ => 0,
         };
         var now = Environment.TickCount64;
-        if (pick != RdmPolicy.TightWindowPick.GrandImpact && pick != RdmPolicy.TightWindowPick.Instant && now >= _tightLogNextAt)
+        if (tight && pick != RdmPolicy.TightWindowPick.GrandImpact && pick != RdmPolicy.TightWindowPick.Instant && now >= _tightLogNextAt)
         {
             _tightLogNextAt = now + 10_000;
             PluginLog.Information(
                 $"[WrathCombo][赤魔節奏] BossMod(Reborn) 回報只能再唸 {window:f2} 秒（{shortCast.ActionName()} 要 {castSeconds:f2} 秒）：" +
                 (result != 0 ? $"先放 {result.ActionName()} 換瞬發" : "沒有可換瞬發的技能，詠唱交給自動循環擋下"));
+        }
+        else if (!tight && result != 0 && now >= _movingLogNextAt)
+        {
+            _movingLogNextAt = now + 10_000;
+            PluginLog.Information(
+                $"[WrathCombo][赤魔節奏] 移動中 GCD 已轉好（已移動 {TimeMoving.TotalSeconds:f1} 秒），這個 GCD 只剩詠唱招：先放 {result.ActionName()} 換瞬發");
         }
         return result;
     }

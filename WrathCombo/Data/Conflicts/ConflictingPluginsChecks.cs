@@ -168,6 +168,9 @@ public static class ConflictingPluginsChecks
         /// <inheritdoc cref="BossModIPC.AoeAvoidTargets" />
         internal Func<ulong[]> AoeAvoidQuery => IPC.AoeAvoidTargets;
 
+        /// <inheritdoc cref="BossModIPC.ForbiddenTargets" />
+        internal Func<ulong[]> ForbiddenTargetsQuery => IPC.ForbiddenTargets;
+
         /// <inheritdoc cref="BossModIPC.ShouldInterruptTargetsQuery" />
         internal Func<ulong[]> InterruptQuery => IPC.ShouldInterruptTargetsQuery;
 

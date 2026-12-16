@@ -378,6 +378,10 @@ namespace WrathCombo.Window.Tabs
 
                 ImGuiComponents.HelpMarker("Normally, Auto-rotation will only target an enemy if the next action it would fire needs a target. This will change the behaviour so it will always select the target regardless of what the action can target.".Loc());
 
+                changed |= ImGui.Checkbox("Send a Cast Meant for a Dying Enemy to Another Enemy".Loc(), ref cfg.CastRetargetDying);
+
+                ImGuiComponents.HelpMarker("When Auto-Rotation is about to start a single-target cast on an enemy that, judging by how fast its HP has been dropping, will die before the cast finishes, it sends that one cast to the nearest other enemy within 25 yalms that is already in combat and expected to live longer. This means the cast hits an enemy you did not select; your selected target itself stays the same.\nOnly when BossMod (Reborn) can tell which enemies must not be attacked, and never onto one of those. Instant actions are not affected. If there is no estimate or no suitable enemy, the cast goes to your target as usual.\n\nDefault: On".Loc());
+
                 changed |= ImGui.Checkbox("Deep Dungeons: Ask BossMod (Reborn) Before Pulling".Loc(), ref cfg.DeepDungeonPullSafety);
 
                 ImGuiComponents.HelpMarker("In deep dungeons, before Auto-Rotation attacks an enemy that is not in combat yet (including enemies caught in an AoE), it asks BossMod (Reborn) whether that would pull too many enemies at once. If it says so, Auto-Rotation attacks an enemy already in combat instead, or holds that attack (with Manual targeting your target is never changed).\nActions you press yourself are never blocked. If BossMod (Reborn) is not loaded or cannot answer, Auto-Rotation attacks as usual.\n\nDefault: On".Loc());
