@@ -232,7 +232,9 @@ internal partial class SCH
     }
     internal static bool RaidwideSuccor()
     {
+        // 剛送出的士氣高揚之策護盾還沒落地；JustUsed 放在 Due 前，免得飛行中的那發被記成新的團減決定。
         return IsEnabled(CustomComboPreset.SCH_Raidwide_Succor) && ActionReady(OriginalHook(Succor)) && ShieldCheck &&
+               !JustUsed(OriginalHook(Succor)) &&
                MitPolicy.Due(OriginalHook(Succor), 30f, castSeconds: GetActionCastTime(OriginalHook(Succor)));
     }
     internal static bool RaidwideRecitation()
@@ -317,11 +319,13 @@ internal partial class SCH
     internal static int GetMatchingConfigST(int i, IGameObject? OptionalTarget, out uint action, out bool enabled)
     {
         IGameObject? healTarget = OptionalTarget ?? SimpleTarget.Stack.AllyToHeal;
+        // 鼓舞要等效果落地才出現；剛對同一人送出過鼓舞激勵之策就當已有盾。賢者盾任一在身就不蓋。
         bool ShieldCheck = !Config.SCH_ST_Heal_AldoquimOpts[0] || 
-                           !HasStatusEffect(Buffs.Galvanize, healTarget, true) || 
+                           !HasStatusEffect(Buffs.Galvanize, healTarget, true) &&
+                           !JustUsedOn(OriginalHook(Adloquium), healTarget) || 
                            HasStatusEffect(Buffs.EmergencyTactics);
         bool SageShieldCheck = !Config.SCH_ST_Heal_AldoquimOpts[1] ||
-                               !HasStatusEffect(SGE.Buffs.EukrasianDiagnosis, healTarget, true) || 
+                               !HasStatusEffect(SGE.Buffs.EukrasianDiagnosis, healTarget, true) &&
                                !HasStatusEffect(SGE.Buffs.EukrasianPrognosis, healTarget, true) ||
                                HasStatusEffect(Buffs.EmergencyTactics);
         bool EmergencyAdlo = Config.SCH_ST_Heal_AldoquimOpts[2] && ActionReady(EmergencyTactics) &&
