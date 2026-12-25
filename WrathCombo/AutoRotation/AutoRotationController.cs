@@ -64,11 +64,30 @@ namespace WrathCombo.AutoRotation
 
         const float QueryRange = 30f;
 
+        // 模式以 Enum 往下傳，每傳一次就裝箱一次；同值共用一個裝箱好的物件（內容不可變，判斷照舊用型別比對）。
+        private static readonly Enum[] DpsModeBoxes = BoxAll<DPSRotationMode>();
+        private static readonly Enum[] HealerModeBoxes = BoxAll<HealerRotationMode>();
+
+        private static Enum[] BoxAll<T>() where T : struct, Enum
+        {
+            var values = Enum.GetValues<T>();
+            var boxes = new Enum[values.Length];
+            for (var i = 0; i < values.Length; i++)
+                boxes[i] = values[i];
+            return boxes;
+        }
+
+        private static Enum Boxed(DPSRotationMode m) =>
+            (uint)m < (uint)DpsModeBoxes.Length && DpsModeBoxes[(int)m] is DPSRotationMode b && b == m ? DpsModeBoxes[(int)m] : m;
+
+        private static Enum Boxed(HealerRotationMode m) =>
+            (uint)m < (uint)HealerModeBoxes.Length && HealerModeBoxes[(int)m] is HealerRotationMode b && b == m ? HealerModeBoxes[(int)m] : m;
+
         static Func<WrathPartyMember, bool> RezQuery => x =>
             x.BattleChara is not null &&
             x.BattleChara.IsDead &&
             x.BattleChara.IsTargetable &&
-            (cfg.HealerSettings.AutoRezOutOfParty || GetPartyMembers().Any(y => y.GameObjectId == x.BattleChara.GameObjectId)) &&
+            (cfg.HealerSettings.AutoRezOutOfParty || PartyHasObjectOf(GetPartyMembers(), x)) &&
             GetTargetDistance(x.BattleChara) <= QueryRange &&
             !RaiseStatuses.HasAny(x.BattleChara, RaiseStatuses.Transcendent) && // Transcendent Effect
             !RaiseStatuses.HasAny(x.BattleChara, RaiseStatuses.Raised) && // Raise Effect
@@ -77,6 +96,15 @@ namespace WrathCombo.AutoRotation
             !(Service.Configuration.RotationConfig.HealerSettings.AutoRezSkipLimitedRaise &&
               RezThrottle.SkipLimitedRaise(x.BattleChara, "自動復活")) &&
             !RezThrottle.Skip(x);
+
+        // 寫成 lambda 會捕獲 x，RezQuery 每問一個人就配置一個閉包；比對式照舊每個隊員重讀一次。
+        private static bool PartyHasObjectOf(List<WrathPartyMember> party, WrathPartyMember x)
+        {
+            foreach (var y in party)
+                if (y.GameObjectId == x.BattleChara.GameObjectId)
+                    return true;
+            return false;
+        }
 
         public static bool LockedST
         {
@@ -690,7 +718,7 @@ namespace WrathCombo.AutoRotation
                 return false;
             }
 
-            var target = AutoRotationHelper.GetSingleTarget(cfg.DPSRotationMode);
+            var target = AutoRotationHelper.GetSingleTarget(Boxed(cfg.DPSRotationMode));
             if (target is null)
             {
                 NoteEngage(EngageGateNote.NoTarget);
@@ -851,7 +879,7 @@ namespace WrathCombo.AutoRotation
 
             // Healer logic
             bool isHealer = Player.Object.GetRole() is CombatRole.Healer;
-            var healTarget = isHealer ? AutoRotationHelper.GetSingleTarget(cfg.HealerRotationMode) : null;
+            var healTarget = isHealer ? AutoRotationHelper.GetSingleTarget(Boxed(cfg.HealerRotationMode)) : null;
 
             bool aoeheal = isHealer
                 && HealerTargeting.CanAoEHeal()
@@ -1208,7 +1236,7 @@ namespace WrathCombo.AutoRotation
                 if (Player.Job is Job.RDM && resSpell == RDM.Verraise && RdmPolicyOn(out var reserve, out var emergency, out var priority))
                     return !SelfAtRiskForRez() && RdmRez(resSpell, now, reserve, emergency, priority);
 
-                if (DeadPeople.Where(RezQuery).FindFirst(x => x is not null, out var member))
+                if (FirstRezTarget() is { } member)
                 {
                     if (SelfAtRiskForRez())
                         return false;
@@ -1247,6 +1275,15 @@ namespace WrathCombo.AutoRotation
             }
 
             return false;
+        }
+
+        // 同 DeadPeople.Where(RezQuery).FindFirst(x => x is not null)，不配置列舉器。
+        private static WrathPartyMember? FirstRezTarget()
+        {
+            foreach (var x in DeadPeople)
+                if (RezQuery(x) && x is not null)
+                    return x;
+            return null;
         }
 
         // 赤魔挑人的暫存（每次重建、不跨幀保存物件）；只在框架執行緒用。
@@ -1515,7 +1552,7 @@ namespace WrathCombo.AutoRotation
 
         private static bool AutomateDPS(CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
         {
-            var mode = cfg.DPSRotationMode;
+            var mode = Boxed(cfg.DPSRotationMode);
             if (attributes.AutoAction!.IsAoE)
             {
                 return AutoRotationHelper.ExecuteAoE(mode, preset, attributes, gameAct);
@@ -1528,7 +1565,7 @@ namespace WrathCombo.AutoRotation
 
         private static bool AutomateTanking(CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
         {
-            var mode = cfg.DPSRotationMode;
+            var mode = Boxed(cfg.DPSRotationMode);
             if (attributes.AutoAction!.IsAoE)
             {
                 return AutoRotationHelper.ExecuteAoE(mode, preset, attributes, gameAct);
@@ -1541,7 +1578,7 @@ namespace WrathCombo.AutoRotation
 
         private static bool AutomateHealing(CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
         {
-            var mode = cfg.HealerRotationMode;
+            var mode = Boxed(cfg.HealerRotationMode);
             if (Player.Object.IsCasting()) return false;
             if (Environment.TickCount64 < LastHealAt + 1200) return false;
 
@@ -1665,7 +1702,7 @@ namespace WrathCombo.AutoRotation
                 {
 
                     var manualTarget = !cfg.DPSSettings.AoEIgnoreManual && cfg.DPSRotationMode == DPSRotationMode.Manual;
-                    var target = manualTarget ? Svc.Targets.Target : DPSTargeting.BaseSelection.MaxBy(x => DeepDungeonAoeSpare.ThresholdCount(OriginalHook(gameAct), x));
+                    var target = manualTarget ? Svc.Targets.Target : MostAoeTargets(gameAct);
 
                     // 總閘門的 CombatBypass 不看目標；FATE 繞過要這一招的目標本身是 FATE 怪。
                     if (cfg.InCombatOnly && NotInCombat && !CombatBypassFor(target))
@@ -1803,6 +1840,10 @@ namespace WrathCombo.AutoRotation
                 }
                 return false;
             }
+
+            // 拆出來：lambda 捕獲 gameAct 會讓 ExecuteAoE 每次一進入就配置閉包（治療與手動模式也付）。
+            private static IGameObject? MostAoeTargets(uint gameAct) =>
+                DPSTargeting.BaseSelection.MaxBy(x => DeepDungeonAoeSpare.ThresholdCount(OriginalHook(gameAct), x));
 
             public static bool ExecuteST(Enum mode, CustomComboPreset preset, Presets.PresetAttributes attributes, uint gameAct)
             {
@@ -2275,46 +2316,61 @@ namespace WrathCombo.AutoRotation
                 }
                 return null;
             }
+            // 自動循環每一輪都跑：不用 LINQ（Where／OrderBy 每次各配置一個列舉器）。
+            // 挑法同 OrderBy(...).FirstOrDefault()：鍵值以 float.CompareTo 比、同值取名單中較前面的。
             internal static IGameObject? GetHighestCurrent()
             {
                 if (GetPartyMembers().Count == 0) return Player.Object;
-                var target = GetPartyMembers()
-                    .Where(x => !x.BattleChara.IsDead &&
-                        x.BattleChara.IsTargetable &&
-                        GetTargetDistance(x.BattleChara) <= QueryRange &&
-                        GetTargetHPPercent(x.BattleChara) <= (TargetHasRegen(x.BattleChara) ? cfg.HealerSettings.SingleTargetRegenHPP : cfg.HealerSettings.SingleTargetHPP) &&
-                        IsInLineOfSight(x.BattleChara))
-                    .OrderByDescending(x => GetTargetHPPercent(x.BattleChara)).FirstOrDefault();
+                WrathPartyMember? target = null;
+                float best = 0;
+                foreach (var x in GetPartyMembers())
+                {
+                    if (!SingleHealCandidate(x)) continue;
+                    var hp = GetTargetHPPercent(x.BattleChara);
+                    if (target is null || best.CompareTo(hp) < 0)
+                    {
+                        target = x;
+                        best = hp;
+                    }
+                }
                 return target?.BattleChara;
             }
 
             internal static IGameObject? GetLowestCurrent()
             {
                 if (GetPartyMembers().Count == 0) return Player.Object;
-                var target = GetPartyMembers()
-                    .Where(x => !x.BattleChara.IsDead &&
-                        x.BattleChara.IsTargetable &&
-                        GetTargetDistance(x.BattleChara) <= QueryRange &&
-                        GetTargetHPPercent(x.BattleChara) <= (TargetHasRegen(x.BattleChara) ? cfg.HealerSettings.SingleTargetRegenHPP : cfg.HealerSettings.SingleTargetHPP) &&
-                        IsInLineOfSight(x.BattleChara))
-                    .OrderBy(x => GetTargetHPPercent(x.BattleChara)).FirstOrDefault();
+                WrathPartyMember? target = null;
+                float best = 0;
+                foreach (var x in GetPartyMembers())
+                {
+                    if (!SingleHealCandidate(x)) continue;
+                    var hp = GetTargetHPPercent(x.BattleChara);
+                    if (target is null || hp.CompareTo(best) < 0)
+                    {
+                        target = x;
+                        best = hp;
+                    }
+                }
                 return target?.BattleChara;
             }
 
+            private static bool SingleHealCandidate(WrathPartyMember x) =>
+                !x.BattleChara.IsDead &&
+                x.BattleChara.IsTargetable &&
+                GetTargetDistance(x.BattleChara) <= QueryRange &&
+                GetTargetHPPercent(x.BattleChara) <= (TargetHasRegen(x.BattleChara) ? cfg.HealerSettings.SingleTargetRegenHPP : cfg.HealerSettings.SingleTargetHPP) &&
+                IsInLineOfSight(x.BattleChara);
+
+            // outAct 不進 lambda：被捕獲的參數會讓閉包在方法入口就配置。
             internal static bool CanAoEHeal(uint outAct = 0)
             {
                 int memberCount;
                 try
                 {
-                    var members = GetPartyMembers()
-                        .Where(x => x.BattleChara is not null &&
-                            !x.BattleChara.IsDead &&
-                            x.BattleChara.IsTargetable &&
-                            (outAct == 0
-                                ? GetTargetDistance(x.BattleChara) <= 15f
-                                : InActionRange(outAct, x.BattleChara)) &&
-                            GetTargetHPPercent(x.BattleChara) <= cfg.HealerSettings.AoETargetHPP);
-                    memberCount = members.Count();
+                    memberCount = 0;
+                    foreach (var x in GetPartyMembers())
+                        if (AoEHealCandidate(x, outAct))
+                            memberCount++;
                 }
                 catch { memberCount = 0; }
 
@@ -2323,6 +2379,15 @@ namespace WrathCombo.AutoRotation
 
                 return true;
             }
+
+            private static bool AoEHealCandidate(WrathPartyMember x, uint outAct) =>
+                x.BattleChara is not null &&
+                !x.BattleChara.IsDead &&
+                x.BattleChara.IsTargetable &&
+                (outAct == 0
+                    ? GetTargetDistance(x.BattleChara) <= 15f
+                    : InActionRange(outAct, x.BattleChara)) &&
+                GetTargetHPPercent(x.BattleChara) <= cfg.HealerSettings.AoETargetHPP;
 
             private static bool TargetHasRegen(IGameObject? target)
             {

@@ -480,28 +480,63 @@ internal static class SimpleTarget
         var action = ActionSheet[dotAction];
         // 擴散只挑已開打的怪（換目標發生在送出那一刻，不經過深宮開怪檢查）；目前目標照舊算，它已由自動循環的開怪檢查問過。
         ulong mainId = CustomComboFunctions.CurrentTarget?.GameObjectId ?? 0;
-        var numberOfEnemiesInRange = Svc.Objects
-            .OfType<IBattleChara>()
-            .Count(x => x.IsHostile() && x.IsTargetable && x.IsWithinRange(15f) &&
-                        (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)));
+        // 治療職業的範圍輸出連段每一輪都會走到：不用 LINQ（OfType／Where／OrderBy 與捕獲參數的閉包每次都配置）。
+        // 挑法同 OrderBy(剩餘秒數).ThenByDescending(血量比例).FirstOrDefault()：同值取物件表中較前面的，
+        // 第二鍵只在第一鍵相同時才比。
+        var numberOfEnemiesInRange = 0;
+        foreach (var o in Svc.Objects)
+            if (o is IBattleChara x && x.IsHostile() && x.IsTargetable && x.IsWithinRange(15f) &&
+                (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)))
+                numberOfEnemiesInRange++;
 
         if (numberOfEnemiesInRange > maxNumberOfEnemiesInRange)
             return null;
 
-        return Svc.Objects
-            .OfType<IBattleChara>()
-            .Where(x => x.IsHostile() && x.IsTargetable &&
-                        (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)) &&
-                        x.CanUseOn(dotAction) &&
-                        x.MaxHp > 0 && x.CurrentHp * 100f / x.MaxHp > minHPPercent &&
-                        !CustomComboFunctions.JustUsedOn(dotAction, x) &&
-                        CustomComboFunctions.GetStatusEffectRemainingTime
-                            (dotDebuff, x) <= reapplyThreshold &&
-                        CustomComboFunctions.CanApplyStatus(x, dotDebuff) &&
-                        x.IsWithinRange(action.Range))
-            .OrderBy(x => CustomComboFunctions.GetStatusEffectRemainingTime(dotDebuff, x))
-            .ThenByDescending(x => (double)x.CurrentHp / x.MaxHp)
-            .FirstOrDefault();
+        IBattleChara? best = null;
+        float bestRemaining = 0;
+        double bestHpRatio = 0;
+        foreach (var o in Svc.Objects)
+        {
+            if (o is not IBattleChara x ||
+                !(x.IsHostile() && x.IsTargetable &&
+                  (x.GameObjectId == mainId || DeepDungeonPullSafety.IsEngaged(x)) &&
+                  x.CanUseOn(dotAction) &&
+                  x.MaxHp > 0 && x.CurrentHp * 100f / x.MaxHp > minHPPercent &&
+                  !CustomComboFunctions.JustUsedOn(dotAction, x) &&
+                  CustomComboFunctions.GetStatusEffectRemainingTime
+                      (dotDebuff, x) <= reapplyThreshold &&
+                  CustomComboFunctions.CanApplyStatus(x, dotDebuff) &&
+                  x.IsWithinRange(action.Range)))
+                continue;
+
+            var remaining = CustomComboFunctions.GetStatusEffectRemainingTime(dotDebuff, x);
+            if (best is null)
+            {
+                best = x;
+                bestRemaining = remaining;
+                bestHpRatio = (double)x.CurrentHp / x.MaxHp;
+                continue;
+            }
+
+            var cmp = remaining.CompareTo(bestRemaining);
+            if (cmp == 0)
+            {
+                var hpRatio = (double)x.CurrentHp / x.MaxHp;
+                if (bestHpRatio.CompareTo(hpRatio) < 0)
+                {
+                    best = x;
+                    bestHpRatio = hpRatio;
+                }
+            }
+            else if (cmp < 0)
+            {
+                best = x;
+                bestRemaining = remaining;
+                bestHpRatio = (double)x.CurrentHp / x.MaxHp;
+            }
+        }
+
+        return best;
     }
 
     #endregion

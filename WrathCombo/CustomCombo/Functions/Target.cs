@@ -482,40 +482,45 @@ internal abstract partial class CustomComboFunctions
         if (typeof(T) != typeof(SelfCircle) && (target ??= CurrentTarget) is null)
             return 0;
 
-        // Get all possible enemies to search for the positions of
-        var targets = Svc.Objects.Where(IsValidTarget);
+        // If it was not a supported type
+        if (typeof(T) != typeof(SelfCircle) && typeof(T) != typeof(Circle) &&
+            typeof(T) != typeof(Cone) && typeof(T) != typeof(Line))
+            return 0;
 
-        // Circle AoEs positioned on self
-        if (typeof(T) == typeof(SelfCircle))
-            return targets.Count(o =>
-                PointInCircle(o.Position - player.Position,
-                    size + o.HitboxRadius));
+        // 範圍連段與自動循環每一輪都會問：不用 LINQ。兩個區域函式只被直接呼叫（不轉成委派），
+        // 捕獲的變數放在堆疊上的結構裡、不配置；走訪順序與判斷順序同原本的 Where(IsValidTarget).Count(形狀)。
+        var count = 0;
+        foreach (var o in Svc.Objects)
+            if (IsValidTarget(o) && InShape(o))
+                count++;
+        return count;
 
-        // Circle AoEs centered on a target
-        if (typeof(T) == typeof(Circle))
-            return targets.Count(o => 
-                PointInCircle(o.Position - target.Position,
-                    size + o.HitboxRadius));
-        
-        // Cone AoEs
-        if (typeof(T) == typeof(Cone))
-            return targets.Count(o =>
-                GetTargetDistance(o) <= size &&
-                HitboxInCone(player.Position,
-                    PositionalMath.GetDirection(player.Position, target.Position),
-                    o.Position, o.HitboxRadius, coneHalfAngleDeg));
-        
-        // Line AoEs
-        if (typeof(T) == typeof(Line))
-            return targets.Count(o =>
-                GetTargetDistance(o) <= size &&
+        bool InShape(IGameObject o)
+        {
+            // Circle AoEs positioned on self
+            if (typeof(T) == typeof(SelfCircle))
+                return PointInCircle(o.Position - player.Position,
+                    size + o.HitboxRadius);
+
+            // Circle AoEs centered on a target
+            if (typeof(T) == typeof(Circle))
+                return PointInCircle(o.Position - target.Position,
+                    size + o.HitboxRadius);
+
+            // Cone AoEs
+            if (typeof(T) == typeof(Cone))
+                return GetTargetDistance(o) <= size &&
+                    HitboxInCone(player.Position,
+                        PositionalMath.GetDirection(player.Position, target.Position),
+                        o.Position, o.HitboxRadius, coneHalfAngleDeg);
+
+            // Line AoEs
+            return GetTargetDistance(o) <= size &&
                 HitboxInRect(o,
                     PositionalMath.GetRotation(player.Position, target.Position),
-                    size * 0.5f, width * 0.5f));
-        
-        // If it was not a supported type
-        return 0;
-        
+                    size * 0.5f, width * 0.5f);
+        }
+
         bool IsValidTarget(IGameObject o)
         {
             if (!enemies)

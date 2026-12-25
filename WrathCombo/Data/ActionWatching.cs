@@ -592,7 +592,8 @@ public static class ActionWatching
         if (!ActionSheet.TryGetValue(actionId, out var actionSheet))
             return ActionAttackType.Unknown;
 
-        return Enum.IsDefined(typeof(ActionAttackType), actionSheet.ActionCategory.RowId)
+        // 泛型多載不裝箱：ActionReady 每次都會走到這裡。
+        return Enum.IsDefined((ActionAttackType)actionSheet.ActionCategory.RowId)
                 ? (ActionAttackType)actionSheet.ActionCategory.RowId
                 : ActionAttackType.Unknown;
     }

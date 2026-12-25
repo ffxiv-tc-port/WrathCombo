@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -66,8 +67,7 @@ public static class GameObjectExtensions
     /// </summary>
     public static IGameObject? IfInParty (this IGameObject? obj) =>
         obj != null &&
-        CustomComboFunctions.GetPartyMembers()
-            .Any(x => x.GameObjectId == obj.GameObjectId) ? obj : null;
+        PartyContains(CustomComboFunctions.GetPartyMembers(), obj) ? obj : null;
 
     /// <summary>
     ///     Can be chained onto a <see cref="IGameObject" /> to make it return
@@ -202,8 +202,16 @@ public static class GameObjectExtensions
     /// </summary>
     public static bool IsInParty(this IGameObject? obj) =>
         obj != null &&
-        CustomComboFunctions.GetPartyMembers()
-            .Any(x => x.GameObjectId == obj.GameObjectId);
+        PartyContains(CustomComboFunctions.GetPartyMembers(), obj);
+
+    // 寫成 Any(lambda) 會捕獲 obj，每次呼叫都配置閉包與委派；obj.GameObjectId 照舊每個隊員重讀一次。
+    private static bool PartyContains(List<WrathPartyMember> party, IGameObject obj)
+    {
+        foreach (var x in party)
+            if (x.GameObjectId == obj.GameObjectId)
+                return true;
+        return false;
+    }
 
     // `IsHostile` already exists, and works the exact same as we would write here
 
