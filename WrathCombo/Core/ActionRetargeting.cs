@@ -86,9 +86,7 @@ public class ActionRetargeting : IDisposable
         uint[] replacedActions,
         Func<IGameObject?> resolver,
         bool dontCull = false) =>
-        // Make sure the action is not in replaced actions,
-        // and there are no duplicates
-        RegisterDistinct(action, DistinctCopy(replacedActions), resolver, dontCull);
+        RegisterAny(action, replacedActions, 0, resolver, null, dontCull);
 
     /// <summary> 只有一個被取代技能時的 <see cref="Register(uint,uint[],Func{IGameObject?},bool)" />，免得呼叫端先配一個單元素陣列。 </summary>
     internal uint Register
@@ -96,7 +94,81 @@ public class ActionRetargeting : IDisposable
         uint replacedAction,
         Func<IGameObject?> resolver,
         bool dontCull = false) =>
-        RegisterDistinct(action, [replacedAction], resolver, dontCull);
+        RegisterAny(action, null, replacedAction, resolver, null, dontCull);
+
+    /// <summary> 直接指定目標物件；等同傳 <c>() =&gt; target</c> 當解析器（名稱同樣是 <c>&lt;DirectGameObject&gt;</c>）。 </summary>
+    internal uint Register
+    (uint action,
+        uint[] replacedActions,
+        IGameObject? target,
+        bool dontCull = false) =>
+        RegisterAny(action, replacedActions, 0, null, target, dontCull);
+
+    /// <inheritdoc cref="Register(uint,uint[],IGameObject?,bool)" />
+    internal uint Register
+    (uint action,
+        uint replacedAction,
+        IGameObject? target,
+        bool dontCull = false) =>
+        RegisterAny(action, null, replacedAction, null, target, dontCull);
+
+    /// <param name="replacedArray"> null＝只有 <paramref name="replacedSingle" /> 一個被取代技能。 </param>
+    /// <param name="resolver"> null＝直接目標 <paramref name="target" />。 </param>
+    private uint RegisterAny
+    (uint action,
+        uint[]? replacedArray,
+        uint replacedSingle,
+        Func<IGameObject?>? resolver,
+        IGameObject? target,
+        bool dontCull)
+    {
+        var replaced = replacedArray ?? new ReadOnlySpan<uint>(in replacedSingle);
+        if (FindReusable(action, replaced, resolver, target, dontCull) is { } existing)
+        {
+            existing.Renew();
+            return RegisterDistinct(existing, reused: true);
+        }
+
+        // Make sure the action is not in replaced actions,
+        // and there are no duplicates
+        var replacedActions = replacedArray != null ? DistinctCopy(replacedArray) : [replacedSingle];
+        var retarget = resolver != null
+            ? new Retargeting(action, replacedActions, resolver, dontCull)
+            : new Retargeting(action, replacedActions, target, dontCull);
+        return RegisterDistinct(retarget, reused: false);
+    }
+
+    /// <summary>
+    ///     同一組內容重新註冊時沿用的既有物件：放在第一個被取代技能底下、技能／去重後的被取代技能（含順序）／解析器或目標物件（參考相同）／DontCull 全同。
+    ///     沿用與新建的差別只剩 <see cref="Retargeting.ID" /> 不變；<see cref="Retargeting.Created" /> 由呼叫端更新。
+    /// </summary>
+    private Retargeting? FindReusable
+    (uint action,
+        ReadOnlySpan<uint> replaced,
+        Func<IGameObject?>? resolver,
+        IGameObject? target,
+        bool dontCull)
+    {
+        // 空陣列可能是共用的空陣列（覆寫判斷看參考），長陣列走 LINQ 去重；這兩種照舊每次新建。
+        if (replaced.Length == 0 || replaced.Length > 16 ||
+            !Retargets.TryGetValue(replaced[0], out var existing) ||
+            existing.Action != action || existing.DontCull != dontCull ||
+            !existing.HasSameSource(resolver, target))
+            return null;
+
+        var existingReplaced = existing.ReplacedActions;
+        var next = 0;
+        for (var i = 0; i < replaced.Length; i++)
+        {
+            if (replaced[..i].IndexOf(replaced[i]) >= 0)
+                continue;
+            if (next >= existingReplaced.Length || existingReplaced[next] != replaced[i])
+                return null;
+            next++;
+        }
+
+        return next == existingReplaced.Length ? existing : null;
+    }
 
     /// <summary> 等同 <c>source.Distinct().ToArray()</c>：首次出現的順序、一定是新陣列；短陣列不經 HashSet。 </summary>
     internal static uint[] DistinctCopy(uint[] source)
@@ -118,15 +190,12 @@ public class ActionRetargeting : IDisposable
         return result;
     }
 
-    /// <param name="replacedActions"> 已去重、呼叫端不再持有的新陣列（<see cref="Retargeting.ID" /> 與覆寫判斷都看它的參考）。 </param>
-    private uint RegisterDistinct
-    (uint action,
-        uint[] replacedActions,
-        Func<IGameObject?> resolver,
-        bool dontCull)
+    /// <param name="retarget"> 新建的：ReplacedActions 是已去重、呼叫端不再持有的新陣列（ID 與覆寫判斷都看它的參考）。 </param>
+    /// <param name="reused"> 沿用既有物件；覆寫判斷照「新建一份」算，命中自己也算部分覆寫。 </param>
+    private uint RegisterDistinct(Retargeting retarget, bool reused)
     {
-        // Build the Retarget object
-        var retarget = new Retargeting(action, replacedActions, resolver, dontCull);
+        var action = retarget.Action;
+        var replacedActions = retarget.ReplacedActions;
 
         //// Limit spam from the same actionID, mostly for debugging
         //if (!EZ.Throttle($"retargetFor{retarget.ID}", TS.FromSeconds(1)))
@@ -146,7 +215,7 @@ public class ActionRetargeting : IDisposable
                 continue;
 
             // Flag as a partial overwrite if `actionInReplaced` has different values
-            if (replacedActions != oldRetarget.ReplacedActions)
+            if (reused || replacedActions != oldRetarget.ReplacedActions)
                 partialOverwrite = true;
 
             lastOverwritten = oldRetarget;
@@ -231,7 +300,7 @@ public class ActionRetargeting : IDisposable
             RemoveRetarget(retarget.ID);
         try
         {
-            target = retarget.Resolver.Invoke();
+            target = retarget.Resolve();
         }
         catch (Exception ex)
         {
@@ -264,6 +333,7 @@ public class ActionRetargeting : IDisposable
     ///     in <see cref="UIntExtensions.Retarget(uint,IGameObject?,bool)" />, or its
     ///     two overloads.
     /// </param>
+    /// <param name="target"> 直接目標；只在 <paramref name="resolver" /> 為 null 時使用。 </param>
     /// <param name="dontCull">
     ///     Whether this Retarget should be exempt from periodic culls.<br />
     ///     Should only be set (to <see langword="true" />) for Features; combo
@@ -272,9 +342,17 @@ public class ActionRetargeting : IDisposable
     internal class Retargeting(
         uint action,
         uint[] replacedActions,
-        Func<IGameObject?> resolver,
-        bool dontCull = false)
+        Func<IGameObject?>? resolver,
+        IGameObject? target,
+        bool dontCull)
     {
+        internal Retargeting(uint action, uint[] replacedActions, Func<IGameObject?> resolver, bool dontCull = false)
+            : this(action, replacedActions, resolver, null, dontCull) { }
+
+        /// 直接目標：行為同包成 <c>() =&gt; target</c> 的解析器，只是不配置委派。
+        internal Retargeting(uint action, uint[] replacedActions, IGameObject? target, bool dontCull = false)
+            : this(action, replacedActions, null, target, dontCull) { }
+
         /// A unique identifier for the Retarget, to help with overwrites and removal.
         public int ID { get; } = HashCode.Combine(action, replacedActions);
 
@@ -284,12 +362,26 @@ public class ActionRetargeting : IDisposable
         /// The actions that could be what is actually pressed when we want to Retarget the action.
         public uint[] ReplacedActions { get; } = replacedActions;
 
-        /// The target resolver that will decide the new target for the action.
-        public Func<IGameObject?> Resolver { get; } = resolver;
+        /// The target resolver that will decide the new target for the action; null＝直接目標。
+        private readonly Func<IGameObject?>? _resolver = resolver;
+
+        private readonly IGameObject? _target = target;
+
+        /// Resolve the new target for the action.
+        public IGameObject? Resolve() => _resolver is null ? _target : _resolver();
+
+        /// 解析器同一個委派（同方法同對象），或兩邊都是直接目標且是同一個物件參考（不用 == ：包裝的比較會解參）。
+        internal bool HasSameSource(Func<IGameObject?>? resolver, IGameObject? target) =>
+            _resolver is null
+                ? resolver is null && ReferenceEquals(_target, target)
+                : resolver is not null && (ReferenceEquals(_resolver, resolver) || _resolver.Equals(resolver));
 
         /// The name of the resolver method, to help with debugging.
         // 第一次讀才算：新建的委派第一次讀 Method 會配置，而多數 Retargeting 從建立到丟棄都沒人讀名稱。
-        public string ResolverName => _resolverName ??= MethodNames.GetOrAdd(Resolver.Method, GetMethodName);
+        // 直接目標的名稱與原本 () => target 閉包經 GetMethodName 得到的相同。
+        public string ResolverName => _resolverName ??= _resolver is null
+            ? "`<DirectGameObject>`"
+            : MethodNames.GetOrAdd(_resolver.Method, GetMethodName);
 
         private string? _resolverName;
 
@@ -298,7 +390,10 @@ public class ActionRetargeting : IDisposable
         public bool DontCull { get; } = dontCull;
 
         /// When this was created, to help with age-outs.
-        public DateTime Created { get; } = DateTime.Now;
+        public DateTime Created { get; private set; } = DateTime.Now;
+
+        /// 沿用時當作剛建立：20 秒清除照「最後一次註冊」起算，與每次新建一份相同。
+        internal void Renew() => Created = DateTime.Now;
 
         /// <summary>
         ///     Gets the name for the resolver.
@@ -573,7 +668,7 @@ internal static class UIntExtensions
     /// <returns>The <paramref name="action" />.</returns>
     internal static uint Retarget
         (this uint action, IGameObject? target, bool dontCull = false) =>
-        P.ActionRetargeting.Register(action, action, () => target, dontCull);
+        P.ActionRetargeting.Register(action, action, target, dontCull);
 
     /// <summary>
     ///     Retargets the action to the target specified.<br />
@@ -622,7 +717,7 @@ internal static class UIntExtensions
         uint replaced,
         IGameObject? target,
         bool dontCull = false) =>
-        P.ActionRetargeting.Register(action, replaced, () => target, dontCull);
+        P.ActionRetargeting.Register(action, replaced, target, dontCull);
 
     /// <summary>
     ///     Retargets the action to the target specified.
@@ -676,7 +771,7 @@ internal static class UIntExtensions
         uint[] replaced,
         IGameObject? target,
         bool dontCull = false) =>
-        P.ActionRetargeting.Register(action, replaced, () => target, dontCull);
+        P.ActionRetargeting.Register(action, replaced, target, dontCull);
 
     /// <summary>
     ///     Retargets the action to the target specified.
