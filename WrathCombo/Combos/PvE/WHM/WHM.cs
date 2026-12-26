@@ -199,15 +199,20 @@ internal partial class WHM : Healer
     {
         protected internal override Preset Preset => Preset.WHM_ST_MainCombo;
 
+        // 快捷列 hook 對每一格都呼叫 Invoke，所以按鈕清單共用、不每次新建。
+        // 不變式：只拿來 Contains 與交給 Retarget（Register 會另複製一份），任何人都不可寫入。
+        // 用 ??= 而不是欄位初始式：不替本類別加型別初始化，WHM 靜態欄位的初始化時機照舊。
+        private static uint[]? _aeroButtons, _stone2Button, _stoneGlareButtons;
+
         protected override uint Invoke(uint actionID)
         {
             #region Button Selection
             
             var replacedAction = (int)Config.WHM_ST_MainCombo_Actions switch
             {
-                1 => AeroList.Keys.ToArray(),
-                2 => [Stone2],
-                _ => StoneGlareList.ToArray(),
+                1 => _aeroButtons ??= AeroList.Keys.ToArray(),
+                2 => _stone2Button ??= [Stone2],
+                _ => _stoneGlareButtons ??= StoneGlareList.ToArray(),
             };
 
             if (!replacedAction.Contains(actionID))
