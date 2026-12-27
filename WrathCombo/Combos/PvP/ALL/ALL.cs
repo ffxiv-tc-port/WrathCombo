@@ -406,17 +406,18 @@ internal static class PvPCommon
             // Bail if nothing is enabled
             if (selectedStatuses.Length == 0) return false;
 
-            // Make sure new statuses are supported
-            Array.Resize(ref selectedStatuses, Statuses.Length);
-
             // Don't purify if under some buffs
             if (HasStatusEffect(DRGPvP.Buffs.SkyHigh) ||
                 HasStatusEffect(VPRPvP.Buffs.HardenedScales) ||
                 HasStatusEffect(Buffs.RidingMecha, anyOwner: true))
                 return false;
 
-            // Check if the status is present and one the user wants purified
-            return selectedStatuses.Where((t, i) => t && HasStatusEffect(Statuses[i].debuff, anyOwner: true)).Any();
+            // 快捷列每格都會問、不用 LINQ；設定比 Statuses 短時缺的當沒勾、長的多出部分不看（同原本 Array.Resize）。
+            var count = Math.Min(selectedStatuses.Length, Statuses.Length);
+            for (var i = 0; i < count; i++)
+                if (selectedStatuses[i] && HasStatusEffect(Statuses[i].debuff, anyOwner: true))
+                    return true;
+            return false;
         }
     }
 }
