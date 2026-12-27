@@ -547,14 +547,16 @@ public class ActionRetargeting : IDisposable
             .ToList();
 
         // Cull each unique Retarget
-        if (oldRetargets.Count > 0)
-            foreach (var old in oldRetargets)
-            {
-                P.ActionRetargeting.RemoveRetarget(old.ID);
-                // Make sure not to spam if the same retarget is culled more than once
-                if (!EZ.Throttle($"retargetClr{old.ID}", TS.FromSeconds(3)))
-                    log("cleared old Retarget for", showAction: true, retarget: old);
-            }
+        // 同一份重導在字典裡每個鍵各出現一次，只處理第一次＝每份 log 一行；
+        // 不用 EzThrottler：鍵帶 ID（每份新建的都不同）會在全域字典裡永久累積。
+        for (var i = 0; i < oldRetargets.Count; i++)
+        {
+            var old = oldRetargets[i];
+            if (oldRetargets.IndexOf(old, 0, i) >= 0)
+                continue;
+            P.ActionRetargeting.RemoveRetarget(old.ID);
+            log("cleared old Retarget for", showAction: true, retarget: old);
+        }
 
         Svc.Framework.RunOnTick(P.ActionRetargeting.ClearOldRetargets,
             TS.FromSeconds(11), cancellationToken: UnloadToken);
