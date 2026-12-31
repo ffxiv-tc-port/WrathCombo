@@ -27,7 +27,7 @@
 - **[AutoDuty](https://github.com/ffxiv-tc-port/AutoDuty)**：可作為副本自動戰鬥引擎
 - **[BossMod Reborn](https://github.com/ffxiv-tc-port/BossmodReborn)**：見下方「搭配 BossMod Reborn」
 - **[DailyDuty](https://github.com/ffxiv-tc-port/DailyDuty)**：DailyDuty 的通緝令「自動開打」提出要求時，自動循環可以在戰鬥外對它指定的那一隻通緝目標出招（設定「DailyDuty 通緝目標繞過『僅於戰鬥中』限制」，預設開）。只在 DailyDuty 提出要求、而且你目前的目標正是那一隻時才作用；要求最多維持 10 秒，進入戰鬥或 DailyDuty 停下就結束。沒裝 DailyDuty 或它那一項沒開時，這個設定沒有任何作用
-- **[MonsterDex](https://github.com/ffxiv-tc-port/MonsterDex)**：可設定略過確定免疫眩暈的敵人（預設關；查不到資料一律當作可以眩暈）
+- **[DeepDungeonLens](https://github.com/ffxiv-tc-port/DeepDungeonLens)**（沒安裝時改用 [MonsterDex](https://github.com/ffxiv-tc-port/MonsterDex)）：可設定略過確定免疫眩暈的敵人（預設關；查不到資料一律當作可以眩暈）
 
 AutoDuty 啟用時，會自動鎖定必要的連擊設定為「開啟」以確保循環能運作。
 
@@ -67,7 +67,7 @@ AutoDuty 啟用時，會自動鎖定必要的連擊設定為「開啟」以確�
 - 赤魔道士新增 F.A.T.E. 接戰、全體傷害前自動昏亂／抗死、沒有治療職業時用赤療傷自補等選項。
 - 赤魔道士自動復活新增三項規則（三項預設開，在自動循環的治療設定）：魔力只夠最後一發時只留給坦克與治療職業；小隊的坦克或治療職業全倒時中斷輸出先拉人；復活順序為治療職業、坦克、DPS。自動復活本身與「套用到召喚師、赤魔道士」預設關，要先開這兩項才會動；你自己選目標按復活不受這些規則限制。
 - 自動復活不再選身上有「限制復活」狀態的隊友，被伺服器拒絕時不再對同一人連送；治療技能不再挑到剛倒地的隊友，「血量百分比最低」改成真的挑百分比最低的那一位。
-- 自動循環與 BossMod Reborn、DailyDuty、MonsterDex 的整合（見上方「與其他插件整合」）；AoE 所需目標數可逐職業設定。
+- 自動循環與 BossMod Reborn、DailyDuty、DeepDungeonLens／MonsterDex 的整合（見上方「與其他插件整合」）；AoE 所需目標數可逐職業設定。
 - 自動循環新增「提前排隊秒數」（預設 0.1 秒），下一招不必等 GCD 完全轉完才送。
 - 新增 `/wrath stop`；PvP 新增三個全職業開關（見上方功能）。
 - 機工士的跳彈射擊會掃到未交戰的敵人時不放，避免誤拉；多項技能可設定「目標 HP 在多少 % 以下就不放」。

@@ -425,7 +425,7 @@ namespace WrathCombo.Window.Tabs
                 }
 
                 var dexStunGate = Service.Configuration.MonsterDexStunGate;
-                if (ImGui.Checkbox("Skip Stun-Immune Enemies (MonsterDex)".Loc(),
+                if (ImGui.Checkbox("Skip Stun-Immune Enemies (DeepDungeonLens / MonsterDex)".Loc(),
                         ref dexStunGate))
                 {
                     Service.Configuration.MonsterDexStunGate = dexStunGate;
@@ -433,8 +433,8 @@ namespace WrathCombo.Window.Tabs
                 }
 
                 ImGuiComponents.HelpMarker((
-                    "Ask MonsterDex whether the enemy can be stunned at all, and skip it when the answer is a definite no.\n\n" +
-                    "Only a definite 'not stunnable' excludes an enemy. MonsterDex not installed, no entry for that enemy, or any failed lookup all count as 'unknown', and unknown always passes - so this can never silently disable your stuns.\n\n" +
+                    "Ask DeepDungeonLens (or MonsterDex, if DeepDungeonLens is not installed) whether the enemy can be stunned at all, and skip it when the answer is a definite no.\n\n" +
+                    "Only a definite 'not stunnable' excludes an enemy. Neither plugin installed, no entry for that enemy, or any failed lookup all count as 'unknown', and unknown always passes - so this can never silently disable your stuns.\n\n" +
                     "Default: Off").Loc());
 
                 var controlMarks = Service.Configuration.BossModControlMarks;

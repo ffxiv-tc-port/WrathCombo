@@ -11,13 +11,14 @@ using ECommons.Logging;
 namespace WrathCombo.Services.IPC_Subscriber;
 
 /// <summary>
-///     訂閱 MonsterDex 的「這隻怪吃不吃控場」查詢。
+///     訂閱「這隻怪吃不吃控場」查詢：先問 DeepDungeonLens，它不在才問 MonsterDex。
+///     兩支端點同型別、同語意；一次查詢只採用一個來源的答案。
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         🔴 <b>刻意不用 <c>SafeWrapper.IPCException</c></b>：那個包裝會把例外吞掉並
 ///         回傳 <c>default</c>，對本端點就是 <c>0</c> —— 而 <c>0</c> 在契約裡是
-///         「所有控場都免疫」這個<b>有意義的值</b>。沒安裝 MonsterDex 會因此被讀成
+///         「所有控場都免疫」這個<b>有意義的值</b>。沒安裝來源插件會因此被讀成
 ///         「全部免疫」，把暈眩／加重整個靜默關掉。所以這裡走預設的
 ///         <see cref="SafeWrapper.None" /> ＋ <c>TryInvoke</c>，才分得出
 ///         「沒有資料」與「明確說免疫」。
@@ -44,7 +45,7 @@ internal static class MonsterDexIPC
 
     /// <summary>
     ///     訂閱是<b>延後到第一次真的要查的時候</b>才建立的。
-    ///     這樣「使用者沒開任何相關功能」時，本外掛完全不會去碰 MonsterDex 的 IPC，
+    ///     這樣「使用者沒開任何相關功能」時，本外掛完全不會去碰對方的 IPC，
     ///     連 <see cref="Dispose" /> 也不會反過來把訂閱建起來再拆掉。
     /// </summary>
     private static EzIPCDisposalToken[]? _disposalTokens;
@@ -54,6 +55,12 @@ internal static class MonsterDexIPC
 
     private static long _unavailableUntil;
 
+    /// <summary>DeepDungeonLens 沒回應後的退避期限：期間直接問 MonsterDex，不必每隻新怪都先擲一次例外。</summary>
+    private static long _lensUnavailableUntil;
+
+    /// <summary>上一次答得出來的來源；換來源時快取作廢。</summary>
+    private static string? _source;
+
     /// <summary>
     ///     上一次呼叫時端點是否真的答得出來。純診斷用，不參與任何判斷。
     /// </summary>
@@ -62,6 +69,9 @@ internal static class MonsterDexIPC
 #pragma warning disable CS0649, CS8618 // Complaints of the field
     // 刻意寫全名 ＋ applyPrefix: false，把「安裝偵測用名」和「IPC 前綴」脫鉤
     // ——理由與 BossModIPC 相同，見該類別的註解。
+    [EzIPC("DeepDungeonLens.GetMobVulnerabilities", false)]
+    private static Func<uint, int> GetLensMobVulnerabilities;
+
     [EzIPC("MonsterDex.GetMobVulnerabilities", false)]
     private static Func<uint, int> GetMobVulnerabilities;
 #pragma warning restore CS8618, CS0649
@@ -96,13 +106,18 @@ internal static class MonsterDexIPC
             return NoData;
 
         int result;
+        string source;
         try
         {
             EnsureSubscribed();
 
-            if (!GetMobVulnerabilities.TryInvoke(nameId, out result))
+            if (TryLens(nameId, now, out result))
+                source = "DeepDungeonLens";
+            else if (GetMobVulnerabilities.TryInvoke(nameId, out result))
+                source = "MonsterDex";
+            else
             {
-                MarkUnavailable(now, "端點尚未註冊（MonsterDex 沒安裝或版本較舊）");
+                MarkUnavailable(now, "端點尚未註冊（DeepDungeonLens、MonsterDex 都沒安裝，或版本較舊）");
                 return NoData;
             }
         }
@@ -115,6 +130,13 @@ internal static class MonsterDexIPC
 
         EndpointResponding = true;
 
+        if (_source != source)
+        {
+            _source = source;
+            Cache.Clear();
+            PluginLog.Information($"[MobVulnerabilities] 控場易感性資料來源：{source}");
+        }
+
         if (Cache.Count >= MaxCachedNames)
             Cache.Clear();
 
@@ -123,6 +145,27 @@ internal static class MonsterDexIPC
             : (result, long.MaxValue);    // 真資料是靜態的，不必過期
 
         return result < 0 ? NoData : result;
+    }
+
+    // 它自己的例外不可擋掉 MonsterDex 那條退路，所以在這裡就攔下。
+    private static bool TryLens(uint nameId, long now, out int result)
+    {
+        result = NoData;
+        if (now < _lensUnavailableUntil)
+            return false;
+        try
+        {
+            if (GetLensMobVulnerabilities.TryInvoke(nameId, out result))
+                return true;
+        }
+        catch (Exception e)
+        {
+            PluginLog.Information(
+                $"[MobVulnerabilities] DeepDungeonLens 查詢失敗，改問 MonsterDex：{e.ToStringFull()}");
+        }
+
+        _lensUnavailableUntil = now + UnavailableBackoffMs;
+        return false;
     }
 
     private static void MarkUnavailable(long now, string reason)
@@ -140,7 +183,7 @@ internal static class MonsterDexIPC
 
         // 要使用者回報的診斷。
         PluginLog.Information(
-            $"[MonsterDex] `GetMobVulnerabilities` 目前不可用，" +
+            $"[MobVulnerabilities] 控場易感性查詢目前不可用，" +
             $"接下來 {UnavailableBackoffMs / 1000} 秒內一律視同「無資料」（＝放行，" +
             $"不會擋掉任何暈眩／加重）：{reason}");
     }
