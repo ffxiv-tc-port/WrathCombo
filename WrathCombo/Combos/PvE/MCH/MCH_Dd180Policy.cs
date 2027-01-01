@@ -28,6 +28,7 @@ internal enum Dd180PushEvent : byte
     WaitStarted,
     PushOnCast,
     PushTimeout,
+    PushHurry,
     CrossedWhileWaiting,
 }
 
@@ -50,7 +51,7 @@ internal struct Dd180MeteorWatch
 
 /// <summary>
 ///     閘門放行後怎麼推過爆發門檻：先用不會誤推的連擊壓低，再等首領剛開始讀別的招，用整備＋鑽頭跨過去。
-///     等到 <see cref="Dd180Policy.PushMaxWaitMs" /> 還沒有讀條就照推；缺整備或鑽頭時整段不介入。
+///     等到 <see cref="Dd180Policy.PushMaxWaitMs" /> 還沒有讀條、或受傷加重快不夠用就照推；缺整備或鑽頭時整段不介入。
 /// </summary>
 internal struct Dd180Push
 {
@@ -109,18 +110,35 @@ internal struct Dd180Push
         }
 
         bool timeout = nowMs - WaitMs >= Dd180Policy.PushMaxWaitMs;
-        if (!f.GcdReady || !f.FreshCast && !timeout)
+        if (!f.GcdReady || !f.FreshCast && !timeout && !f.Hurry)
             return Dd180PushStep.Wait;
 
         Committed = true;
         CommitMs = nowMs;
-        ev = f.FreshCast ? Dd180PushEvent.PushOnCast : Dd180PushEvent.PushTimeout;
+        ev = f.FreshCast ? Dd180PushEvent.PushOnCast : f.Hurry ? Dd180PushEvent.PushHurry : Dd180PushEvent.PushTimeout;
         return f.Reassembled ? Dd180PushStep.Drill : Dd180PushStep.Reassemble;
     }
 }
 
+/// <param name="DrillReady"> 下一個能推的 GCD 之前會轉好（不必現在就好）；ReassembleReady 同。 </param>
+/// <param name="GcdReady"> 此刻 GCD、整備、鑽頭都真的能按。 </param>
+/// <param name="Hurry"> 受傷加重只夠罩住爆發了，不等讀條。 </param>
 internal readonly record struct Dd180PushFacts(bool DrillReady, bool ReassembleReady, bool Reassembled, bool DrillSent,
-    bool FillerSafe, bool FreshCast, bool GcdReady);
+    bool FillerSafe, bool FreshCast, bool GcdReady, bool Hurry = false);
+
+/// <summary> 閘門等的五樣東西的剩餘冷卻（秒）；沒學會、沒帶、讀不到＝0。 </summary>
+internal readonly record struct Dd180GateCooldowns(float Wildfire, float Reassemble, float Drill, float SecondWind, float Potion);
+
+[System.Flags]
+internal enum Dd180Missing : byte
+{
+    None = 0,
+    Wildfire = 1,
+    Reassemble = 2,
+    Drill = 4,
+    SecondWind = 8,
+    Potion = 16,
+}
 
 /// <summary> 死者宮殿 180 層首領：內丹、策動、推過爆發門檻的時機。數值取自同步 60 級的錄影。 </summary>
 internal static class Dd180Policy
@@ -148,6 +166,35 @@ internal static class Dd180Policy
 
     /// <summary> 整備加鑽頭從按下到結算約 2 秒；讀條至少要剩這麼多才算「剛開始」。 </summary>
     internal const float FreshCastSeconds = 1.6f;
+
+    /// <summary> 放行後必定還有一發壓血時，鑽頭最快也要再過這麼久才用得到（GCD 約 2.4 秒，留餘裕）。 </summary>
+    internal const float FillerLeadSeconds = 2.2f;
+
+    /// <summary> 從按整備起算：野火最快 1.2 秒後放得出來；內丹與治療劑最快在過線後約 7 秒（第一發打到後）才用，合計取 8.5 秒。 </summary>
+    internal const float WildfireLeadSeconds = 1.2f, HealLeadSeconds = 8.5f;
+
+    /// <summary> 過線後到第三發隕石扣血前約 27 秒；按整備到過線約 2 秒。受傷加重要罩住這一整段。 </summary>
+    internal const float BurstSeconds = 27f, PushLandSeconds = 2f, PushNeedSeconds = BurstSeconds + PushLandSeconds;
+
+    /// <summary> 閘門階段另加兩發壓血 5 秒、等首領讀條 6 秒（讀條間隔多為 5～13 秒；不夠時推線階段會自己提早推）。 </summary>
+    internal const float GateNeedSeconds = PushNeedSeconds + 5f + 6f;
+
+    /// <summary> 放行當下還缺什麼：比的是「最快用到的時候」好了沒，不是現在。 </summary>
+    internal static Dd180Missing MissingAtUse(in Dd180GateCooldowns cd, bool fillerAhead)
+    {
+        float lead = fillerAhead ? FillerLeadSeconds : 0f;
+        return (cd.Wildfire > lead + WildfireLeadSeconds ? Dd180Missing.Wildfire : 0) |
+               (cd.Reassemble > lead ? Dd180Missing.Reassemble : 0) |
+               (cd.Drill > lead ? Dd180Missing.Drill : 0) |
+               (cd.SecondWind > lead + HealLeadSeconds ? Dd180Missing.SecondWind : 0) |
+               (cd.Potion > lead + HealLeadSeconds ? Dd180Missing.Potion : 0);
+    }
+
+    /// <summary>
+    ///     受傷加重再等就罩不住整段爆發。沒有加重（0）＝不催；剩得太少、爆發本來就用不到幾秒時也不催，照舊等資源。
+    /// </summary>
+    internal static bool VulnerabilityHurry(float remaining, float needSeconds) =>
+        remaining > needSeconds - BurstSeconds && remaining <= needSeconds;
 
     private const float SplitPercent = 0.208f, SlugPercent = 0.323f, CleanPercent = 0.312f;
     private const float StrengthBuff = 1.3f, CritFactor = 1.42f, AutoAttackPercent = 0.15f;

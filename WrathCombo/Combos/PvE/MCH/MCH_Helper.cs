@@ -318,24 +318,17 @@ internal partial class MCH
         float top = MCH_DD180_GateTop;
         int burstAt = MCH_DD180_BurstAt;
         bool inBand = hp > burstAt && hp <= top;
-        bool ready = !inBand || BurstResourcesReady();
+        var missing = inBand ? Dd180GateMissing(hp, burstAt) : Dd180Missing.None;
+        float vulnerability = inBand && FindDd180Boss() is { } boss ? VulnerabilityRemaining(boss) : 0f;
         int maxSec = MCH_DD180_GateMaxSeconds;
-        var ev = _gate.Step(MCH_DD180_PreBurstGate, hp, burstAt, top, ready, Environment.TickCount64,
-            maxSec * 1000L);
+        var ev = _gate.Step(MCH_DD180_PreBurstGate, hp, burstAt, top, missing == Dd180Missing.None, Environment.TickCount64,
+            maxSec * 1000L, Dd180Policy.VulnerabilityHurry(vulnerability, Dd180Policy.GateNeedSeconds));
 
         if (ev != PreBurstGateEvent.None)
-            ReportGate(ev, hp, burstAt, maxSec);
+            ReportGate(ev, hp, burstAt, maxSec, missing, vulnerability);
 
         return _gate.Waiting;
     }
-
-    // 爆發要用的五樣：野火、整備、鑽頭、內丹（沒學會的不算缺）、聖級治療劑（見 HealPotionOnCooldown）。
-    private static bool BurstResourcesReady() =>
-        (!LevelChecked(Wildfire) || GetCooldownRemainingTime(Wildfire) <= 0f) &&
-        (!LevelChecked(Reassemble) || GetRemainingCharges(Reassemble) >= 1) &&
-        (!LevelChecked(Drill) || GetRemainingCharges(Drill) >= 1) &&
-        (!LevelChecked(Role.SecondWind) || GetCooldownRemainingTime(Role.SecondWind) <= 0f) &&
-        !HealPotionOnCooldown(out _);
 
     /// <summary> 聖級治療劑（道具 38956；HQ 的道具 ID 是 ＋1,000,000，NQ／HQ 共用冷卻群組）。 </summary>
     private const uint HealPotionItem = 38956;
@@ -372,29 +365,31 @@ internal partial class MCH
         }
     }
 
-    private static string MissingResources()
+    private static string MissingText(Dd180Missing missing)
     {
-        var missing = new List<string>(4);
-        if (LevelChecked(Wildfire) && GetCooldownRemainingTime(Wildfire) > 0f) missing.Add(Wildfire.ActionName());
-        if (LevelChecked(Reassemble) && GetRemainingCharges(Reassemble) < 1) missing.Add(Reassemble.ActionName());
-        if (LevelChecked(Drill) && GetRemainingCharges(Drill) < 1) missing.Add(Drill.ActionName());
-        if (LevelChecked(Role.SecondWind) && GetCooldownRemainingTime(Role.SecondWind) > 0f) missing.Add(Role.SecondWind.ActionName());
-        if (HealPotionOnCooldown(out float potion)) missing.Add($"{HealPotionName}（剩 {potion:F0} 秒）");
-        return missing.Count == 0 ? "（無）" : string.Join("／", missing);
+        var names = new List<string>(5);
+        if (missing.HasFlag(Dd180Missing.Wildfire)) names.Add(Wildfire.ActionName());
+        if (missing.HasFlag(Dd180Missing.Reassemble)) names.Add(Reassemble.ActionName());
+        if (missing.HasFlag(Dd180Missing.Drill)) names.Add(Drill.ActionName());
+        if (missing.HasFlag(Dd180Missing.SecondWind)) names.Add(Role.SecondWind.ActionName());
+        if (missing.HasFlag(Dd180Missing.Potion))
+            names.Add(HealPotionOnCooldown(out float potion) ? $"{HealPotionName}（剩 {potion:F0} 秒）" : HealPotionName);
+        return names.Count == 0 ? "（無）" : string.Join("／", names);
     }
 
-    private static void ReportGate(PreBurstGateEvent ev, float hp, int burstAt, int maxSec)
+    private static void ReportGate(PreBurstGateEvent ev, float hp, int burstAt, int maxSec, Dd180Missing missing, float vulnerability)
     {
         string chat = ev switch
         {
-            PreBurstGateEvent.Started => $"[WC] 180 層：首領 {hp:F1}%，等{MissingResources()}好了再推過 {burstAt}%（最多 {maxSec} 秒）",
+            PreBurstGateEvent.Started => $"[WC] 180 層：首領 {hp:F1}%，等{MissingText(missing)}好了再推過 {burstAt}%（最多 {maxSec} 秒）",
             PreBurstGateEvent.ReleasedReady => $"[WC] 180 層：爆發資源已備齊，推過 {burstAt}% 開始爆發",
-            PreBurstGateEvent.ReleasedTimeout => $"[WC] 180 層：等滿 {maxSec} 秒仍缺{MissingResources()}，照樣推過 {burstAt}%",
+            PreBurstGateEvent.ReleasedTimeout => $"[WC] 180 層：等滿 {maxSec} 秒仍缺{MissingText(missing)}，照樣推過 {burstAt}%",
+            PreBurstGateEvent.ReleasedHurry => $"[WC] 180 層：受傷加重剩 {vulnerability:F0} 秒快消失，不等{MissingText(missing)}，直接推過 {burstAt}%",
             _ => hp > 0f
                 ? $"[WC] 180 層：首領已掉到 {hp:F1}%（普攻或其他傷害），不再等"
                 : "[WC] 180 層：目標換掉或首領已倒，不再等",
         };
-        Svc.Log.Information($"[MCH][死者宮殿180][爆發前閘門] {ev}｜{chat}｜{ResourceText(hp)}");
+        Svc.Log.Information($"[MCH][死者宮殿180][爆發前閘門] {ev}｜{chat}｜受傷加重{VulnerabilityText()}｜{ResourceText(hp)}");
         Svc.Chat.Print(chat);
     }
 

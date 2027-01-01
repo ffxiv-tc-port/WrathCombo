@@ -136,6 +136,29 @@ internal partial class MCH
         _ => splitShot,
     };
 
+    private static bool Dd180FillerSafe(float hp, int burstAt, IBattleNpc boss) =>
+        Dd180Policy.FillerSafe(hp, burstAt, ComboStep, GetStatusEffectStacks(VulnerabilityUp, boss, true));
+
+    private static float VulnerabilityRemaining(IBattleNpc boss) =>
+        GetStatusEffectRemainingTime(VulnerabilityUp, boss, anyOwner: true);
+
+    private static string VulnerabilityText() =>
+        FindDd180Boss() is not { } boss ? "？" : VulnerabilityRemaining(boss) is > 0f and var left ? $"剩 {left:F1} 秒" : "沒有";
+
+    private static float CooldownToUse(uint action) =>
+        !LevelChecked(action) || GetRemainingCharges(action) >= 1 ? 0f : GetCooldownRemainingTime(action);
+
+    /// <summary> 閘門放行當下還缺的資源（以最快用到的時候為準）。 </summary>
+    private static Dd180Missing Dd180GateMissing(float hp, int burstAt) =>
+        Dd180Policy.MissingAtUse(
+            new Dd180GateCooldowns(
+                LevelChecked(Wildfire) ? GetCooldownRemainingTime(Wildfire) : 0f,
+                CooldownToUse(Reassemble), CooldownToUse(Drill),
+                LevelChecked(Role.SecondWind) ? GetCooldownRemainingTime(Role.SecondWind) : 0f,
+                HealPotionOnCooldown(out float potion) ? potion : 0f),
+            // 上一個 GCD 的傷害可能還沒結算，GCD 轉好時的血量才算數。
+            RemainingGCD <= BaseAnimationLock && FindDd180Boss() is { } boss && Dd180FillerSafe(hp, burstAt, boss));
+
     /// <summary> 閘門放行後推過爆發門檻的步驟。只在閘門開著、整備與鑽頭都交給循環放、目標就是首領時介入。 </summary>
     private static Dd180PushStep Dd180PushNow(BossHpState win)
     {
@@ -146,7 +169,7 @@ internal partial class MCH
         long now = Environment.TickCount64;
         Dd180PushFacts facts = default;
         uint castId = 0;
-        float castRemaining = 0f;
+        float castRemaining = 0f, vulnerability = 0f;
         if (enabled && hp > burstAt && !_push.Done && FindDd180Boss() is { } boss)
         {
             if (boss.IsCasting)
@@ -156,14 +179,21 @@ internal partial class MCH
             }
 
             float sinceCommit = (now - _push.CommitMs) / 1000f;
+            bool fillerSafe = Dd180FillerSafe(hp, burstAt, boss);
+            vulnerability = VulnerabilityRemaining(boss);
+            // 推的那個 GCD 之前會轉好就算有；真的要按時（GcdReady）才要求已經好了。
+            float nextPush = RemainingGCD + (fillerSafe ? Dd180Policy.FillerLeadSeconds : 0f) + 0.3f;
+            float drill = CooldownToUse(Drill), reassemble = CooldownToUse(Reassemble);
             facts = new Dd180PushFacts(
-                LevelChecked(Drill) && GetRemainingCharges(Drill) >= 1,
-                LevelChecked(Reassemble) && GetRemainingCharges(Reassemble) >= 1,
+                LevelChecked(Drill) && drill <= nextPush,
+                LevelChecked(Reassemble) && reassemble <= nextPush,
                 HasStatusEffect(Buffs.Reassembled) || _push.Committed && JustUsed(Reassemble, sinceCommit),
                 _push.Committed && JustUsed(Drill, sinceCommit),
-                Dd180Policy.FillerSafe(hp, burstAt, ComboStep, GetStatusEffectStacks(VulnerabilityUp, boss, true)),
+                fillerSafe,
                 Dd180Policy.FreshCast(castId, castRemaining),
-                RemainingGCD <= BaseAnimationLock);
+                RemainingGCD <= BaseAnimationLock && drill <= BaseAnimationLock &&
+                (reassemble <= 0f || HasStatusEffect(Buffs.Reassembled)),
+                Dd180Policy.VulnerabilityHurry(vulnerability, Dd180Policy.PushNeedSeconds));
         }
 
         var step = _push.Step(enabled, hp, burstAt, facts, now, out var ev);
@@ -174,9 +204,10 @@ internal partial class MCH
                 Dd180PushEvent.WaitStarted => $"等首領讀下一招再用整備＋鑽頭推過 {burstAt}%（最多 {Dd180Policy.PushMaxWaitMs / 1000} 秒）",
                 Dd180PushEvent.PushOnCast => $"首領開始讀 {castId}（剩 {castRemaining:F1} 秒），整備＋鑽頭推過 {burstAt}%",
                 Dd180PushEvent.PushTimeout => $"等滿 {Dd180Policy.PushMaxWaitMs / 1000} 秒沒有讀條，整備＋鑽頭照推",
+                Dd180PushEvent.PushHurry => $"受傷加重剩 {vulnerability:F1} 秒，不等讀條，整備＋鑽頭先推",
                 _ => "等待中首領血量自己掉過門檻，直接爆發",
             };
-            Svc.Log.Information($"[MCH][死者宮殿180][推線] {ev}｜{text}｜首領 HP {hp:F2}%｜自己 HP {PlayerHealthPercentageHp():F0}%");
+            Svc.Log.Information($"[MCH][死者宮殿180][推線] {ev}｜{text}｜首領 HP {hp:F2}%｜受傷加重{VulnerabilityText()}｜自己 HP {PlayerHealthPercentageHp():F0}%");
         }
 
         return step;

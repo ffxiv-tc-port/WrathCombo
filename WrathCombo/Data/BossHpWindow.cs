@@ -76,12 +76,14 @@ internal enum PreBurstGateEvent : byte
     Started,
     ReleasedReady,
     ReleasedTimeout,
+    ReleasedHurry,
     ReleasedLeftBand,
 }
 
 /// <summary>
 ///     爆發前閘門：首領血量剛進 (burstAt, gateTop] 那一刻爆發資源沒備齊，就停手等資源或等到逾時。
 ///     每次推過門檻只等一次；血量回到 gateTop 以上或沒有目標（換一場）才重新武裝。時間由呼叫端給毫秒。
+///     <c>hurry</c>＝再等會失去更重要的東西：沒備齊也立刻放行（剛進區間也一樣）。
 /// </summary>
 internal struct PreBurstGate
 {
@@ -90,7 +92,7 @@ internal struct PreBurstGate
     internal long StartMs;
 
     internal PreBurstGateEvent Step(bool enabled, float hpPercent, int burstAt, float gateTop, bool ready, long nowMs,
-        long maxWaitMs)
+        long maxWaitMs, bool hurry = false)
     {
         if (hpPercent <= 0f || hpPercent > gateTop)
         {
@@ -120,6 +122,12 @@ internal struct PreBurstGate
                 return PreBurstGateEvent.None;
             }
 
+            if (hurry)
+            {
+                Released = true;
+                return PreBurstGateEvent.ReleasedHurry;
+            }
+
             Waiting = true;
             StartMs = nowMs;
             return PreBurstGateEvent.Started;
@@ -132,11 +140,11 @@ internal struct PreBurstGate
             return PreBurstGateEvent.ReleasedReady;
         }
 
-        if (nowMs - StartMs < maxWaitMs)
+        if (!hurry && nowMs - StartMs < maxWaitMs)
             return PreBurstGateEvent.None;
 
         Waiting = false;
         Released = true;
-        return PreBurstGateEvent.ReleasedTimeout;
+        return hurry ? PreBurstGateEvent.ReleasedHurry : PreBurstGateEvent.ReleasedTimeout;
     }
 }
