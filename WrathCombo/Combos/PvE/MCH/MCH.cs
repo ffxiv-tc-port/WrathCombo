@@ -126,7 +126,7 @@ internal partial class MCH : PhysicalRanged
                     }
 
                     // Healing
-                    if (Role.CanSecondWind(5))
+                    if (SecondWindDue(5))
                         return Role.SecondWind;
                 }
 
@@ -219,12 +219,27 @@ internal partial class MCH : PhysicalRanged
             if (OccultCrescent.ShouldUsePhantomActions())
                 return OccultCrescent.BestPhantomAction();
 
-            // 爆發前閘門：等資源時只放內丹，其餘不出招（All.SavageBlade＝WC 的「這次不出招」）。
+            // 爆發前閘門：等資源時只放保命的內丹，其餘不出招（All.SavageBlade＝WC 的「這次不出招」）。
             if (PreBurstGateWaiting(win))
-                return IsEnabled(CustomComboPreset.MCH_ST_Adv_SecondWind) && CanWeave() &&
-                       Role.CanSecondWind(MCH_ST_SecondWindThreshold)
-                    ? Role.SecondWind
-                    : All.SavageBlade;
+                return HoldFire();
+
+            // 閘門放行後：壓血、等首領讀條、整備＋鑽頭推過門檻。鑽頭送出後不等傷害結算就照爆發走。
+            switch (Dd180PushNow(win))
+            {
+                case Dd180PushStep.Filler:
+                    return HoldSecondWindDue() ? Role.SecondWind : NextComboAction(actionID);
+                case Dd180PushStep.Wait:
+                    return HoldFire();
+                case Dd180PushStep.Reassemble:
+                    return Reassemble;
+                case Dd180PushStep.Drill:
+                    return Drill;
+                case Dd180PushStep.Pushed:
+                    win = win with { Phase = BossHpPhase.Burst };
+                    phase = win.Phase;
+                    burst = true;
+                    break;
+            }
 
             // 爆發中超荷／整備（配鑽頭）此刻要不要佔織入空檔；野火排在超荷前、砲塔讓它們先。
             bool hcDue = burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_Hypercharge) && !IsOverheated &&
@@ -238,6 +253,10 @@ internal partial class MCH : PhysicalRanged
             // All weaves
             if (CanWeave())
             {
+                // 180 層首領：隕石前後該放的內丹排在所有能力技之前（過熱中也放）。
+                if (IsEnabled(CustomComboPreset.MCH_ST_Adv_SecondWind) && Dd180SecondWindNow(Dd180SecondWindPlan()))
+                    return Role.SecondWind;
+
                 if (IsEnabled(CustomComboPreset.MCH_ST_Adv_QueenOverdrive) &&
                     RobotActive && !QueenOverdriveDeferredByBossWindow(win) && ActionReady(RookOverdrive) &&
                     GetTargetHPPercent() <= MCH_ST_QueenOverDrive)
@@ -252,6 +271,9 @@ internal partial class MCH : PhysicalRanged
                     !HeldByBossWindow(win, MchPolicy.HoldSlot.Wildfire) &&
                     MchPolicy.GateOpen(phase, StHpAllows(MCH_ST_WildfireHPOption, MCH_ST_WildfireHPBossOption, TargetIsBossCheck)))
                     return Wildfire;
+
+                if (burst && Dd180TacticianDue(win, hcDue || reaDue))
+                    return Tactician;
 
                 // 爆發中的砲塔也可織在高熱衝擊波之間（一般循環的砲塔只在非過熱時判斷）。
                 if (burst && IsEnabled(CustomComboPreset.MCH_ST_Adv_TurretQueen) &&
@@ -343,7 +365,7 @@ internal partial class MCH : PhysicalRanged
 
                     // Healing
                     if (IsEnabled(CustomComboPreset.MCH_ST_Adv_SecondWind) &&
-                        Role.CanSecondWind(MCH_ST_SecondWindThreshold))
+                        SecondWindDue(MCH_ST_SecondWindThreshold))
                         return Role.SecondWind;
                 }
 
@@ -405,6 +427,13 @@ internal partial class MCH : PhysicalRanged
             }
             return actionID;
         }
+
+        // 停手中 GCD 是空轉的，CanWeave 恆假，所以另外放行「GCD 已轉好」。
+        private static bool HoldSecondWindDue() =>
+            IsEnabled(CustomComboPreset.MCH_ST_Adv_SecondWind) && (CanWeave() || RemainingGCD <= 0f) &&
+            SecondWindDue(MCH_ST_SecondWindThreshold);
+
+        private static uint HoldFire() => HoldSecondWindDue() ? Role.SecondWind : All.SavageBlade;
     }
 
     internal class MCH_AoE_SimpleMode : CustomCombo
@@ -464,7 +493,7 @@ internal partial class MCH : PhysicalRanged
                          LevelChecked(Scattergun)))
                         return Reassemble;
 
-                    if (Role.CanSecondWind(25))
+                    if (SecondWindDue(25))
                         return Role.SecondWind;
                 }
 
@@ -620,7 +649,7 @@ internal partial class MCH : PhysicalRanged
                     }
 
                     if (IsEnabled(CustomComboPreset.MCH_AoE_Adv_SecondWind) &&
-                        Role.CanSecondWind(MCH_AoE_SecondWindThreshold))
+                        SecondWindDue(MCH_AoE_SecondWindThreshold))
                         return Role.SecondWind;
                 }
 

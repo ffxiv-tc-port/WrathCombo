@@ -63,8 +63,15 @@ internal static class FixedPercentHits
     internal static bool SecondWindFirstNow()
     {
         var config = Service.Configuration;
-        if (!config.FixedPercentSecondWindFirst || !InCombat())
+        if (!InCombat())
             return false;
+
+        // 死者宮殿 180 層首領由機工自己的保留規則決定，門檻不適用；開關關著也要呼叫，它靠這裡數隕石。
+        var dd180 = MCH.Dd180SecondWindFirst(config.FixedPercentSecondWindFirst);
+        if (!config.FixedPercentSecondWindFirst)
+            return false;
+        if (dd180 is { } decided)
+            return decided;
 
         var hp = PlayerHealthPercentageHp();
         var threshold = Math.Clamp(config.FixedPercentSecondWindHpThreshold, 1, 100);
