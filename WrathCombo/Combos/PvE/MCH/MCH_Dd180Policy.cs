@@ -153,6 +153,9 @@ internal static class Dd180Policy
     internal const ushort SustainingRegen = 648;
     internal const float RegenTickPercent = 9.8f, RegenTickSeconds = 3f;
 
+    /// <summary> 食物效果（進食）。 </summary>
+    internal const ushort WellFed = 48;
+
     /// <summary> 第一發前最晚在讀條剩這麼久時才決定要不要先放內丹（之後至少還有一個織入空檔）。 </summary>
     internal const float BeforeMeteorLeadSeconds = 3.2f;
 
@@ -226,6 +229,12 @@ internal static class Dd180Policy
             return Dd180SecondWind.BeforeMeteor;
         return Dd180SecondWind.Hold;
     }
+
+    /// <summary>
+    ///     第一發扣血後才解除食物（更早解除，第一發打完剩的血反而少）；內丹放掉之後才輪到，下一發已經在讀就不再等內丹。
+    /// </summary>
+    internal static bool FoodOffDue(int meteorsLanded, float playerHpPercent, bool secondWindReady, float meteorRemaining) =>
+        meteorsLanded > 0 && playerHpPercent is > 0f and < MeteorPercent && (!secondWindReady || meteorRemaining >= 0f);
 
     /// <summary>
     ///     策動減的是兩發之間的普攻（隕石本身減不了）。錄影裡第一發打到後 0.8～2.2 秒就有一下普攻，打到後的第一個空檔又要留給內丹，

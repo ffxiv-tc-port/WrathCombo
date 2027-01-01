@@ -3,6 +3,7 @@
 using System;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.DalamudServices;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using WrathCombo.CustomComboNS.Functions;
 using WrathCombo.Data;
 using static WrathCombo.Combos.PvE.MCH.Config;
@@ -22,6 +23,8 @@ internal partial class MCH
     private static bool _secondWindHoldLogged;
     private static long _secondWindLoggedAt = long.MinValue / 2;
     private static long _tacticianLoggedAt = long.MinValue / 2;
+    private static long _foodOffAt = long.MinValue / 2;
+    private static uint _foodOffMaxHp;
 
     // 目標暫時換掉時用存下的 EntityId 重查；不保存物件。
     private static IBattleNpc? FindDd180Boss()
@@ -81,6 +84,7 @@ internal partial class MCH
         var plan = Dd180SecondWindPlan();
         if (plan == Dd180SecondWind.Free)
             return null;
+        Dd180FoodOff();
         return enabled && plan is Dd180SecondWind.BeforeMeteor or Dd180SecondWind.AfterMeteor && CanWeave() && Dd180SecondWindNow(plan);
     }
 
@@ -103,6 +107,27 @@ internal partial class MCH
         }
 
         return true;
+    }
+
+    // 隕石扣的是最大 HP 的八成，補血卻是固定量：第一發打到後解除食物，之後每發少扣約 860。
+    private static void Dd180FoodOff()
+    {
+        bool hasFood = HasStatusEffect(Dd180Policy.WellFed);
+        if (_foodOffMaxHp != 0 && !hasFood && LocalPlayer!.MaxHp != _foodOffMaxHp)
+        {
+            Svc.Log.Information($"[MCH][死者宮殿180][食物] 已解除：最大 HP {_foodOffMaxHp} → {LocalPlayer.MaxHp}");
+            _foodOffMaxHp = 0;
+        }
+
+        long now = Environment.TickCount64;
+        if (!hasFood || now - _foodOffAt < 1_000 || FindDd180Boss() is not { } boss ||
+            !Dd180Policy.FoodOffDue(_meteor.Landed, PlayerHealthPercentageHp(), ActionReady(Role.SecondWind), MeteorRemaining(boss)))
+            return;
+
+        _foodOffAt = now;
+        _foodOffMaxHp = LocalPlayer!.MaxHp;
+        bool sent = StatusManager.ExecuteStatusOff(Dd180Policy.WellFed);
+        Svc.Log.Information($"[MCH][死者宮殿180][食物] 解除食物效果（{(sent ? "已送出" : "遊戲沒有接受")}）｜已打到 {_meteor.Landed} 發｜自己 HP {PlayerHealthPercentageHp():F0}%");
     }
 
     private static bool Dd180TacticianDue(BossHpState win, bool burstOgcdDue)
