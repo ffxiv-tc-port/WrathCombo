@@ -43,6 +43,9 @@ internal static class BossModAoeAvoid
         AutoRotationController.cfg?.BossModAoeAvoid == true &&
         Svc.Framework.IsInFrameworkUpdateThread;
 
+    /// <summary> BMR 現在宣告不可波及的敵人：自動選目標也不選它。 </summary>
+    internal static bool IsFlagged(IGameObject target) => Active && MechanicHints.IsFlagged(Flagged(), target);
+
     /// <summary> 這一招送出去會不會打到 BMR 標成不可波及的敵人；會＝<see langword="false" />。 </summary>
     /// <param name="hitsTarget"> 這一招直接打 <paramref name="target" />。 </param>
     /// <param name="exemptTarget">

@@ -2196,7 +2196,8 @@ namespace WrathCombo.AutoRotation
                 !TargetIsInvincible(chara) &&
                 !Service.Configuration.IgnoredNPCs.ContainsKey(chara.BaseId) &&
                 ((cfg.DPSSettings.OnlyAttackInCombat && chara.Struct()->InCombat) || !cfg.DPSSettings.OnlyAttackInCombat) &&
-                IsInLineOfSight(chara);
+                IsInLineOfSight(chara) &&
+                !BossModAoeAvoid.IsFlagged(chara);
 
             /// <summary> 自動循環會把它當可打的目標（同 <see cref="BaseSelection" /> 的篩選，不看優先目標）。 </summary>
             internal static bool IsAttackable(IGameObject x) => Query(x);
